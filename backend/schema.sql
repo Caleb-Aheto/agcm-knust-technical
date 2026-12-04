@@ -39,13 +39,16 @@ CREATE TABLE channel_patches (
     gain_db NUMERIC(4, 1)
 );
 
--- Seed known hardware faults bypassed by Smart Stagebox Auto-Patch Allocator
+-- Seed known hardware faults bypassed by Smart Stagebox Auto-Patch Allocator.
+-- KEEP IN SYNC with data/config.js (deadSnakePorts, brokenFaderCh, brokenMix),
+-- which is the single source of truth for the live portal.
 INSERT INTO hardware_faults (device_name, port_or_fader, fault_status, notes) VALUES
-('AudioLink Stagebox', 'Port 2', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
-('AudioLink Stagebox', 'Port 5', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
+('AudioLink Stagebox', 'Port 18', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 19', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 20', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 21', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 30', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
+('AudioLink Stagebox', 'Port 31', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 32', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
-('PreSonus StudioLive 32SX', 'Fader 18', 'BROKEN', 'Bypassed in FOH channel layout');
+('PreSonus StudioLive 32SX', 'Fader 18', 'BROKEN', 'Bypassed in FOH channel layout'),
+('PreSonus StudioLive 32SX', 'MIX 2', 'FAULTY', 'Faulty console output — do not assign');

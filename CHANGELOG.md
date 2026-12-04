@@ -2,6 +2,16 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/executives.js`, `data/gallery.js`, and `data/roles.js`.
 
+## [Unreleased] — Phase 1 Batch A (Security & Patch Correctness)
+
+- **Privacy screen, honestly labelled:** The portal gate is now described in the UI, `README.md` and `data/config.js` as a shared-device privacy screen, not access control. The old code was removed from `README.md` and from a hard-coded fallback in `js/portal.js`, and the hash was rotated.
+- **Escape-by-default rendering:** Added an `html` tagged template (`js/app.js`) that escapes every interpolated value. Every `innerHTML` render in `js/portal.js` and the downloadable patch sheet now use it.
+- **Validated backups:** JSON restore is all-or-nothing, with a schema check and an error list. Exports carry `schemaVersion: 1`; backups without a version import as legacy. Saved browser state is cleaned on load: invalid fields are dropped, not wiped. Patch CSV cells are protected against spreadsheet formula injection.
+- **Single source of truth for faults:** `deadSnakePorts` in `data/config.js` drives the healthy ports, snake grid, open channels, presets, patch sheets, WhatsApp list and checklist text. `docs/ARCHITECTURE.md` and `backend/schema.sql` were corrected to match the rig (ports 18–21 & 30–32, fader 18, MIX 2).
+- **Patch grids no longer clip:** Port cards stack the port and channel badges, and channel names wrap, so "Ch 10" and "FAULT" stay readable at every width.
+
+---
+
 ## [1.6.0] — 2026-11-18 (Official Domain & Repository Migration)
 
 ### 1. Canonical Domain & Repository Rename (`agcm-knust-technical` → `https://agcm-knust-technical.vercel.app`)

@@ -29,20 +29,23 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
 
 ## Editing Data Files (No Code Changes Needed)
 
-1. **Console, Venues & Passcode (`data/config.js`)**: Edit `window.PORTAL_CONFIG` to update console model (`Console`), primary venue (`Great Hall`), campus venues, dead snake ports, or the portal passcode hash.
+1. **Console, Venues, Faults & Privacy Screen (`data/config.js`)**: Edit `window.PORTAL_CONFIG` to update console model (`Console`), primary venue (`Great Hall`), campus venues, the privacy-screen hash, or the hardware faults. `deadSnakePorts` is the **single source of truth** for broken AudioLink ports: healthy ports, the snake grid, open console channels, patch presets, patch sheets, WhatsApp lists and checklist text are all derived from it.
 2. **Executive Roster (`data/executives.js`)**: Update `window.EXEC_YEAR` or edit `name`, `portfolio`, `group`, and `photo` (`"assets/people/name.webp"`) in `window.EXECS`. Empty `photo: ""` automatically renders an Indigo/Gold initials avatar.
 3. **Gallery (`data/gallery.js`)**: Add image paths to `photo` (`"assets/photos/setup.webp"`) in `window.GALLERY_ITEMS` (one-line edit).
 4. **Role Handover Duties (`data/roles.js`)**: Update constitutional duties for the `#handover` module.
 
-## Portal Access Gate & Static Hosting Limits
+## Portal Privacy Screen (Not Access Control)
 
-- `tools/foh-portal.html` includes a client-side **Tech Lead Passcode Gate** (default passcode: `agcm2026`, stored for 12 hours in `localStorage`, with a `Lock` button in the portal header).
-- **Security Note**: On a static site without a server backend, client-side gates prevent casual public access on shared devices, but static JS/data files (`data/*.js`) remain fetchable over HTTP. For server-enforced auth, enable **Vercel Deployment Protection** or add a Vercel Edge Middleware with an `HTTP-only` cookie.
+- `tools/foh-portal.html` shows a **shared-device privacy screen** until a crew screen code is entered. Lifting it lasts 12 hours on that device; the **Hide** button in the portal header turns it back on.
+- **What it is not:** it is checked entirely in the browser, and this repository is public. Every portal file — including `data/config.js` and the code's hash — can be downloaded by anyone. Treat all portal content as public, and never store passwords, phone numbers or other private data in it.
+- The screen code is shared with crew in person. It is never written in this repository.
 
 ## Navigation Sync & Renaming the Site / Repo
 
 - **Navigation Sync Checklist**: Because `<header class="topnav">` is statically rendered in all 5 HTML files for instant paint and zero layout shift, any top-bar navigation link change should be applied to `index.html`, `executives.html`, `gallery.html`, `404.html`, and `tools/foh-portal.html`.
-- **Rotating the Portal Passcode**: Run `crypto.subtle.digest('SHA-256', new TextEncoder().encode('your_new_code'))` in browser DevTools (or `python3 -c "import hashlib; print(hashlib.sha256(b'your_new_code').hexdigest())"`) and paste the 64-character hex string into `accessGate.passcodeHash` in `data/config.js`.
+- **Rotating the Privacy-Screen Code**: The portal trims and lowercases the code before hashing, so hash it the same way. Use a passphrase of 12+ characters (the hash is public, so short codes can be guessed offline). Paste the 64-character hex result into `accessGate.passcodeHash` in `data/config.js`; devices that lifted the screen with the old code are re-screened automatically.
+  - PowerShell (the code is typed, not saved in history): `$c=(Read-Host 'New code').Trim().ToLower(); -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($c)) | ForEach-Object { $_.ToString('x2') })`
+  - Python: `python3 -c "import hashlib,getpass; print(hashlib.sha256(getpass.getpass().strip().lower().encode()).hexdigest())"`
 - **Renaming the GitHub Repo & Vercel Domain**:
   1. Rename the repository in GitHub (**Settings → General → Repository name**, e.g. `agcm-knust-tech`) and update the project domain in Vercel (**Settings → Domains**, e.g. `agcm-knust-tech.vercel.app`).
   2. Replace `https://agcm-knust-technical.vercel.app` with your new domain across `index.html`, `executives.html`, `gallery.html`, `tools/foh-portal.html`, `sitemap.xml`, `robots.txt`, `data/config.js`, and `README.md`.

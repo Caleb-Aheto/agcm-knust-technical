@@ -23,10 +23,307 @@ const HEALTHY_SNAKE_PORTS = PDATA.HEALTHY_SNAKE_PORTS || [];
 const RECORDING_CHECKLIST = PDATA.RECORDING_CHECKLIST || [];
 const AUDITION_RACK_PRESETS = PDATA.AUDITION_RACK_PRESETS || {};
 const DEPT_DOCS = PDATA.DEPT_DOCS || {};
+// Hardware faults are derived in data/config.js from CFG.deadSnakePorts (single source of truth).
+const FAULTS = CFG.faults || {
+  deadPorts: [], deadPortRanges: 'none', healthyPorts: HEALTHY_SNAKE_PORTS, activePorts: [], sparePorts: [],
+  sparePortRanges: 'none', openConsoleChannels: [], openConsoleChRanges: 'none', directPatchText: '',
+  softPatches: [], softPatchText: 'no soft patches', brokenFaderCh: CFG.brokenFaderCh, brokenMix: CFG.brokenMix
+};
+const formatRanges = CFG.formatRanges || (nums => nums.join(', '));
+// A channel can be patched unless it is an open console slot with no healthy port behind it.
+function isPatchableChannel(ch) {
+  const item = ALL_32_INPUTS.find(x => x.ch === ch);
+  return !!item && !(item.openSlot && !item.prefPort);
+}
 
     function safeParseJSON(raw, fallback) {
       if (!raw) return fallback;
       try { const v = JSON.parse(raw); return v !== null && v !== undefined ? v : fallback; } catch (e) { return fallback; }
+    }
+
+    // =========================================================================
+    // PORTAL STATE SCHEMA & VALIDATION
+    // One set of validators serves two modes:
+    //  • Import (strict): any error rejects the whole backup; nothing is applied.
+    //  • Startup (lenient): invalid fields/items are dropped, valid data is kept.
+    // Validators push to ctx.errors (bad data) or ctx.warnings (safely ignored data)
+    // and return the cleaned value, or undefined when the value cannot be kept.
+    // =========================================================================
+    const BACKUP_SCHEMA_VERSION = 1;
+    const BACKUP_APP_ID = 'agcm-knust-audio-portal';
+    const BACKUP_MAX_CHARS = 1000000;
+    const LIMITS = {
+      eventId: 64, eventName: 120, eventField: 120, eventNotes: 2000, maxEvents: 50,
+      crewRole: 80, crewPerson: 80, maxCrew: 30,
+      cueTime: 40, cueSeg: 120, cueLead: 120, cueText: 300, maxCues: 100,
+      stratTitle: 120, stratBody: 2000, maxStrats: 100,
+      gearId: 40, gearName: 120, gearRole: 200, gearNote: 500, maxGear: 200,
+      noteText: 20000, noteTime: 40
+    };
+    const CUE_STATUSES = ['Upcoming', 'LIVE NOW', 'Done'];
+    const GEAR_STATUSES = ['Healthy', 'Needs Attention', 'Faulty / Bypassed'];
+    const STRATEGY_CATS = [...new Set(['VOCALS', 'LOWEND', 'ROUTING', ...DEFAULT_STRATEGIES.map(s => s.cat)])];
+    const SAFE_ID_RE = /^[A-Za-z0-9_.-]+$/;
+    const CHECKLIST_IDS = new Set(CHECKLIST_PHASES.flatMap(p => (p.items || []).map(it => it.id)));
+    const REC_CHECKLIST_IDS = new Set(RECORDING_CHECKLIST.map(it => it.id));
+    const ROLE_IDS = new Set((window.ROLES || []).map(r => r.id));
+
+    const newValidationCtx = (lenient = false) => ({ errors: [], warnings: [], lenient });
+    const clipText = (v, max) => String(v ?? '').slice(0, max);
+    const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+    function vStr(v, path, ctx, max, { required = false, def = '' } = {}) {
+      if (v === undefined || v === null) {
+        if (required) { ctx.errors.push(`${path} is missing`); return undefined; }
+        return def;
+      }
+      if (typeof v !== 'string') { ctx.errors.push(`${path} must be text`); return required ? undefined : def; }
+      if (required && !v.trim()) { ctx.errors.push(`${path} must not be empty`); return undefined; }
+      if (v.length > max) { ctx.errors.push(`${path} is longer than ${max} characters`); return required ? undefined : def; }
+      return v;
+    }
+    function vId(v, path, ctx, max) {
+      const s = vStr(v, path, ctx, max, { required: true });
+      if (s === undefined) return undefined;
+      if (!SAFE_ID_RE.test(s)) { ctx.errors.push(`${path} may only use letters, numbers, "-", "_" and "."`); return undefined; }
+      return s;
+    }
+    function vEnum(v, path, ctx, allowed, def) {
+      if (v === undefined || v === null) return def;
+      if (!allowed.includes(v)) { ctx.errors.push(`${path} must be one of: ${allowed.join(', ')}`); return def; }
+      return v;
+    }
+    function vNum(v, path, ctx, min, max) {
+      if (typeof v !== 'number' || !Number.isFinite(v)) { ctx.errors.push(`${path} must be a number`); return undefined; }
+      if (v < min - 1e-9 || v > max + 1e-9) { ctx.errors.push(`${path} must be between ${min} and ${max}`); return undefined; }
+      return v;
+    }
+    function vArray(v, path, ctx, max, itemFn) {
+      if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
+      if (v.length > max) ctx.errors.push(`${path} has ${v.length} entries (max ${max}); extra entries ignored`);
+      const out = [];
+      v.slice(0, max).forEach((item, i) => {
+        const clean = itemFn(item, `${path}[${i}]`, ctx);
+        if (clean !== undefined) out.push(clean);
+      });
+      return out;
+    }
+
+    function vCrew(c, path, ctx) {
+      if (!isPlainObject(c)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const role = vStr(c.role, `${path}.role`, ctx, LIMITS.crewRole, { required: true });
+      if (role === undefined) return undefined;
+      return { role, person: vStr(c.person, `${path}.person`, ctx, LIMITS.crewPerson) };
+    }
+    function vCue(c, path, ctx) {
+      if (!isPlainObject(c)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      let seg = vStr(c.seg, `${path}.seg`, ctx, LIMITS.cueSeg, { required: true });
+      if (seg === undefined && ctx.lenient) seg = typeof c.seg === 'string' && c.seg.trim() ? clipText(c.seg, LIMITS.cueSeg) : 'Untitled cue';
+      if (seg === undefined) return undefined;
+      return {
+        time: vStr(c.time, `${path}.time`, ctx, LIMITS.cueTime),
+        seg,
+        lead: vStr(c.lead, `${path}.lead`, ctx, LIMITS.cueLead),
+        audio: vStr(c.audio, `${path}.audio`, ctx, LIMITS.cueText),
+        media: vStr(c.media, `${path}.media`, ctx, LIMITS.cueText),
+        status: vEnum(c.status, `${path}.status`, ctx, CUE_STATUSES, 'Upcoming')
+      };
+    }
+    function vEvent(e, path, ctx) {
+      if (!isPlainObject(e)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const id = vId(e.id, `${path}.id`, ctx, LIMITS.eventId);
+      let name = vStr(e.name, `${path}.name`, ctx, LIMITS.eventName, { required: true });
+      // Lenient (startup): keep a plan whose title is blank/too long instead of dropping its cues and crew.
+      if (name === undefined && ctx.lenient && id !== undefined) name = typeof e.name === 'string' && e.name.trim() ? clipText(e.name, LIMITS.eventName) : 'Untitled plan';
+      if (id === undefined || name === undefined) return undefined;
+      const crew = e.crew === undefined ? [] : vArray(e.crew, `${path}.crew`, ctx, LIMITS.maxCrew, vCrew);
+      const cues = e.cues === undefined ? [] : vArray(e.cues, `${path}.cues`, ctx, LIMITS.maxCues, vCue);
+      return {
+        id, name,
+        type: vStr(e.type, `${path}.type`, ctx, LIMITS.eventField),
+        venue: vStr(e.venue, `${path}.venue`, ctx, LIMITS.eventField),
+        time: vStr(e.time, `${path}.time`, ctx, LIMITS.eventField),
+        notes: vStr(e.notes, `${path}.notes`, ctx, LIMITS.eventNotes),
+        crew: crew || [],
+        cues: cues || []
+      };
+    }
+    function vEventsList(v, path, ctx) {
+      const list = vArray(v, path, ctx, LIMITS.maxEvents, vEvent);
+      if (list === undefined) return undefined;
+      const seen = new Set();
+      const unique = list.filter(e => {
+        if (seen.has(e.id)) { ctx.errors.push(`${path} has a duplicate plan id "${e.id}"`); return false; }
+        seen.add(e.id);
+        return true;
+      });
+      if (!unique.length) { ctx.errors.push(`${path} must contain at least one valid service plan`); return undefined; }
+      return unique;
+    }
+    function vBoolMap(v, path, ctx, validIds) {
+      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const out = {};
+      Object.entries(v).forEach(([k, val]) => {
+        if (!validIds.has(k)) { ctx.warnings.push(`${path}: ignored unknown checklist item "${k}"`); return; }
+        if (typeof val !== 'boolean') { ctx.errors.push(`${path}.${k} must be true or false`); return; }
+        out[k] = val;
+      });
+      return out;
+    }
+    function vStrategy(s, path, ctx) {
+      if (!isPlainObject(s)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const id = vId(s.id, `${path}.id`, ctx, LIMITS.eventId);
+      const title = vStr(s.title, `${path}.title`, ctx, LIMITS.stratTitle, { required: true });
+      const body = vStr(s.body, `${path}.body`, ctx, LIMITS.stratBody, { required: true });
+      const cat = STRATEGY_CATS.includes(s.cat) ? s.cat : undefined;
+      if (cat === undefined) ctx.errors.push(`${path}.cat must be one of: ${STRATEGY_CATS.join(', ')}`);
+      if ([id, title, body, cat].includes(undefined)) return undefined;
+      return { id, cat, title, body };
+    }
+    function vGear(g, path, ctx) {
+      if (!isPlainObject(g)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const id = vStr(g.id, `${path}.id`, ctx, LIMITS.gearId, { required: true });
+      const name = vStr(g.name, `${path}.name`, ctx, LIMITS.gearName, { required: true });
+      if (id === undefined || name === undefined) return undefined;
+      return {
+        id, name,
+        role: vStr(g.role, `${path}.role`, ctx, LIMITS.gearRole),
+        note: vStr(g.note, `${path}.note`, ctx, LIMITS.gearNote),
+        status: vEnum(g.status, `${path}.status`, ctx, GEAR_STATUSES, 'Healthy')
+      };
+    }
+    function vChannelSelection(v, path, ctx) {
+      if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
+      const out = [];
+      v.slice(0, 64).forEach((ch, i) => {
+        if (!Number.isInteger(ch) || ch < 1 || ch > 32) { ctx.errors.push(`${path}[${i}] must be a channel number from 1 to 32`); return; }
+        if (!isPatchableChannel(ch)) { ctx.warnings.push(`${path}: dropped Ch ${ch} (open slot — its AudioLink port is broken)`); return; }
+        if (!out.includes(ch)) out.push(ch);
+      });
+      return out.sort((a, b) => a - b);
+    }
+    function vNumList(v, path, ctx, min, max) {
+      if (!Array.isArray(v) || v.length !== 4) { ctx.errors.push(`${path} must be a list of 4 numbers`); return undefined; }
+      const out = v.map((n, i) => vNum(n, `${path}[${i}]`, ctx, min, max));
+      return out.includes(undefined) ? undefined : out;
+    }
+    function vEqOverrides(v, path, ctx) {
+      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const out = {};
+      Object.entries(v).forEach(([chId, ov]) => {
+        const p = `${path}.${chId}`;
+        if (!CHANNELS[chId]) { ctx.warnings.push(`${path}: ignored unknown channel "${chId}"`); return; }
+        if (!isPlainObject(ov)) { ctx.errors.push(`${p} must be an object`); return; }
+        const hpf = vNum(ov.hpf, `${p}.hpf`, ctx, 20, 400);
+        const gains = vNumList(ov.gains, `${p}.gains`, ctx, -15, 15);
+        const freqs = vNumList(ov.freqs, `${p}.freqs`, ctx, 20, 20000);
+        const qs = vNumList(ov.qs, `${p}.qs`, ctx, 0.3, 10);
+        if ([hpf, gains, freqs, qs].includes(undefined)) return;
+        out[chId] = { hpf, gains, freqs, qs };
+      });
+      return out;
+    }
+    function vNumberFields(v, path, ctx, ranges) {
+      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const out = {};
+      Object.entries(ranges).forEach(([k, [min, max]]) => {
+        if (v[k] === undefined || v[k] === null) return; // NaN inputs serialize as null
+        const n = vNum(v[k], `${path}.${k}`, ctx, min, max);
+        if (n !== undefined) out[k] = n;
+      });
+      return out;
+    }
+    const vMasteringState = (v, path, ctx) => vNumberFields(v, path, ctx, { drive: [-6, 12], comp: [1, 6], width: [80, 150], ceil: [-3, -0.1] });
+    const vCalcState = (v, path, ctx) => vNumberFields(v, path, ctx, { dist: [0, 10000], temp: [-50, 70], xover: [1, 40000], bpm: [40, 220] });
+    function vHandoverNotes(v, path, ctx) {
+      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+      const out = {};
+      Object.entries(v).forEach(([roleId, obj]) => {
+        const p = `${path}.${roleId}`;
+        if (!ROLE_IDS.has(roleId)) { ctx.warnings.push(`${path}: ignored unknown role "${roleId}"`); return; }
+        if (!isPlainObject(obj)) { ctx.errors.push(`${p} must be an object`); return; }
+        const text = vStr(obj.text, `${p}.text`, ctx, LIMITS.noteText, { required: true });
+        if (text === undefined) return;
+        out[roleId] = { text, savedAt: vStr(obj.savedAt, `${p}.savedAt`, ctx, LIMITS.noteTime) };
+      });
+      return out;
+    }
+
+    // Backup sections → validators (also the import/export contract for a future backend).
+    const BACKUP_SECTIONS = {
+      eventsList: vEventsList,
+      checkedItems: (v, p, c) => vBoolMap(v, p, c, CHECKLIST_IDS),
+      recCheckedItems: (v, p, c) => vBoolMap(v, p, c, REC_CHECKLIST_IDS),
+      customStrategies: (v, p, c) => vArray(v, p, c, LIMITS.maxStrats, vStrategy),
+      gearInventory: (v, p, c) => vArray(v, p, c, LIMITS.maxGear, vGear),
+      selectedServiceChannels: vChannelSelection,
+      channelEqOverrides: vEqOverrides,
+      masteringState: vMasteringState,
+      calcState: vCalcState,
+      handoverNotes: vHandoverNotes
+    };
+
+    // Strict validation of a pasted backup. Returns { ok, value, errors, warnings, legacy }.
+    function validateBackup(text) {
+      const ctx = newValidationCtx();
+      const fail = msg => ({ ok: false, value: null, errors: [msg], warnings: [], legacy: false });
+      if (typeof text !== 'string' || !text.trim()) return fail('Paste a backup first.');
+      if (text.length > BACKUP_MAX_CHARS) return fail(`Backup is too large (${text.length.toLocaleString()} characters; max ${BACKUP_MAX_CHARS.toLocaleString()}).`);
+      let data;
+      try { data = JSON.parse(text); } catch (e) { return fail('This is not valid JSON. Paste the whole backup exactly as exported.'); }
+      if (!isPlainObject(data)) return fail('The backup must be a JSON object ({ ... }).');
+
+      let legacy = false;
+      if (data.schemaVersion === undefined) {
+        legacy = true;
+        ctx.warnings.push('Legacy backup (no schemaVersion) — imported as version 0. Re-export to upgrade it.');
+      } else if (!Number.isInteger(data.schemaVersion) || data.schemaVersion < 1) {
+        ctx.errors.push('schemaVersion must be a whole number of 1 or more.');
+      } else if (data.schemaVersion > BACKUP_SCHEMA_VERSION) {
+        return fail(`This backup was made by a newer portal (schema v${data.schemaVersion}; this portal reads up to v${BACKUP_SCHEMA_VERSION}). Update the portal first.`);
+      }
+      if (data.app !== undefined && data.app !== BACKUP_APP_ID) ctx.warnings.push(`Backup "app" is "${String(data.app).slice(0, 40)}", not ${BACKUP_APP_ID}.`);
+
+      const known = new Set([...Object.keys(BACKUP_SECTIONS), 'activeEventId', 'schemaVersion', 'app', 'exportedAt']);
+      Object.keys(data).forEach(k => { if (!known.has(k)) ctx.warnings.push(`Ignored unknown section "${k.slice(0, 40)}".`); });
+
+      const value = {};
+      Object.entries(BACKUP_SECTIONS).forEach(([key, fn]) => {
+        if (data[key] === undefined || data[key] === null) return; // null = "nothing saved" in older exports
+        const clean = fn(data[key], key, ctx);
+        if (clean !== undefined) value[key] = clean;
+      });
+      if (!Object.keys(BACKUP_SECTIONS).some(k => data[k] !== undefined && data[k] !== null)) ctx.errors.push('No portal data found in this backup.');
+
+      if (data.activeEventId !== undefined) {
+        const events = value.eventsList || eventsList;
+        if (typeof data.activeEventId === 'string' && events.some(e => e.id === data.activeEventId)) value.activeEventId = data.activeEventId;
+        else ctx.warnings.push('activeEventId did not match a plan — the first plan will be selected.');
+      }
+      return { ok: ctx.errors.length === 0, value, errors: ctx.errors, warnings: ctx.warnings, legacy };
+    }
+
+    // Lenient load of one saved localStorage section: keeps valid data, drops invalid
+    // fields/items, and rewrites the key only when something was cleaned. The original
+    // value is kept once under agcm_sanitize_backup_v1 so nothing is lost silently.
+    function loadSanitized(key, section, fallback) {
+      const raw = safeGetItem(key);
+      if (!raw) return fallback;
+      const parsed = safeParseJSON(raw, undefined);
+      const ctx = newValidationCtx(true);
+      const clean = parsed === undefined ? undefined : BACKUP_SECTIONS[section](parsed, section, ctx);
+      const changed = clean === undefined || ctx.errors.length > 0 || JSON.stringify(clean) !== JSON.stringify(parsed);
+      if (changed) {
+        const bak = safeParseJSON(safeGetItem('agcm_sanitize_backup_v1'), {});
+        if (isPlainObject(bak) && !bak[key]) {
+          bak[key] = raw.slice(0, BACKUP_MAX_CHARS);
+          safeSetItem('agcm_sanitize_backup_v1', JSON.stringify(bak));
+        }
+        console.warn(`[AGCM portal] Cleaned saved "${key}" on load:`, ctx.errors.concat(ctx.warnings));
+        if (clean === undefined) return fallback;
+        safeSetItem(key, JSON.stringify(clean));
+      }
+      return clean;
     }
 
     let currentView = (location.hash && document.getElementById('view-' + location.hash.slice(1)))
@@ -37,14 +334,21 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     let checklistFilter = safeGetItem('agcm_chk_filter_v1') || 'ALL';
     let matrixFilter = safeGetItem('agcm_matrix_filter_v1') || 'ALL';
     let activeBeforeAfterKey = safeGetItem('agcm_ba_key_v1') || 'lv';
-    let channelEqOverrides = safeParseJSON(safeGetItem('agcm_eq_overrides_v1'), {});
-    let eventsList = safeParseJSON(safeGetItem('agcm_events_v4'), null) || DEFAULT_EVENTS;
-    let activeEventId = safeGetItem('agcm_active_ev_v4') || eventsList[0].id;
-    let checkedItems = safeParseJSON(safeGetItem('sdu_checked_v35'), {});
-    let recCheckedItems = safeParseJSON(safeGetItem('agcm_rec_checked_v1'), {});
+    // Saved state is sanitized on load (lenient mode): bad fields/items are dropped,
+    // everything valid is kept. Defaults are used only when nothing valid remains.
+    let channelEqOverrides = loadSanitized('agcm_eq_overrides_v1', 'channelEqOverrides', {});
+    let eventsList = loadSanitized('agcm_events_v4', 'eventsList', null) || DEFAULT_EVENTS;
+    let activeEventId = safeGetItem('agcm_active_ev_v4');
+    if (!eventsList.some(e => e.id === activeEventId)) {
+      activeEventId = eventsList[0] ? eventsList[0].id : '';
+      if (activeEventId) safeSetItem('agcm_active_ev_v4', activeEventId);
+    }
+    let checkedItems = loadSanitized('sdu_checked_v35', 'checkedItems', {});
+    let recCheckedItems = loadSanitized('agcm_rec_checked_v1', 'recCheckedItems', {});
     let activeAuditionPreset = safeGetItem('agcm_audition_preset_v1') || 'sermon';
-    let customStrategies = safeParseJSON(safeGetItem('sdu_custom_strats_v35'), []);
-    let gearInventory = safeParseJSON(safeGetItem('sdu_gear_v35'), null) || DEFAULT_GEAR;
+    let customStrategies = loadSanitized('sdu_custom_strats_v35', 'customStrategies', []);
+    let gearInventory = loadSanitized('sdu_gear_v35', 'gearInventory', null);
+    if (!gearInventory || !gearInventory.length) gearInventory = DEFAULT_GEAR;
     let tapTimes = [];
 
     function showToast(msg) {
@@ -142,7 +446,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     function renderPlanner() {
       const sel = document.getElementById('event-selector');
       if (sel) {
-        sel.innerHTML = eventsList.map(e => `<option value="${e.id}" ${e.id === activeEventId ? 'selected' : ''}>${e.name}</option>`).join('');
+        sel.innerHTML = html`${eventsList.map(e => html`<option value="${e.id}" ${e.id === activeEventId ? rawHTML('selected') : ''}>${e.name}</option>`)}`;
       }
       const ev = getActiveEvent();
       if (!ev) return;
@@ -155,21 +459,21 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
 
       const crewGrid = document.getElementById('crew-roster-grid');
       if (crewGrid) {
-        crewGrid.innerHTML = ev.crew.map((c, idx) => `
+        crewGrid.innerHTML = html`${ev.crew.map((c, idx) => html`
           <div class="dept-subtle-box flex flex-col gap-1">
-            <label class="text-[11px] font-bold uppercase text-blue-600">${c.role}</label>
-            <input type="text" value="${escapeHTML(c.person)}" data-input-action="update-crew-member" data-arg="${idx}" class="dept-input text-xs font-semibold" />
+            <label class="text-[11px] font-bold uppercase text-blue-600" for="crew-person-${idx}">${c.role}</label>
+            <input type="text" id="crew-person-${idx}" value="${c.person}" maxlength="80" data-input-action="update-crew-member" data-arg="${idx}" class="dept-input text-xs font-semibold" />
           </div>
-        `).join('');
+        `)}`;
       }
 
       const cueBody = document.getElementById('cue-sheet-body');
       if (cueBody) {
-        cueBody.innerHTML = ev.cues.map((c, idx) => {
+        cueBody.innerHTML = html`${ev.cues.map((c, idx) => {
           const pill = c.status === 'LIVE NOW'
             ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
             : (c.status === 'Done' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-blue-50 text-blue-800 border-blue-200');
-          return `
+          return html`
             <tr>
               <td class="font-bold text-main whitespace-nowrap tabular">${c.time}</td>
               <td class="font-bold text-main">${c.seg}</td>
@@ -186,7 +490,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
               </td>
             </tr>
           `;
-        }).join('');
+        })}`;
       }
     }
 
@@ -198,10 +502,11 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
 
     function updateActiveEventMeta() {
       const ev = getActiveEvent();
-      ev.name = document.getElementById('ev-name').value;
-      ev.venue = document.getElementById('ev-venue').value;
-      ev.time = document.getElementById('ev-time').value;
-      ev.notes = document.getElementById('ev-notes').value;
+      if (!ev) return;
+      ev.name = clipText(document.getElementById('ev-name').value, LIMITS.eventName) || 'Untitled plan';
+      ev.venue = clipText(document.getElementById('ev-venue').value, LIMITS.eventField);
+      ev.time = clipText(document.getElementById('ev-time').value, LIMITS.eventField);
+      ev.notes = clipText(document.getElementById('ev-notes').value, LIMITS.eventNotes);
       saveEvents();
       const sel = document.getElementById('event-selector');
       if (sel) sel.options[sel.selectedIndex].textContent = ev.name;
@@ -209,7 +514,8 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
 
     function updateCrewMember(idx, val) {
       const ev = getActiveEvent();
-      ev.crew[idx].person = val;
+      if (!ev || !ev.crew[idx]) return;
+      ev.crew[idx].person = clipText(val, LIMITS.crewPerson);
       saveEvents();
     }
 
@@ -232,14 +538,15 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     function openNewEventModal() { const m = document.getElementById('modal-new-event'); m.classList.remove('hidden'); m.classList.add('flex'); }
     function closeNewEventModal() { const m = document.getElementById('modal-new-event'); m.classList.add('hidden'); m.classList.remove('flex'); }
     function createNewEvent() {
-      const name = document.getElementById('new-ev-name').value.trim();
+      const name = clipText(document.getElementById('new-ev-name').value.trim(), LIMITS.eventName);
       if (!name) return;
+      if (eventsList.length >= LIMITS.maxEvents) { showToast(`Limit reached: ${LIMITS.maxEvents} service plans. Remove an old plan first.`); return; }
       const newEv = {
         id: 'ev_' + Date.now(),
         name,
-        type: document.getElementById('new-ev-type').value.trim() || 'Special Event',
-        venue: document.getElementById('new-ev-venue').value.trim() || CFG.primaryVenue,
-        time: document.getElementById('new-ev-time').value.trim() || 'Call: TBD',
+        type: clipText(document.getElementById('new-ev-type').value.trim(), LIMITS.eventField) || 'Special Event',
+        venue: clipText(document.getElementById('new-ev-venue').value.trim(), LIMITS.eventField) || CFG.primaryVenue,
+        time: clipText(document.getElementById('new-ev-time').value.trim(), LIMITS.eventField) || 'Call: TBD',
         notes: 'Run 15-sec vocal mic scratch check & color-tape verification.',
         crew: (CFG.defaultCrewRoles || []).map(r => ({ ...r })),
         cues: [
@@ -257,15 +564,17 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     function openAddCueModal() { const m = document.getElementById('modal-add-cue'); m.classList.remove('hidden'); m.classList.add('flex'); }
     function closeAddCueModal() { const m = document.getElementById('modal-add-cue'); m.classList.add('hidden'); m.classList.remove('flex'); }
     function saveNewCue() {
-      const seg = document.getElementById('cue-seg').value.trim();
+      const seg = clipText(document.getElementById('cue-seg').value.trim(), LIMITS.cueSeg);
       if (!seg) return;
       const ev = getActiveEvent();
+      if (!ev) return;
+      if (ev.cues.length >= LIMITS.maxCues) { showToast(`Limit reached: ${LIMITS.maxCues} cues per plan.`); return; }
       ev.cues.push({
-        time: document.getElementById('cue-time').value.trim() || 'TBD',
+        time: clipText(document.getElementById('cue-time').value.trim(), LIMITS.cueTime) || 'TBD',
         seg,
-        lead: document.getElementById('cue-lead').value.trim() || 'TBD',
-        audio: document.getElementById('cue-audio').value.trim() || 'Standard mix',
-        media: document.getElementById('cue-media').value.trim() || '—',
+        lead: clipText(document.getElementById('cue-lead').value.trim(), LIMITS.cueLead) || 'TBD',
+        audio: clipText(document.getElementById('cue-audio').value.trim(), LIMITS.cueText) || 'Standard mix',
+        media: clipText(document.getElementById('cue-media').value.trim(), LIMITS.cueText) || '—',
         status: 'Upcoming'
       });
       saveEvents();
@@ -289,11 +598,11 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     function renderForensicCharts() {
       const container = document.getElementById('chart-forensic-stems');
       if (!container) return;
-      container.innerHTML = Object.values(CHANNELS).map(ch => {
+      container.innerHTML = html`${Object.values(CHANNELS).map(ch => {
         const rmsPct = Math.max(8, Math.min(100, ((ch.rmsNum + 45) / 45) * 100));
         const peakPct = Math.max(10, Math.min(100, ((ch.peakNum + 45) / 45) * 100));
         const barColor = ch.severity === 'CRITICAL' ? 'bg-blue-600' : (ch.severity === 'PHASE' ? 'bg-amber-500' : 'bg-emerald-500');
-        return `
+        return html`
           <div class="space-y-1 tabular">
             <div class="flex justify-between text-xs"><span class="font-bold text-main">${ch.shortName}</span><span class="text-mut">RMS ${ch.rms} • Peak ${ch.peak}</span></div>
             <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden relative">
@@ -302,7 +611,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
             </div>
           </div>
         `;
-      }).join('');
+      })}`;
     }
 
     function renderBeforeAfterChart(key) {
@@ -317,9 +626,9 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       }
       const container = document.getElementById('chart-before-after');
       if (!container) return;
-      container.innerHTML = `
+      container.innerHTML = html`
         <div class="dept-subtle-box mb-3"><div class="text-xs font-bold text-main">${data.title}</div><div class="text-xs text-sec mt-0.5">${data.subtitle}</div></div>
-        ${data.bands.map(b => `
+        ${data.bands.map(b => html`
           <div class="space-y-1.5 tabular">
             <div class="flex justify-between text-xs"><span class="font-semibold text-main">${b.name}</span><span class="text-blue-600 font-bold">Raw ${b.before}% → Mastered ${b.after}% (${b.delta})</span></div>
             <div class="grid grid-cols-2 gap-2">
@@ -327,7 +636,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
               <div class="h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${Math.min(100, b.after * 1.3)}%"></div></div>
             </div>
           </div>
-        `).join('')}
+        `)}
       `;
     }
 
@@ -343,11 +652,11 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
         if (q && !(ch.name.toLowerCase().includes(q) || ch.forensicSummary.toLowerCase().includes(q) || ch.domFreq.toLowerCase().includes(q))) return false;
         return true;
       });
-      tbody.innerHTML = rows.map(ch => {
+      tbody.innerHTML = html`${rows.map(ch => {
         const badge = ch.severity === 'CRITICAL'
-          ? '<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">CRITICAL</span>'
-          : (ch.severity === 'PHASE' ? '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">PHASE Ø</span>' : '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">VERIFIED</span>');
-        return `
+          ? html`<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">CRITICAL</span>`
+          : (ch.severity === 'PHASE' ? html`<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">PHASE Ø</span>` : html`<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">VERIFIED</span>`);
+        return html`
           <tr class="tabular">
             <td><div class="font-bold text-main">${ch.shortName}</div><div class="text-xs mt-0.5">${badge}</div></td>
             <td class="text-xs"><div class="font-bold text-main">Peak: ${ch.peak}</div><div class="text-sec">Active: ${ch.rms}</div></td>
@@ -358,7 +667,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
             <td><button data-action="load-channel-editor" data-arg="${ch.id}" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap shadow-sm">Load in ${CFG.consoleShort} Editor →</button></td>
           </tr>
         `;
-      }).join('');
+      })}`;
     }
 
     function formatFreqLabel(hz) {
@@ -835,28 +1144,28 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       const pct = total ? Math.round((done / total) * 100) : 0;
       document.getElementById('checklist-progress-text').textContent = `${done} / ${total} Steps Completed (${pct}%)`;
       document.getElementById('checklist-progress-bar').style.width = pct + '%';
-      container.innerHTML = CHECKLIST_PHASES.map(p => {
+      container.innerHTML = html`${CHECKLIST_PHASES.map(p => {
         const items = p.items.filter(it => !(checklistFilter === 'TODO' && checkedItems[it.id]) && !(checklistFilter === 'SDU' && !it.sdu));
-        return `
+        return html`
           <div class="dept-card space-y-4">
             <h3 class="text-base font-bold text-main border-b border-slate-200 dark:border-slate-800 pb-3">${p.phase}</h3>
             <div class="space-y-3">
               ${items.map(it => {
                 const isDone = !!checkedItems[it.id];
-                return `
+                return html`
                   <label class="flex items-start gap-3 p-3 rounded-xl border ${isDone ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-700'} cursor-pointer transition">
-                    <input type="checkbox" ${isDone ? 'checked' : ''} data-change-action="toggle-check-item" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
+                    <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-check-item" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
                     <div class="text-sm ${isDone ? 'line-through text-mut' : 'text-main'} leading-relaxed">
                       ${it.text}
-                      ${it.sdu ? '<span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">CRITICAL</span>' : ''}
+                      ${it.sdu ? html`<span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">CRITICAL</span>` : ''}
                     </div>
                   </label>
                 `;
-              }).join('')}
+              })}
             </div>
           </div>
         `;
-      }).join('');
+      })}`;
     }
 
     function filterMatrix(group) {
@@ -874,7 +1183,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       const container = document.getElementById('matrix-cards-container');
       if (!container) return;
       const rows = MATRIX_ZONES.filter(z => matrixFilter === 'ALL' || z.group === matrixFilter);
-      container.innerHTML = rows.map(z => `
+      container.innerHTML = html`${rows.map(z => html`
         <div class="dept-card space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="text-lg font-bold text-main">${z.zone}</h3>
@@ -884,92 +1193,93 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
           <div class="dept-subtle-box"><div class="text-xs font-bold uppercase text-rose-600">Masking Culprit &amp; Acoustic Overlap</div><div class="text-sm text-sec mt-0.5">${z.conflict}</div></div>
           <div class="dept-subtle-box border-l-4 border-l-blue-600"><div class="text-xs font-bold uppercase text-blue-600">Complementary EQ &amp; Unmasking Fix (${CFG.consoleShort})</div><div class="text-sm text-sec mt-0.5">${z.fix}</div></div>
         </div>
-      `).join('');
+      `)}`;
     }
 
     function renderSnakeGrid() {
       const grid = document.getElementById('snake-grid');
       if (grid) {
-        let html = '';
+        // Port number and channel/FAULT badge sit on separate lines so neither can be clipped.
+        const cards = [];
         for (let i = 1; i <= 32; i++) {
-          const info = SNAKE_MAP[i] || { label: 'Open', ch: 'Ch ' + i, status: 'SPARE' };
-          const chShort = info.ch === 'Route → Ch 32' ? '→ Ch 32' : info.ch;
-          let badge = `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200">${chShort}</span>`;
-          let cardCls = 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-main';
-          if (info.status === 'DEAD') {
-            cardCls = 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200';
-            badge = `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 bg-rose-200 dark:bg-rose-900 text-rose-900 dark:text-rose-100">FAULT</span>`;
-          } else if (info.status === 'ACTIVE') {
-            cardCls = 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-100';
-            badge = `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap shrink-0 bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-100">${chShort}</span>`;
-          }
-          html += `
-            <div class="p-3 rounded-xl border ${cardCls} flex flex-col justify-between min-h-[88px] overflow-hidden">
-              <div class="flex items-center justify-between gap-1">
-                <span class="text-[11px] font-extrabold tracking-tight whitespace-nowrap">Port ${String(i).padStart(2, '0')}</span>
-                ${badge}
-              </div>
-              <div class="text-xs font-bold mt-2 leading-snug">${info.label}</div>
+          const info = SNAKE_MAP[i] || { label: 'Open', ch: 'Open', status: 'SPARE' };
+          const isDead = info.status === 'DEAD';
+          const badgeText = isDead ? 'FAULT' : info.ch;
+          const variant = isDead ? 'dead' : (info.status === 'ACTIVE' ? 'active' : 'spare');
+          const portLabel = 'Port ' + String(i).padStart(2, '0');
+          cards.push(html`
+            <div class="port-card port-card--${variant}" role="listitem" aria-label="${portLabel}: ${isDead ? 'broken, do not use' : `${info.label}, ${info.ch}`}">
+              <span class="port-card__port">${portLabel}</span>
+              <span class="port-card__badge">${badgeText}</span>
+              <span class="port-card__label">${info.label}</span>
             </div>
-          `;
+          `);
         }
-        grid.innerHTML = html;
+        grid.innerHTML = html`${cards}`;
       }
 
       const outGrid = document.getElementById('snake-outputs-grid');
       if (outGrid && AUDIOLINK_OUTPUTS.length) {
-        outGrid.innerHTML = AUDIOLINK_OUTPUTS.map(o => `
+        outGrid.innerHTML = html`${AUDIOLINK_OUTPUTS.map(o => html`
           <div class="dept-subtle-box flex flex-col justify-between gap-1.5 border-l-4 border-l-blue-600">
-            <div class="flex items-center justify-between gap-2">
-              <span class="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0">OUT ${escapeHTML(o.port)}</span>
-              <span class="text-[11px] font-bold text-blue-600">${escapeHTML(o.consoleOut)}</span>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0">OUT ${o.port}</span>
+              <span class="text-[11px] font-bold text-blue-600">${o.consoleOut}</span>
             </div>
-            <div class="text-sm font-extrabold text-main mt-0.5">${escapeHTML(o.name)}</div>
-            <div class="text-xs text-sec">${escapeHTML(o.role)}</div>
+            <div class="text-sm font-extrabold text-main mt-0.5">${o.name}</div>
+            <div class="text-xs text-sec">${o.role}</div>
           </div>
-        `).join('');
+        `)}`;
       }
 
       const conOutGrid = document.getElementById('console-outputs-grid');
       if (conOutGrid && CONSOLE_OUTPUTS.length) {
-        conOutGrid.innerHTML = CONSOLE_OUTPUTS.map(m => {
+        conOutGrid.innerHTML = html`${CONSOLE_OUTPUTS.map(m => {
           const isOpen = m.status === 'OPEN';
-          return `
+          return html`
             <div class="dept-subtle-box flex flex-col justify-between gap-1.5 ${isOpen ? 'opacity-80 border-amber-300' : 'border-l-4 border-l-emerald-600'}">
-              <div class="flex items-center justify-between gap-2">
-                <span class="px-2.5 py-0.5 rounded whitespace-nowrap shrink-0 ${isOpen ? 'bg-amber-100 text-amber-900' : 'bg-emerald-600 text-white'} text-xs font-extrabold">${escapeHTML(m.mix)}</span>
-                <span class="text-[11px] font-bold ${isOpen ? 'text-amber-700' : 'text-emerald-600'}">${escapeHTML(m.snakeOut)}</span>
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="px-2.5 py-0.5 rounded whitespace-nowrap shrink-0 ${isOpen ? 'bg-amber-100 text-amber-900' : 'bg-emerald-600 text-white'} text-xs font-extrabold">${m.mix}</span>
+                <span class="text-[11px] font-bold ${isOpen ? 'text-amber-700' : 'text-emerald-600'}">${m.snakeOut}</span>
               </div>
-              <div class="text-sm font-extrabold text-main mt-0.5">${escapeHTML(m.name)}</div>
-              <div class="text-xs text-sec">${escapeHTML(m.note)}</div>
+              <div class="text-sm font-extrabold text-main mt-0.5">${m.name}</div>
+              <div class="text-xs text-sec">${m.note}</div>
             </div>
           `;
-        }).join('');
+        })}`;
       }
     }
 
     function copyCrewPatchWhatsApp() {
+      // Built from SNAKE_MAP / ALL_32_INPUTS / outputs so it always matches data/config.js.
+      const inputLines = [];
+      let deadRun = [];
+      const flushDead = () => {
+        if (deadRun.length) inputLines.push(`${formatRanges(deadRun)} - ❌ BROKEN (DO NOT USE)`);
+        deadRun = [];
+      };
+      for (let p = 1; p <= 32; p++) {
+        const info = SNAKE_MAP[p] || { label: 'Open', ch: 'Open', status: 'SPARE' };
+        if (info.status === 'DEAD') { deadRun.push(p); continue; }
+        flushDead();
+        const input = ALL_32_INPUTS.find(x => x.prefPort === p && !x.openSlot);
+        const pol = input && /Ø ON/.test(input.pol) ? ' (Ø)' : '';
+        const soft = input && input.ch !== p ? ` (Soft-Patched → Console Ch ${input.ch})` : '';
+        inputLines.push(`${p} - ${info.label}${pol}${soft}`);
+      }
+      flushDead();
+      const outLines = AUDIOLINK_OUTPUTS.map(o => `• Out ${o.port} ← ${o.consoleOut} (${o.name})`);
       const text = `*${CFG.departmentName.toUpperCase()} — OFFICIAL AUDIOLINK & CONSOLE MASTER PATCH*
 
 *PHYSICAL AUDIOLINK INPUTS (1–32):*
-1 - Kick In | 2 - Kick Out | 3 - Snare Top | 4 - Snare Bottom (Ø)
-5 - Rack Tom 1 (Ø) | 6 - Rack Tom 2 | 7 - Rack Tom 3 | 8 - Floor Tom (Ø)
-9 - Bass Guitar (Ø) | 10 - Electric Guitar | 11 - Main Keys | 12 - Aux Keys
-13 - Saxophone | 14 - Trumpet | 15 - Loops / Stems | 16 - Pastor | 17 - Lead Vocal
-18–21 - ❌ BROKEN (Leave Console Ch 18–21 Open)
-22 - BV 1 (Soprano) | 23 - BV 2 (Soprano) | 24 - BV 3 (Alto) | 25 - BV 4 (Alto) | 26 - BV 5 (Tenor) | 27 - BV 6 (Tenor)
-28 - Open | 29 - Playback (Soft-Patched → Console Ch 32)
-30–32 - ❌ BROKEN (Leave Console Ch 29–31 Open)
+${inputLines.join('\n')}
+
+*CONSOLE GUARDRAILS:*
+• Leave Console Ch ${FAULTS.openConsoleChRanges} Open
+• Faulty: Fader ${FAULTS.brokenFaderCh} • ${FAULTS.brokenMix} = Open / Unassigned
 
 *AUDIOLINK OUTPUTS (A–H) & CONSOLE MIXES (MIX 1–8):*
-• Out A ← MIX 5 (Main PA Left)
-• Out B ← MIX 6 (Main PA Right)
-• Out C ← MIX 1 (Subs)
-• Out D ← MIX 7 (Delay Left)
-• Out E ← MIX 8 (Delay Right)
-• Out F ← MIX 4 (BV Monitors)
-• Out G ← Front Fills / IEMs (Event dependent)
-• Out H ← MIX 3 (Band Monitor) | MIX 2 = Open`;
+${outLines.join('\n')}`;
       navigator.clipboard?.writeText(text);
       showToast('Copied Official AudioLink & Console Patch List!');
     }
@@ -1039,13 +1349,17 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       if (!grid) return;
       const cat = document.getElementById('strategy-cat-filter')?.value || 'ALL';
       const all = [...DEFAULT_STRATEGIES, ...customStrategies].filter(s => cat === 'ALL' || s.cat === cat);
-      grid.innerHTML = all.map(s => `<div class="dept-card space-y-2.5"><span class="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200 text-xs font-bold">${s.cat}</span><h4 class="text-base font-bold text-main">${s.title}</h4><p class="text-sm text-sec leading-relaxed">${s.body}</p></div>`).join('');
+      grid.innerHTML = html`${all.map(s => html`<div class="dept-card space-y-2.5"><span class="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200 text-xs font-bold">${s.cat}</span><h4 class="text-base font-bold text-main">${s.title}</h4><p class="text-sm text-sec leading-relaxed">${s.body}</p></div>`)}`;
     }
     function openStrategyModal() { const m = document.getElementById('modal-strategy'); m.classList.remove('hidden'); m.classList.add('flex'); }
     function closeStrategyModal() { const m = document.getElementById('modal-strategy'); m.classList.add('hidden'); m.classList.remove('flex'); }
     function saveCustomStrategy() {
-      const title = document.getElementById('strat-title').value.trim(), cat = document.getElementById('strat-cat').value, body = document.getElementById('strat-body').value.trim();
+      const title = clipText(document.getElementById('strat-title').value.trim(), LIMITS.stratTitle);
+      const body = clipText(document.getElementById('strat-body').value.trim(), LIMITS.stratBody);
+      const rawCat = document.getElementById('strat-cat').value;
+      const cat = STRATEGY_CATS.includes(rawCat) ? rawCat : STRATEGY_CATS[0];
       if (!title || !body) return;
+      if (customStrategies.length >= LIMITS.maxStrats) { showToast(`Limit reached: ${LIMITS.maxStrats} custom strategies.`); return; }
       customStrategies.push({ id: 'cust_' + Date.now(), cat, title, body });
       safeSetItem('sdu_custom_strats_v35', JSON.stringify(customStrategies));
       closeStrategyModal(); renderStrategies(); showToast('Added strategy to Vault!');
@@ -1061,10 +1375,10 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     function renderGearInventory() {
       const tbody = document.getElementById('gear-inventory-body');
       if (!tbody) return;
-      tbody.innerHTML = gearInventory.map((g, idx) => {
+      tbody.innerHTML = html`${gearInventory.map((g, idx) => {
         const pill = g.status === 'Healthy' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : (g.status === 'Needs Attention' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-rose-100 text-rose-800 border-rose-300');
-        return `<tr><td class="text-xs font-bold text-blue-600">${g.id}</td><td class="font-bold text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec max-w-md">${g.note}</td><td><button data-action="toggle-gear-status" data-arg="${idx}" class="px-3 py-1.5 rounded-full border text-xs font-bold ${pill} transition">${g.status}</button></td></tr>`;
-      }).join('');
+        return html`<tr><td class="text-xs font-bold text-blue-600">${g.id}</td><td class="font-bold text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec max-w-md">${g.note}</td><td><button data-action="toggle-gear-status" data-arg="${idx}" class="px-3 py-1.5 rounded-full border text-xs font-bold ${pill} transition">${g.status}</button></td></tr>`;
+      })}`;
     }
 
     function collectHandoverNotes() {
@@ -1142,27 +1456,27 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
 
       const container = document.getElementById('audition-rack-container');
       if (!container) return;
-      container.innerHTML = `
+      container.innerHTML = html`
         <div class="dept-subtle-box flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="text-sm font-extrabold text-main">${escapeHTML(p.title)}</div>
-            <div class="text-xs text-sec mt-0.5">${escapeHTML(p.subtitle)}</div>
+            <div class="text-sm font-extrabold text-main">${p.title}</div>
+            <div class="text-xs text-sec mt-0.5">${p.subtitle}</div>
           </div>
           <div class="flex flex-wrap items-center gap-2 tabular">
-            <span class="blueprint-pill bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200">Target: ${escapeHTML(p.targetLufs)}</span>
-            <span class="blueprint-pill bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-200">Ceiling: ${escapeHTML(p.truePeak)}</span>
+            <span class="blueprint-pill bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200">Target: ${p.targetLufs}</span>
+            <span class="blueprint-pill bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-200">Ceiling: ${p.truePeak}</span>
           </div>
         </div>
         <div class="space-y-2">
-          ${p.slots.map(s => `
+          ${p.slots.map(s => html`
             <div class="dept-subtle-box flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <div class="text-xs font-extrabold text-blue-600">${escapeHTML(s.slot)}</div>
-                <div class="text-xs font-bold text-main mt-0.5">${escapeHTML(s.setting)}</div>
+                <div class="text-xs font-extrabold text-blue-600">${s.slot}</div>
+                <div class="text-xs font-bold text-main mt-0.5">${s.setting}</div>
               </div>
-              <div class="text-xs text-sec sm:text-right max-w-xs">${escapeHTML(s.purpose)}</div>
+              <div class="text-xs text-sec sm:text-right max-w-xs">${s.purpose}</div>
             </div>
-          `).join('')}
+          `)}
         </div>
       `;
     }
@@ -1191,22 +1505,25 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       if (txtEl) txtEl.textContent = `${done} / ${total} Recording & Editing Steps Completed (${pct}%)`;
       if (barEl) barEl.style.width = pct + '%';
 
-      container.innerHTML = RECORDING_CHECKLIST.map(it => {
+      container.innerHTML = html`${RECORDING_CHECKLIST.map(it => {
         const isDone = !!recCheckedItems[it.id];
-        return `
+        return html`
           <label class="flex items-start gap-3 p-3 rounded-xl border ${isDone ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-700'} cursor-pointer transition">
-            <input type="checkbox" ${isDone ? 'checked' : ''} data-change-action="toggle-rec-check" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
+            <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-rec-check" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
             <div class="text-xs sm:text-sm ${isDone ? 'line-through text-mut' : 'text-main'} leading-relaxed">
-              <span class="font-bold text-blue-600 block text-[11px] uppercase">${escapeHTML(it.phase)}</span>
-              ${escapeHTML(it.text)}
+              <span class="font-bold text-blue-600 block text-[11px] uppercase">${it.phase}</span>
+              ${it.text}
             </div>
           </label>
         `;
-      }).join('');
+      })}`;
     }
 
     function exportStateJSON() {
       const payload = {
+        schemaVersion: BACKUP_SCHEMA_VERSION,
+        app: BACKUP_APP_ID,
+        exportedAt: new Date().toISOString(),
         eventsList,
         activeEventId,
         checkedItems,
@@ -1223,77 +1540,80 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       navigator.clipboard?.writeText(jsonStr);
       showToast('Copied full Vault JSON state to clipboard!');
     }
-    function openImportModal() { const m = document.getElementById('modal-import'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function showImportErrors(errors, warnings) {
+      const box = document.getElementById('import-errors');
+      if (!box) return;
+      if (!errors.length) { box.hidden = true; box.innerHTML = ''; return; }
+      const MAX = 25;
+      box.innerHTML = html`
+        <strong>Nothing was restored — fix ${errors.length} problem${errors.length === 1 ? '' : 's'} and try again:</strong>
+        <ul>${errors.slice(0, MAX).map(e => html`<li>${e}</li>`)}</ul>
+        ${errors.length > MAX ? html`<p>…and ${errors.length - MAX} more.</p>` : ''}
+        ${warnings.length ? html`<p class="mt-2">Also noted (would be ignored): ${warnings.slice(0, 5).join(' · ')}</p>` : ''}`;
+      box.hidden = false;
+    }
+    function openImportModal() {
+      const m = document.getElementById('modal-import');
+      showImportErrors([], []);
+      m.classList.remove('hidden'); m.classList.add('flex');
+      document.getElementById('import-json-textarea')?.focus();
+    }
     function closeImportModal() { const m = document.getElementById('modal-import'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    // All-or-nothing restore: validate the whole backup first; apply only if there are zero errors.
     function confirmImportJSON() {
-      try {
-        const data = JSON.parse(document.getElementById('import-json-textarea').value);
-        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid root');
-        if (Array.isArray(data.eventsList) && data.eventsList.length) {
-          eventsList = data.eventsList;
-          if (data.activeEventId) activeEventId = data.activeEventId;
-          saveEvents();
-          renderPlanner();
-        }
-        if (data.recCheckedItems && typeof data.recCheckedItems === 'object') {
-          recCheckedItems = data.recCheckedItems;
-          safeSetItem('agcm_rec_checked_v1', JSON.stringify(recCheckedItems));
-          renderRecordingChecklist();
-        }
-        if (data.checkedItems && typeof data.checkedItems === 'object') {
-          checkedItems = data.checkedItems;
-          safeSetItem('sdu_checked_v35', JSON.stringify(checkedItems));
-          renderChecklist();
-        }
-        if (Array.isArray(data.customStrategies)) {
-          customStrategies = data.customStrategies;
-          safeSetItem('sdu_custom_strats_v35', JSON.stringify(customStrategies));
-          renderStrategies();
-        }
-        if (Array.isArray(data.gearInventory)) {
-          gearInventory = data.gearInventory;
-          safeSetItem('sdu_gear_v35', JSON.stringify(gearInventory));
-          renderGearInventory();
-        }
-        if (Array.isArray(data.selectedServiceChannels)) {
-          selectedServiceChannels = data.selectedServiceChannels;
-          safeSetItem('agcm_sel_ch_v6', JSON.stringify(selectedServiceChannels));
-          renderServicePatchBuilder();
-        }
-        if (data.channelEqOverrides && typeof data.channelEqOverrides === 'object') {
-          channelEqOverrides = data.channelEqOverrides;
-          safeSetItem('agcm_eq_overrides_v1', JSON.stringify(channelEqOverrides));
-          selectChannel(currentChannelId);
-        }
-        if (data.masteringState && typeof data.masteringState === 'object') {
-          safeSetItem('agcm_mastering_v1', JSON.stringify(data.masteringState));
-          restoreMasteringSim();
-      restoreRecordingCalc();
-      renderAuditionRackPreset(activeAuditionPreset);
-      renderRecordingChecklist();
-        }
-        if (data.calcState && typeof data.calcState === 'object') {
-          safeSetItem('agcm_calc_v1', JSON.stringify(data.calcState));
-          restoreCalcState();
-        }
-        if (data.handoverNotes && typeof data.handoverNotes === 'object') {
-          Object.entries(data.handoverNotes).forEach(([roleId, obj]) => {
-            if (obj && typeof obj.text === 'string') {
-              safeSetItem('agcm_note_' + roleId, obj.text);
-              if (obj.savedAt) safeSetItem('agcm_note_time_' + roleId, obj.savedAt);
-            }
-          });
-          if (typeof window.refreshHandoverRoleView === 'function') window.refreshHandoverRoleView();
-        }
-        closeImportModal();
-        showToast('Validated & restored Department Vault state');
-      } catch (e) {
-        showToast('Invalid JSON backup structure');
+      const result = validateBackup(document.getElementById('import-json-textarea').value);
+      if (!result.ok) {
+        showImportErrors(result.errors, result.warnings);
+        showToast(`Backup rejected — ${result.errors.length} problem${result.errors.length === 1 ? '' : 's'} found. Nothing was changed.`);
+        return;
       }
+      const v = result.value;
+      if (v.eventsList) {
+        eventsList = v.eventsList;
+        activeEventId = v.activeEventId || eventsList[0].id;
+        saveEvents();
+      } else if (v.activeEventId) {
+        activeEventId = v.activeEventId;
+        saveEvents();
+      }
+      if (v.checkedItems) { checkedItems = v.checkedItems; safeSetItem('sdu_checked_v35', JSON.stringify(checkedItems)); }
+      if (v.recCheckedItems) { recCheckedItems = v.recCheckedItems; safeSetItem('agcm_rec_checked_v1', JSON.stringify(recCheckedItems)); }
+      if (v.customStrategies) { customStrategies = v.customStrategies; safeSetItem('sdu_custom_strats_v35', JSON.stringify(customStrategies)); }
+      if (v.gearInventory) { gearInventory = v.gearInventory.length ? v.gearInventory : DEFAULT_GEAR; safeSetItem('sdu_gear_v35', JSON.stringify(gearInventory)); }
+      if (v.selectedServiceChannels) { selectedServiceChannels = v.selectedServiceChannels; safeSetItem('agcm_sel_ch_v6', JSON.stringify(selectedServiceChannels)); }
+      if (v.channelEqOverrides) { channelEqOverrides = v.channelEqOverrides; safeSetItem('agcm_eq_overrides_v1', JSON.stringify(channelEqOverrides)); }
+      if (v.masteringState) safeSetItem('agcm_mastering_v1', JSON.stringify(v.masteringState));
+      if (v.calcState) safeSetItem('agcm_calc_v1', JSON.stringify(v.calcState));
+      if (v.handoverNotes) {
+        Object.entries(v.handoverNotes).forEach(([roleId, obj]) => {
+          safeSetItem('agcm_note_' + roleId, obj.text);
+          if (obj.savedAt) safeSetItem('agcm_note_time_' + roleId, obj.savedAt);
+        });
+      }
+
+      renderPlanner();
+      renderChecklist();
+      renderRecordingChecklist();
+      renderStrategies();
+      renderGearInventory();
+      renderServicePatchBuilder();
+      selectChannel(currentChannelId);
+      restoreMasteringSim();
+      restoreCalcState();
+      if (typeof window.refreshHandoverRoleView === 'function') window.refreshHandoverRoleView();
+
+      document.getElementById('import-json-textarea').value = '';
+      closeImportModal();
+      const notes = result.warnings.length ? ` (${result.warnings.length} note${result.warnings.length === 1 ? '' : 's'} — see console)` : '';
+      if (result.warnings.length) console.warn('[AGCM portal] Backup import notes:', result.warnings);
+      showToast(result.legacy
+        ? `Restored legacy backup${notes}. Export a fresh backup to upgrade it to schema v${BACKUP_SCHEMA_VERSION}.`
+        : `Validated & restored Department Vault state${notes}`);
     }
 
 
-    let selectedServiceChannels = JSON.parse(safeGetItem('agcm_sel_ch_v6') || 'null') || ALL_32_INPUTS.filter(x => x.defaultOn).map(x => x.ch);
+    let selectedServiceChannels = loadSanitized('agcm_sel_ch_v6', 'selectedServiceChannels', null)
+      || ALL_32_INPUTS.filter(x => x.defaultOn && isPatchableChannel(x.ch)).map(x => x.ch);
 
     function filterChannelButtons(grp) {
       ['ALL', 'DRUMS', 'BAND', 'VOCALS', 'SPEECH'].forEach(g => {
@@ -1363,19 +1683,29 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       renderServicePatchBuilder();
     }
 
-    function applyPatchPreset(preset) {
-      if (preset === 'full_sunday') {
-        selectedServiceChannels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 32];
-      } else if (preset === 'midweek_compact') {
-        selectedServiceChannels = [1, 3, 5, 8, 9, 10, 11, 12, 16, 17, 22, 23, 24, 25, 26, 27, 32];
-      } else if (preset === 'acoustic_prayer') {
-        selectedServiceChannels = [9, 11, 16, 17, 22, 23, 24, 26, 32];
-      } else if (preset === 'all_31') {
-        selectedServiceChannels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 28, 32];
+    // Event patch presets. Channels are listed by intent; any channel whose port is
+    // dead in data/config.js is filtered out automatically (see isPatchableChannel).
+    const PATCH_PRESETS = {
+      full_sunday:     { label: 'Full Master Patch',        chans: 'defaults' },
+      midweek_compact: { label: 'Midweek / Dining Hall',     chans: [1, 3, 5, 8, 9, 10, 11, 12, 16, 17, 22, 23, 24, 25, 26, 27, 32] },
+      acoustic_prayer: { label: 'Prayer / Acoustic Set',     chans: [9, 11, 16, 17, 22, 23, 24, 26, 32] },
+      all_31:          { label: 'Full + Spare Ports',        chans: 'defaults+spare' }
+    };
+    function presetChannels(p) {
+      let chans = p.chans;
+      if (chans === 'defaults' || chans === 'defaults+spare') {
+        chans = ALL_32_INPUTS.filter(x => x.defaultOn || (chans === 'defaults+spare' && x.openSlot && x.prefPort)).map(x => x.ch);
       }
+      return chans.filter(isPatchableChannel).sort((a, b) => a - b);
+    }
+
+    function applyPatchPreset(preset) {
+      const p = PATCH_PRESETS[preset];
+      if (!p) return;
+      selectedServiceChannels = presetChannels(p);
       safeSetItem('agcm_sel_ch_v6', JSON.stringify(selectedServiceChannels));
       renderServicePatchBuilder();
-      showToast('Applied event patch preset');
+      showToast(`Applied ${p.label} preset (${selectedServiceChannels.length} inputs)`);
     }
 
     function renderServicePatchBuilder() {
@@ -1389,42 +1719,43 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       const cntBadge = document.getElementById('patch-active-count-badge');
       const freeBadge = document.getElementById('patch-spare-ports-badge');
       if (cntBadge) cntBadge.textContent = `${assignments.length} Inputs Active`;
-      if (freeBadge) freeBadge.textContent = `${freeCount} / ${HEALTHY_SNAKE_PORTS.length} Healthy Ports Free`;
+      if (freeBadge) freeBadge.textContent = `${freeCount} / ${HEALTHY_SNAKE_PORTS.length} Healthy Snake Ports Free`;
 
-      selGrid.innerHTML = ALL_32_INPUTS.map(item => {
+      selGrid.innerHTML = html`${ALL_32_INPUTS.map(item => {
         const isLockedOpen = item.openSlot && !item.prefPort;
         const isSelected = selectedServiceChannels.includes(item.ch) && !isLockedOpen;
+        const chLabel = 'CH ' + String(item.ch).padStart(2, '0');
         if (isLockedOpen) {
-          return `
-            <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" class="p-2.5 rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-left opacity-80 cursor-not-allowed">
-              <div class="flex items-center justify-between text-[11px] font-extrabold text-amber-800 dark:text-amber-300">
-                <span>CH ${String(item.ch).padStart(2, '0')}</span><span>OPEN</span>
-              </div>
-              <div class="text-xs font-bold text-amber-900 dark:text-amber-200 truncate mt-1">${item.name}</div>
+          return html`
+            <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-disabled="true" title="${item.name}" class="patch-select-card border-amber-400 bg-amber-50 dark:bg-amber-950/40 opacity-80 cursor-not-allowed">
+              <span class="patch-select-card__head text-amber-800 dark:text-amber-300">
+                <span>${chLabel}</span><span class="patch-select-card__state">OPEN</span>
+              </span>
+              <span class="patch-select-card__name text-amber-900 dark:text-amber-200">${item.name}</span>
             </button>
           `;
         }
-        return `
-          <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" class="p-2.5 rounded-xl border text-left transition ${
+        return html`
+          <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-pressed="${isSelected ? 'true' : 'false'}" title="${item.name}" class="patch-select-card ${
             isSelected
               ? 'border-blue-600 bg-blue-50/90 dark:bg-blue-950/50 text-main shadow-sm'
               : 'border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/40 text-mut hover:border-blue-400'
           }">
-            <div class="flex items-center justify-between text-[11px] font-extrabold">
-              <span class="${isSelected ? 'text-blue-600' : 'text-mut'}">CH ${String(item.ch).padStart(2, '0')}</span>
-              <span class="px-1.5 py-0.5 rounded text-[10px] ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-mut'}">${isSelected ? 'ON' : 'OFF'}</span>
-            </div>
-            <div class="text-xs font-bold truncate mt-1 ${isSelected ? 'text-main' : 'text-mut'}">${item.name}</div>
+            <span class="patch-select-card__head">
+              <span class="${isSelected ? 'text-blue-600' : 'text-mut'}">${chLabel}</span>
+              <span class="patch-select-card__state ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-mut'}">${isSelected ? 'ON' : 'OFF'}</span>
+            </span>
+            <span class="patch-select-card__name ${isSelected ? 'text-main' : 'text-mut'}">${item.name}</span>
           </button>
         `;
-      }).join('');
+      })}`;
 
-      tbody.innerHTML = assignments.map(a => {
+      tbody.innerHTML = html`${assignments.map(a => {
         const isSoft = String(a.mode).includes('Soft-Patch');
         const portBadge = typeof a.assignedPort === 'number'
-          ? `<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs whitespace-nowrap ${isSoft ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200' : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200'}">Port ${String(a.assignedPort).padStart(2, '0')}</span>`
-          : `<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs whitespace-nowrap bg-indigo-100 dark:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200">${a.assignedPort}</span>`;
-        return `
+          ? html`<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs whitespace-nowrap ${isSoft ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200' : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200'}">Port ${String(a.assignedPort).padStart(2, '0')}</span>`
+          : html`<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs whitespace-nowrap bg-indigo-100 dark:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200">${a.assignedPort}</span>`;
+        return html`
           <tr>
             <td class="font-extrabold text-blue-600 whitespace-nowrap">Ch ${String(a.ch).padStart(2, '0')}</td>
             <td>
@@ -1437,7 +1768,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
             <td class="text-xs font-semibold text-main">${a.bus}</td>
           </tr>
         `;
-      }).join('');
+      })}`;
     }
 
     function downloadServicePatchCSV() {
@@ -1446,8 +1777,8 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       const rows = [
         [`${CFG.departmentName} — AudioLink & Console Master Patch Sheet`],
         ['Event', ev.name, 'Venue', ev.venue, 'Time', ev.time],
-        ['Broken AudioLink Ports (DO NOT USE)', `Ports ${CFG.deadSnakePorts.join(', ')}`],
-        ['Console Open Channels', 'Ch 18–21, Ch 28–31 (Port 29 Playback -> Ch 32); MIX 2 Open'],
+        ['Broken AudioLink Ports (DO NOT USE)', `Ports ${FAULTS.deadPortRanges}`],
+        ['Console Open Channels', `Ch ${FAULTS.openConsoleChRanges} (${FAULTS.softPatchText}); ${FAULTS.brokenMix} Open; Fader ${FAULTS.brokenFaderCh} faulty`],
         [],
         ['Console Ch', 'Input Source', 'Mic / DI', 'Physical Port', 'Console Patch Mode', 'HPF', 'Polarity', 'Gate Key', 'Bus Routing']
       ];
@@ -1469,7 +1800,13 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       rows.push([], ['CONSOLE OUTPUTS (MIX 1-8)', 'Bus Name', 'AudioLink Return', 'Notes']);
       CONSOLE_OUTPUTS.forEach(m => rows.push([m.mix, m.name, m.snakeOut, m.note]));
 
-      const csvContent = rows.map(r => r.map(c => `"${String(c || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      // Prefix cells that spreadsheets would execute as formulas (=, +, -, @, tab, CR) with an apostrophe.
+      const csvCell = c => {
+        let s = String(c ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
+      const csvContent = rows.map(r => r.map(csvCell).join(',')).join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1481,37 +1818,40 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     function downloadServicePatchHTML() {
       const ev = getActiveEvent();
       const { assignments } = computeServicePatchAssignments();
-      const rowsHtml = assignments.map(a => `
+      const cell = 'padding:8px 12px;border:1px solid #cbd5e1;';
+      const rowsHtml = html`${assignments.map(a => html`
         <tr>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;font-weight:700;color:#1d4ed8;">Ch ${String(a.ch).padStart(2, '0')}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;"><strong>${a.name}</strong><br><small style="color:#64748b">${a.mic}</small></td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;font-weight:700;">${typeof a.assignedPort === 'number' ? 'Port ' + String(a.assignedPort).padStart(2, '0') : a.assignedPort}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;">${a.mode}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;">HPF ${a.hpf} | Pol ${a.pol} | ${a.gateKey}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;">${a.bus}</td>
+          <td style="${cell}font-weight:700;color:#1d4ed8;">Ch ${String(a.ch).padStart(2, '0')}</td>
+          <td style="${cell}"><strong>${a.name}</strong><br><small style="color:#64748b">${a.mic}</small></td>
+          <td style="${cell}font-weight:700;">${typeof a.assignedPort === 'number' ? 'Port ' + String(a.assignedPort).padStart(2, '0') : a.assignedPort}</td>
+          <td style="${cell}">${a.mode}</td>
+          <td style="${cell}">HPF ${a.hpf} | Pol ${a.pol} | ${a.gateKey}</td>
+          <td style="${cell}">${a.bus}</td>
         </tr>
-      `).join('');
+      `)}`;
 
-      const outRowsHtml = CONSOLE_OUTPUTS.map(m => `
+      const outRowsHtml = html`${CONSOLE_OUTPUTS.map(m => html`
         <tr>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;font-weight:700;">${m.mix}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;font-weight:700;">${m.name}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;">${m.snakeOut}</td>
-          <td style="padding:8px 12px;border:1px solid #cbd5e1;">${m.note}</td>
+          <td style="${cell}font-weight:700;">${m.mix}</td>
+          <td style="${cell}font-weight:700;">${m.name}</td>
+          <td style="${cell}">${m.snakeOut}</td>
+          <td style="${cell}">${m.note}</td>
         </tr>
-      `).join('');
+      `)}`;
 
-      const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>AGCM Patch Sheet — ${ev.name}</title>
+      const outputsSummary = html`${AUDIOLINK_OUTPUTS.map((o, i) => html`${i ? ', ' : ''}<strong>${o.port}</strong>=${o.name} (${o.consoleOut})`)}`;
+
+      const docHtml = String(html`<!DOCTYPE html><html><head><meta charset="utf-8"><title>AGCM Patch Sheet — ${ev.name}</title>
       <style>body{font-family:Inter,system-ui,sans-serif;padding:32px;color:#0f172a;max-width:1050px;margin:0 auto;}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px;}th{background:#f1f5f9;padding:10px 12px;border:1px solid #cbd5e1;text-align:left;text-transform:uppercase;font-size:11px;}.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:10px;margin-top:12px;font-size:13px;}</style></head>
       <body>
         <h1 style="margin:0;font-size:22px;">AGCM - KNUST Technical Department — AudioLink &amp; Console Patch Sheet</h1>
         <p style="margin:4px 0 0;color:#475569;font-size:14px;"><strong>Service:</strong> ${ev.name} &nbsp;|&nbsp; <strong>Venue:</strong> ${ev.venue} &nbsp;|&nbsp; <strong>Schedule:</strong> ${ev.time}</p>
-        <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken AudioLink Ports: <strong>${CFG.deadSnakePorts.join(', ')}</strong> (Leave Console Ch 18–21 &amp; Ch 28–31 Open; Port 29 Playback routes to Ch 32). AudioLink Outputs: <strong>A</strong>=Main L (MIX 5), <strong>B</strong>=Main R (MIX 6), <strong>C</strong>=Subs (MIX 1), <strong>D</strong>=Delay L (MIX 7), <strong>E</strong>=Delay R (MIX 8), <strong>F</strong>=BV Monitors (MIX 4), <strong>G</strong>=Front Fills/IEMs, <strong>H</strong>=Band Monitor (MIX 3).</div>
+        <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken AudioLink Ports: <strong>${FAULTS.deadPortRanges}</strong> (Leave Console Ch ${FAULTS.openConsoleChRanges} Open; ${FAULTS.softPatchText}). Faulty: Console Fader ${FAULTS.brokenFaderCh}, ${FAULTS.brokenMix} (leave unassigned). AudioLink Outputs: ${outputsSummary}.</div>
         <h2 style="margin-top:20px;font-size:16px;">1. Input Patch (AudioLink Ports 1–32 → Console Ch 1–32)</h2>
         <table><thead><tr><th>Console Ch</th><th>Input Source &amp; Mic</th><th>Physical Port</th><th>Console Patch Mode</th><th>HPF / Polarity / Gate</th><th>Bus &amp; Monitor</th></tr></thead><tbody>${rowsHtml}</tbody></table>
         <h2 style="margin-top:24px;font-size:16px;">2. Output Patch (Console MIX 1–8 → AudioLink Returns A–H)</h2>
         <table><thead><tr><th>Console Output</th><th>Bus Name</th><th>AudioLink Output</th><th>Routing Note</th></tr></thead><tbody>${outRowsHtml}</tbody></table>
-      </body></html>`;
+      </body></html>`);
       const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1629,17 +1969,17 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
     
 
     // =========================================================================
-    // CLIENT-SIDE TECH LEAD ACCESS GATE
+    // SHARED-DEVICE PRIVACY SCREEN
+    // Hides the workspace on shared booth devices. It is NOT access control:
+    // the hash and all portal data ship to every visitor in public files.
     // =========================================================================
     const GATE_STORAGE_KEY = 'agcm_portal_auth_v1';
 
     async function sha256Hex(str) {
       const clean = String(str || '').trim().toLowerCase();
-      if (window.crypto && window.crypto.subtle && window.TextEncoder) {
-        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
-        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-      }
-      return clean === 'agcm2026' ? '96d57a668a1eb0c38b79d28ec8b0a05dbe5180a1ab6791d01fb01ebb394e060f' : clean;
+      if (!(window.crypto && window.crypto.subtle && window.TextEncoder)) return null; // needs HTTPS / localhost
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
     }
 
     function isPortalUnlocked() {
@@ -1679,15 +2019,19 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       const gateCfg = CFG.accessGate || {};
       const val = inp ? inp.value : '';
       const digest = await sha256Hex(val);
+      if (digest === null) {
+        if (err) err.textContent = 'Unlocking needs a secure (HTTPS) connection. Open the portal from the official https:// link.';
+        return;
+      }
       if (digest === gateCfg.passcodeHash) {
         const ttl = gateCfg.sessionTtlMs || (12 * 60 * 60 * 1000);
         safeSetItem(GATE_STORAGE_KEY, JSON.stringify({ hash: digest, exp: Date.now() + ttl }));
         if (inp) inp.value = '';
         if (err) err.textContent = '';
         syncPortalGateUI();
-        showToast('Audio Portal unlocked');
+        showToast('Privacy screen lifted on this device');
       } else {
-        if (err) err.textContent = 'Incorrect passcode. Ask the Technical Head or Console Head.';
+        if (err) err.textContent = 'That code did not match. Ask the Technical Head or Console Head for the current screen code.';
         if (inp) inp.select();
       }
     }
@@ -1696,7 +2040,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
       safeSetItem(GATE_STORAGE_KEY, '');
       try { window.localStorage.removeItem(GATE_STORAGE_KEY); } catch (e) {}
       syncPortalGateUI();
-      showToast('Audio Portal locked');
+      showToast('Privacy screen on for this device');
     }
 
     function hydratePortalConfigDOM() {
@@ -1705,21 +2049,35 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
         const sel = document.getElementById(selId);
         if (sel && Array.isArray(CFG.venues)) {
           const curVal = sel.value;
-          sel.innerHTML = CFG.venues.map(v => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
+          sel.innerHTML = html`${CFG.venues.map(v => html`<option value="${v}">${v}</option>`)}`;
           if (curVal && CFG.venues.includes(curVal)) sel.value = curVal;
         }
       });
       // Populate quick distance buttons in calculators
       const qdWrap = document.getElementById('calc-quick-distances');
       if (qdWrap && Array.isArray(CFG.quickDistances)) {
-        qdWrap.innerHTML = CFG.quickDistances.map(d =>
-          `<button type="button" data-action="quick-distance" data-arg="${d.m}" class="px-3 py-1.5 rounded-lg btn-subtle text-xs font-semibold">${escapeHTML(d.label)}</button>`
-        ).join('');
+        qdWrap.innerHTML = html`${CFG.quickDistances.map(d =>
+          html`<button type="button" data-action="quick-distance" data-arg="${d.m}" class="px-3 py-1.5 rounded-lg btn-subtle text-xs font-semibold">${d.label}</button>`
+        )}`;
       }
-      // Hydrate text/html elements tagged with data-cfg-tpl
+      // Patch preset labels carry live input counts (dead-port channels are excluded)
+      document.querySelectorAll('[data-action="patch-preset"][data-arg]').forEach(btn => {
+        const p = PATCH_PRESETS[btn.getAttribute('data-arg')];
+        if (p) btn.textContent = `${p.label} (${presetChannels(p).length} Inputs)`;
+      });
+      // Hydrate text/html elements tagged with data-cfg-tpl.
+      // TRUSTED PATH: data-cfg-tpl markup and CFG values are authored in this repo only —
+      // never route user or imported data through data-cfg-html.
       document.querySelectorAll('[data-cfg-tpl]').forEach(el => {
         const tpl = el.getAttribute('data-cfg-tpl') || '';
         const rendered = tpl
+          .replace(/\{deadPortRanges\}/g, FAULTS.deadPortRanges)
+          .replace(/\{openConsoleChRanges\}/g, FAULTS.openConsoleChRanges)
+          .replace(/\{sparePortRanges\}/g, FAULTS.sparePortRanges)
+          .replace(/\{directPatchText\}/g, FAULTS.directPatchText)
+          .replace(/\{softPatchText\}/g, FAULTS.softPatchText)
+          .replace(/\{healthyPortCount\}/g, String(FAULTS.healthyPorts.length))
+          .replace(/\{activePortCount\}/g, String(FAULTS.activePorts.length))
           .replace(/\{consoleShort\}/g, CFG.consoleShort || '')
           .replace(/\{consoleName\}/g, CFG.consoleName || '')
           .replace(/\{consoleModel\}/g, CFG.consoleModel || '')
@@ -1729,7 +2087,7 @@ const DEPT_DOCS = PDATA.DEPT_DOCS || {};
           .replace(/\{brokenMix\}/g, CFG.brokenMix || '')
           .replace(/\{snakeBrand\}/g, CFG.snakeBrand || '')
           .replace(/\{snakeSpec\}/g, CFG.snakeSpec || '')
-          .replace(/\{deadSnakePorts\}/g, (CFG.deadSnakePorts || []).join(', '))
+          .replace(/\{deadSnakePorts\}/g, FAULTS.deadPorts.join(', '))
           .replace(/\{dspShort\}/g, CFG.dspShort || '')
           .replace(/\{captureApp\}/g, CFG.captureApp || 'PreSonus Capture')
           .replace(/\{primaryVenue\}/g, CFG.primaryVenue || '');

@@ -22,6 +22,30 @@ function escapeHTML(str) {
 window.escapeHTML = escapeHTML;
 window.agcmStore = store;
 
+/* ── Escape-by-default HTML templating ──
+   html`<p>${value}</p>` escapes every interpolated value. Nested html`` fragments
+   and arrays of fragments pass through unescaped; null/undefined/false render as ''.
+   Use rawHTML() ONLY for markup authored in this repo, never for user/import data. */
+class SafeHTML {
+  constructor(str) { this.str = str; }
+  toString() { return this.str; }
+}
+function rawHTML(str) { return new SafeHTML(String(str ?? '')); }
+function renderHTMLValue(v) {
+  if (v === null || v === undefined || v === false) return '';
+  if (v instanceof SafeHTML) return v.str;
+  if (Array.isArray(v)) return v.map(renderHTMLValue).join('');
+  return escapeHTML(v);
+}
+function html(strings, ...values) {
+  let out = strings[0];
+  for (let i = 0; i < values.length; i++) out += renderHTMLValue(values[i]) + strings[i + 1];
+  return new SafeHTML(out);
+}
+window.html = html;
+window.rawHTML = rawHTML;
+window.SafeHTML = SafeHTML;
+
 const inTools = location.pathname.includes('/tools/');
 const ROOT = inTools ? '../' : '';
 
