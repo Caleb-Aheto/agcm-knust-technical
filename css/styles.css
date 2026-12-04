@@ -249,7 +249,8 @@ html[data-theme=dark] .logo-btn { background: rgba(255,255,255,.94); padding: 4p
   overflow: hidden;
 }
 .hero-row { display: flex; gap: 28px; align-items: flex-start; }
-.hero-row > img { width: 112px; height: auto; aspect-ratio: 952 / 816; object-fit: contain; flex: none; border-radius: 18px; background: #ffffff; padding: 6px 8px; border: 1px solid var(--border-light); box-shadow: var(--shadow-card); }
+.hero-row > picture, .logo-btn > picture { display: contents; }
+.hero-row > img, .hero-row > picture > img { width: 112px; height: auto; aspect-ratio: 952 / 816; object-fit: contain; flex: none; border-radius: 18px; background: #ffffff; padding: 6px 8px; border: 1px solid var(--border-light); box-shadow: var(--shadow-card); }
 
 .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .pill {
@@ -646,7 +647,7 @@ html[data-theme=dark] .foot a { color: #a5b4fc; }
   .tn-r { margin-left: auto; }
   main { padding: 26px 18px 56px; gap: 22px; }
   .foot { padding: 20px 18px; }
-  .hero-row > img { display: none; }
+  .hero-row > img, .hero-row > picture > img { display: none; }
   .dept-hero { padding: 32px 24px 26px; }
 }
 @media (max-width: 480px) {
