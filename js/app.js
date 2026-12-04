@@ -46,8 +46,11 @@ window.html = html;
 window.rawHTML = rawHTML;
 window.SafeHTML = SafeHTML;
 
-const inTools = location.pathname.includes('/tools/');
-const ROOT = inTools ? '../' : '';
+// Vercel at "/" is the only host, so every page (including 404s at deep URLs) resolves from the site root.
+const ROOT = '/';
+const isPortalPage = /\/tools\/foh-portal(\.html)?$/.test(location.pathname);
+// Data files may give photo paths relative to the site root ("assets/people/x.webp"); make them absolute.
+const assetURL = p => (!p || /^(?:[a-z]+:|\/)/i.test(p)) ? p : ROOT + p;
 
 /* ── Active nav tab detection (supports both .html and cleanUrls) ── */
 (function syncActiveNav() {
@@ -55,8 +58,8 @@ const ROOT = inTools ? '../' : '';
   const slug = path.split('/').pop() || 'index';
   const norm = slug.replace(/\.html$/, '');
   $$('.topnav .tn-tabs .nav-pill').forEach(a => {
-    const href = (a.getAttribute('href') || '').split('/').pop().replace(/\.html$/, '');
-    const isMatch = (inTools && href === 'foh-portal') || (!inTools && href === norm);
+    const href = (a.getAttribute('href') || '').split('/').pop().replace(/\.html$/, '') || 'index';
+    const isMatch = isPortalPage ? href === 'foh-portal' : href === norm;
     a.classList.toggle('active', isMatch);
     if (isMatch) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -186,7 +189,7 @@ window.closeModalImage = closeModalImage;
 window.stepLightbox = stepLightbox;
 
 if ($('#logo')) {
-  $('#logo').onclick = () => openModalImage(ROOT + 'assets/logo.png', 'AGCM-KNUST Technical Department crest');
+  $('#logo').onclick = () => openModalImage(ROOT + 'assets/logo-952.webp', 'AGCM-KNUST Technical Department crest');
 }
 if (lm) {
   lm.onclick = e => { if (e.target === lm || e.target === lmClose) closeModalImage(); };
@@ -326,7 +329,7 @@ if (exg && window.EXECS) {
     const portEsc = escapeHTML(ex.portfolio || 'Executive Officer');
     const initialsEsc = escapeHTML(getInitials(ex.name));
     const avHtml = ex.photo
-      ? `<img src="${escapeHTML(ex.photo)}" width="56" height="56" loading="lazy" decoding="async" alt="${nameEsc}" data-initials="${initialsEsc}">`
+      ? `<img src="${escapeHTML(assetURL(ex.photo))}" width="56" height="56" loading="lazy" decoding="async" alt="${nameEsc}" data-initials="${initialsEsc}">`
       : `<span class="ex-av-initials" aria-hidden="true">${initialsEsc}</span>`;
     html += `
       <article class="ex-card rv">
@@ -389,7 +392,7 @@ if (galGrid && window.GALLERY_ITEMS) {
 
     const items = window.GALLERY_ITEMS.filter(x => activeCat === 'ALL' || x.cat === activeCat);
     const playlist = items.map(it => ({
-      src: it.photo ? it.photo : buildGalleryPlaceholderSVG(it),
+      src: it.photo ? assetURL(it.photo) : buildGalleryPlaceholderSVG(it),
       title: `${it.title} (${it.venue})`,
       alt: it.title
     }));

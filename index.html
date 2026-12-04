@@ -15,28 +15,21 @@
   <meta property="og:description" content="Official website of the Assemblies of God Campus Ministry (AGCM KNUST) Technical Department — live Front-of-House sound reinforcement, multitrack recording, mastering, and campus event production.">
   <meta property="og:url" content="https://agcm-knust-technical.vercel.app/">
   <meta property="og:site_name" content="AGCM - KNUST Technical Department">
-  <meta property="og:image" content="https://agcm-knust-technical.vercel.app/assets/logo.png">
+  <meta property="og:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AGCM - KNUST Technical Department crest on a Royal Indigo card">
   <meta property="og:type" content="website">
-  <meta name="twitter:card" content="summary">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="AGCM - KNUST Technical Department | Sound Excellence in His Service">
   <meta name="twitter:description" content="Official website of the Assemblies of God Campus Ministry (AGCM KNUST) Technical Department — live Front-of-House sound reinforcement, multitrack recording, mastering, and campus event production.">
-  <meta name="twitter:image" content="https://agcm-knust-technical.vercel.app/assets/logo.png">
+  <meta name="twitter:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
 
-  <link rel="icon" href="assets/favicon.png">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 
-  <!-- Prevent theme flicker & .rv scroll-reveal flash before first paint -->
-  <script>
-    document.documentElement.classList.add('js');
-    try {
-      var t = localStorage.getItem('agcm_theme');
-      document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
-    } catch (e) {}
-    addEventListener('DOMContentLoaded', function () {
-      var gf = document.getElementById('gfont-css');
-      if (gf) gf.media = 'all';
-    });
-  </script>
+  <!-- Prevent theme flicker & .rv scroll-reveal flash before first paint (external for CSP script-src 'self') -->
+  <script src="/js/theme-init.js"></script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,25 +37,25 @@
   <link id="gfont-css" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
 
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <header class="topnav">
   <div class="tn-brand">
     <button type="button" class="logo-btn" id="logo" aria-label="View AGCM-KNUST Technical Department logo larger">
-      <img src="assets/logo.png" width="44" height="38" alt="AGCM-KNUST Technical Department logo">
+      <picture><source srcset="/assets/logo-88.webp" type="image/webp"><img src="/assets/logo-88.png" width="44" height="38" alt="AGCM-KNUST Technical Department logo"></picture>
     </button>
-    <a href="index.html" style="text-decoration:none">
+    <a href="/" style="text-decoration:none">
       <span class="brand-title">AGCM - KNUST</span>
       <span class="brand-sub">Technical Department</span>
     </a>
   </div>
   <nav class="tn-tabs" aria-label="Primary Navigation">
-      <a class="nav-pill active" href="index.html" aria-current="page"><span aria-hidden="true">🏠</span><span>Home</span></a>
-      <a class="nav-pill" href="executives.html"><span aria-hidden="true">👥</span><span>Executives</span></a>
-      <a class="nav-pill" href="gallery.html"><span aria-hidden="true">🖼️</span><span>Gallery</span></a>
-      <a class="nav-pill" href="tools/foh-portal.html"><span aria-hidden="true">🎚️</span><span>Audio Portal</span></a>
+      <a class="nav-pill active" href="/" aria-current="page"><span aria-hidden="true">🏠</span><span>Home</span></a>
+      <a class="nav-pill" href="/executives.html"><span aria-hidden="true">👥</span><span>Executives</span></a>
+      <a class="nav-pill" href="/gallery.html"><span aria-hidden="true">🖼️</span><span>Gallery</span></a>
+      <a class="nav-pill" href="/tools/foh-portal.html"><span aria-hidden="true">🎚️</span><span>Audio Portal</span></a>
   </nav>
   <div class="tn-r"><button type="button" class="theme-switch theme-btn" role="switch" aria-checked="false" aria-label="Toggle Light or Dark mode"><span class="theme-seg theme-seg-light" data-theme-target="light"><svg class="theme-ico-sun" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Light</span></span><span class="theme-seg theme-seg-dark" data-theme-target="dark"><svg class="theme-ico-moon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Dark</span></span></button></div>
 </header>
@@ -72,7 +65,7 @@
   <!-- ===================== HERO ===================== -->
   <section class="dept-hero">
     <div class="hero-row">
-      <img src="assets/logo.png" width="112" height="96" alt="AGCM-KNUST Technical Department crest">
+      <picture><source srcset="/assets/logo-224.webp" type="image/webp"><img src="/assets/logo-224.png" width="112" height="96" alt="AGCM-KNUST Technical Department crest"></picture>
       <div>
         <div class="pills">
           <span class="pill">AGCM - KNUST Technical Department</span>
@@ -83,7 +76,7 @@
           Welcome to the official home of the <strong>Assemblies of God Campus Ministry (AGCM KNUST) Technical Department</strong>—the ministry’s audio engineering team dedicated to clear Front-of-House (FOH) mixing, multitrack service recording, sermon mastering, and event sound reinforcement across KNUST.
         </p>
         <div class="hero-actions">
-          <a class="btn" href="executives.html"><span aria-hidden="true">👥</span><span>Meet the Team</span></a>
+          <a class="btn" href="/executives.html"><span aria-hidden="true">👥</span><span>Meet the Team</span></a>
           <a class="btn gold" href="https://open.spotify.com/show/7yP4q9iGgVjvg5EUyvI6Ou?si=8f37a0052dcd4a3e" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">🎧</span><span>Listen on Spotify</span></a>
           <a class="btn-subtle" href="mailto:agcmtechnicaldepartment2021@gmail.com?subject=AGCM%20Technical%20Department%20-%20Event%20Setup%20Request"><span aria-hidden="true">✉️</span><span>Request Event Setup</span></a>
         </div>
@@ -196,7 +189,7 @@
       </iframe>
       <div class="tabs">
         <a class="btn-subtle" href="https://t.me/agcmknust_tg" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✈️</span><span>Open Telegram Audio Archive</span></a>
-        <a class="btn-subtle" href="gallery.html"><span aria-hidden="true">🖼️</span><span>Browse Setup Gallery</span></a>
+        <a class="btn-subtle" href="/gallery.html"><span aria-hidden="true">🖼️</span><span>Browse Setup Gallery</span></a>
       </div>
     </section>
 
@@ -210,70 +203,70 @@
 
   <div class="modules">
 
-    <a class="module m-blue rv" href="tools/foh-portal.html#planner">
+    <a class="module m-blue rv" href="/tools/foh-portal.html#planner">
       <div class="module-icon" aria-hidden="true">📅</div>
       <div class="kicker">PLAN &amp; RUN</div>
       <h3>Service Planner</h3>
       <p>Coordinate service setups, assign crew leads, run Order of Service cues, and share duty rosters to WhatsApp.</p>
     </a>
 
-    <a class="module m-purp rv" href="tools/foh-portal.html#channels">
+    <a class="module m-purp rv" href="/tools/foh-portal.html#channels">
       <div class="module-icon" aria-hidden="true">🎛️</div>
       <div class="kicker purp">CONSOLE VAULT</div>
       <h3>Channels</h3>
       <p>Interactive 4-band parametric EQ, high-pass filters, gate key filters, and dynamics presets across 32 inputs.</p>
     </a>
 
-    <a class="module m-em rv" href="tools/foh-portal.html#checklist">
+    <a class="module m-em rv" href="/tools/foh-portal.html#checklist">
       <div class="module-icon" aria-hidden="true">✅</div>
       <div class="kicker em">PRE-SERVICE</div>
       <h3>Soundcheck</h3>
       <p>Step-by-step pre-service verification from power-up sequencing and line check to multitrack arming.</p>
     </a>
 
-    <a class="module m-cyan rv" href="tools/foh-portal.html#patch">
+    <a class="module m-cyan rv" href="/tools/foh-portal.html#patch">
       <div class="module-icon" aria-hidden="true">🔌</div>
       <div class="kicker cyan">SNAKE &amp; PATCH</div>
       <h3>AudioLink &amp; Console Patch</h3>
       <p>Select active service inputs, map healthy AudioLink 32×8 snake channels, and export printable patch sheets.</p>
     </a>
 
-        <a class="module m-ind rv" href="tools/foh-portal.html#mastering">
+        <a class="module m-ind rv" href="/tools/foh-portal.html#mastering">
       <div class="module-icon" aria-hidden="true">🎚️</div>
       <div class="kicker ind">PRO AUDIO LAB</div>
       <h3>Mixing &amp; Mastering</h3>
       <p>Core live Front-of-House mixing layers with an interactive broadcast loudness simulator.</p>
     </a>
 
-    <a class="module m-em rv" href="tools/foh-portal.html#recording">
+    <a class="module m-em rv" href="/tools/foh-portal.html#recording">
       <div class="module-icon" aria-hidden="true">🎙️</div>
       <div class="kicker em">CAPTURE &amp; DAW</div>
       <h3>Recording &amp; Editing</h3>
       <p>PreSonus Capture 32-track USB stem recording, Adobe Audition surgical cleanup, and Dunamis Pod export.</p>
     </a>
 
-    <a class="module m-rose rv" href="tools/foh-portal.html#matrix">
+    <a class="module m-rose rv" href="/tools/foh-portal.html#matrix">
       <div class="module-icon" aria-hidden="true">🌊</div>
       <div class="kicker rose">UNMASKING</div>
       <h3>Frequency Masking</h3>
       <p>20 Hz–20 kHz octave allocation and complementary EQ rules to unmask Kick vs. Bass, Keys, and Vocals.</p>
     </a>
 
-    <a class="module m-blue rv" href="tools/foh-portal.html#forensics">
+    <a class="module m-blue rv" href="/tools/foh-portal.html#forensics">
       <div class="module-icon" aria-hidden="true">📊</div>
       <div class="kicker">BENCHMARKS</div>
       <h3>Audio Reference Lab</h3>
       <p>Measured multitrack stem benchmarks showing active RMS, peak headroom, phase polarity, and spectral fixes.</p>
     </a>
 
-    <a class="module m-amb rv" href="tools/foh-portal.html#calculators">
+    <a class="module m-amb rv" href="/tools/foh-portal.html#calculators">
       <div class="module-icon" aria-hidden="true">📐</div>
       <div class="kicker amb">ACOUSTIC TOOLS</div>
       <h3>Venue Acoustic Calculators</h3>
       <p>Delay speaker timing, subwoofer crossover wavelength alignment, and BPM reverb/delay calculators.</p>
     </a>
 
-    <a class="module m-em rv" href="tools/foh-portal.html#sop">
+    <a class="module m-em rv" href="/tools/foh-portal.html#sop">
       <div class="module-icon" aria-hidden="true">🎤</div>
       <div class="kicker em">STANDARD &amp; GEAR</div>
       <h3>Gear</h3>
@@ -289,11 +282,11 @@
   <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a>
 </footer>
 <div class="modal" id="lm" role="dialog" aria-modal="true" aria-label="Department Logo Preview" hidden>
-  <img id="lm-img" src="assets/logo.png" width="476" height="408" alt="AGCM-KNUST Technical Department crest">
+  <img id="lm-img" src="/assets/logo-952.webp" width="476" height="408" alt="AGCM-KNUST Technical Department crest">
   <button type="button" class="modal-close" id="lm-close">Close (Esc)</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="js/app.js"></script>
+<script src="/js/app.js"></script>
 </body>
 </html>
 

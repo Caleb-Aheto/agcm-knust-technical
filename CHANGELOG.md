@@ -2,6 +2,13 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/executives.js`, `data/gallery.js`, and `data/roles.js`.
 
+## [Unreleased] — Phase 1 Batch B (Hosting, CSP & Image Weight)
+
+- **Vercel-only hosting cleanup:** Added `.vercelignore` so `backend/`, `docs/` and Markdown files are no longer deployed. Removed the orphaned `leads.html` and its only asset, `assets/logo-lg.png`. Handover notes remain in portal backups.
+- **Root-relative paths:** All pages, including `404.html` and the portal, now load `/css`, `/js` and `/assets` from the site root, so the 404 page is styled at any URL depth. In `js/app.js`, `ROOT` is now `/`, data-file photo paths resolve from the root, and the nav no longer marks "Audio Portal" active on 404s under `/tools/`.
+- **Content-Security-Policy:** The inline theme bootstrap moved into `js/theme-init.js`, so no HTML file contains an inline script or `on*=` handler. `vercel.json` now sends a CSP with `script-src 'self'`, Google Fonts, the Spotify `frame-src`, `img-src 'self' data:`, `object-src 'none'`, `base-uri`/`form-action 'self'` and `frame-ancestors 'self'`. `style-src` keeps `'unsafe-inline'` temporarily for the portal's inline `style=` attributes; this will be removed in Phase 3e.
+- **Lighter logos and a real social card:** The pages no longer load the 268 KB `logo.png` everywhere. The nav uses `logo-88` (2.2 KB WebP), the home crest uses `logo-224` (6.9 KB WebP), and each has a PNG fallback via `<picture>`. The lightbox uses `logo-952.webp` (25 KB). A dedicated 1200×630 `og-image.png` with `summary_large_image` Twitter cards replaces the logo in link previews. `sitemap.xml` `lastmod` was updated.
+
 ## [Unreleased] — Phase 1 Batch A (Security & Patch Correctness)
 
 - **Privacy screen, honestly labelled:** The portal gate is now described in the UI, `README.md` and `data/config.js` as a shared-device privacy screen, not access control. The old code was removed from `README.md` and from a hard-coded fallback in `js/portal.js`, and the hash was rotated.

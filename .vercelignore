@@ -1,0 +1,17 @@
+# Files that exist in the repo but must not be served from Vercel.
+# Everything else (HTML pages, css/, js/, data/, assets/, tools/) is public by design.
+
+# Internal docs & backend blueprint
+backend/
+docs/
+*.md
+*.sql
+
+# Repo / editor / agent metadata
+.github/
+.vscode/
+.idea/
+.claude/
+.gitignore
+.gitattributes
+.vercelignore
