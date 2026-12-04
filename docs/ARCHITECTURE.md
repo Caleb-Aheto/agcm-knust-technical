@@ -35,9 +35,12 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 
 ### 2.2 Smart Stagebox Auto-Patch Allocator
 - Automatically maps stage inputs to healthy AudioLink stagebox ports and StudioLive 32SX faders.
-- **Fault-Bypass Rules:**
-  - **Dead AudioLink Ports:** `2, 5, 19, 20, 21, 30, 32`
+- **Fault-Bypass Rules** (single source of truth: `deadSnakePorts`, `brokenFaderCh` and `brokenMix` in `data/config.js`; everything else, including the snake grid, patch presets, patch sheets, the WhatsApp list and checklist text, is derived from those values):
+  - **Dead AudioLink Ports:** `18, 19, 20, 21, 30, 31, 32` (ports 18–21 and 30–32)
   - **Broken Console Fader:** `Fader 18`
+  - **Faulty Console Output:** `MIX 2`
+  - With the current list, Port 29 (Playback) is soft-patched to Ch 32, Port 28 is a spare, and console Ch 18–21 and 29–31 stay open.
+  - `backend/schema.sql` seeds the same list; update both together when the rig changes.
 
 ### 2.3 KNUST Great Hall DX2496 Acoustic Calculators
 - Uses the KNUST Great Hall dimensions (**48.1m x 28.0m**) to calculate speaker delay times, delay-tower alignment, and DX2496 crossover/EQ parameters.

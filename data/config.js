@@ -5,11 +5,14 @@
    ========================================================= */
 (function () {
   const C = {
+    // Shared-device PRIVACY SCREEN — not access control. This hash and every
+    // file in this repo are public, so anything behind the screen is readable
+    // by anyone. Rotate: hash the code trimmed + lowercased (see README).
     accessGate: {
       enabled: true,
-      passcodeHash: "96d57a668a1eb0c38b79d28ec8b0a05dbe5180a1ab6791d01fb01ebb394e060f",
+      passcodeHash: "96a28432f93142b0bb0f20db048e895f8ee510128dd9a0101b65be39588ef575",
       sessionTtlMs: 12 * 60 * 60 * 1000,
-      hint: "Enter the AGCM-KNUST Technical Lead access code to unlock the workspace."
+      hint: "This screen keeps the workspace hidden on shared booth devices. It is not a security lock — all portal content is public."
     },
     siteUrl: "https://agcm-knust-technical.vercel.app",
     departmentName: "AGCM - KNUST Technical Department",
@@ -28,8 +31,13 @@
     snakeBrand: "AudioLink",
     snakeSpec: "32×8",
     snakeTotalPorts: 32,
+    // ── HARDWARE FAULTS: SINGLE SOURCE OF TRUTH ──
+    // Edit ONLY this list (plus brokenFaderCh / brokenMix above) when the rig changes.
+    // healthySnakePorts, SNAKE_MAP fault entries, open console channels, presets,
+    // patch sheets, WhatsApp lists and checklist text are all derived from it below.
+    // Keep backend/schema.sql's hardware_faults seed in sync.
     deadSnakePorts: [18, 19, 20, 21, 30, 31, 32],
-    healthySnakePorts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22, 23, 24, 25, 26, 27, 28, 29],
+    healthySnakePorts: [], // derived — do not edit
 
     dspShort: "DX2496",
     dspFull: "Behringer DX2496",
@@ -205,6 +213,78 @@
     { ch: 31, key: 'ch12',     name: 'Open (Port 31 Broken)', mic: 'Leave Ch 31 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 31 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
     { ch: 32, key: 'ch31',     name: 'Playback',        mic: 'Port 29 → Soft-Patch Ch 32', prefPort: 29, hpf: '45 Hz',  pol: '0°',          gateKey: 'OFF',                 bus: 'Main L/R (MIX 5/6)',    defaultOn: true }
   ];
+
+  // =========================================================
+  // DERIVED HARDWARE FAULT DATA (from C.deadSnakePorts — do not hand-edit)
+  // =========================================================
+  function formatRanges(nums) {
+    const s = [...new Set(nums)].sort((a, b) => a - b);
+    const out = [];
+    for (let i = 0; i < s.length; i++) {
+      let j = i;
+      while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++;
+      out.push(j > i ? `${s[i]}–${s[j]}` : String(s[i]));
+      i = j;
+    }
+    return out.join(', ');
+  }
+
+  (function deriveFaults() {
+    const total = C.snakeTotalPorts || 32;
+    const dead = [...new Set((C.deadSnakePorts || []).map(Number))]
+      .filter(p => Number.isInteger(p) && p >= 1 && p <= total)
+      .sort((a, b) => a - b);
+    C.deadSnakePorts = dead;
+    C.healthySnakePorts = Array.from({ length: total }, (_, i) => i + 1).filter(p => !dead.includes(p));
+
+    // Enforce dead ports on the physical snake map.
+    for (let p = 1; p <= total; p++) {
+      if (dead.includes(p)) {
+        SNAKE_MAP[p] = { label: '❌ BROKEN', ch: 'DO NOT USE', status: 'DEAD' };
+      } else if (!SNAKE_MAP[p] || SNAKE_MAP[p].status === 'DEAD') {
+        if (SNAKE_MAP[p]) console.warn(`[AGCM config] SNAKE_MAP marks Port ${p} DEAD but it is not in deadSnakePorts — showing it as an open spare.`);
+        SNAKE_MAP[p] = { label: 'Open', ch: 'Open', status: 'SPARE' };
+      }
+    }
+
+    // An input whose preferred port is dead loses that port; the patch allocator
+    // then soft-patches it to the next free healthy port.
+    ALL_32_INPUTS.forEach(x => {
+      if (x.prefPort && dead.includes(x.prefPort)) {
+        console.warn(`[AGCM config] Ch ${x.ch} (${x.name}) prefers dead Port ${x.prefPort} — it will be soft-patched to a free healthy port.`);
+        x.prefPort = null;
+        if (!x.openSlot) x.mic = `${x.mic} (reroute: preferred port is broken)`;
+      }
+    });
+
+    const direct = ALL_32_INPUTS.filter(x => x.prefPort && x.prefPort === x.ch && !x.openSlot).map(x => x.ch).sort((a, b) => a - b);
+    const directRuns = formatRanges(direct).split(', ').filter(Boolean)
+      .map(r => `Port${r.includes('–') ? 's' : ''} ${r} → Ch ${r}`);
+    const soft = ALL_32_INPUTS.filter(x => x.prefPort && x.prefPort !== x.ch);
+    const openCh = ALL_32_INPUTS.filter(x => x.openSlot && !x.prefPort).map(x => x.ch);
+    const ports = status => Object.keys(SNAKE_MAP).map(Number).filter(p => SNAKE_MAP[p].status === status);
+
+    C.faults = {
+      deadPorts: dead,
+      deadPortRanges: formatRanges(dead) || 'none',
+      healthyPorts: C.healthySnakePorts,
+      activePorts: ports('ACTIVE'),
+      sparePorts: ports('SPARE'),
+      sparePortRanges: formatRanges(ports('SPARE')) || 'none',
+      openConsoleChannels: openCh,
+      openConsoleChRanges: formatRanges(openCh) || 'none',
+      directPatchText: directRuns.join(', '),
+      softPatches: soft.map(x => ({ port: x.prefPort, ch: x.ch, name: x.name })),
+      softPatchText: soft.map(x => `Port ${x.prefPort} ${x.name} → Ch ${x.ch}`).join('; ') || 'no soft patches',
+      brokenFaderCh: C.brokenFaderCh,
+      brokenMix: C.brokenMix
+    };
+    C.formatRanges = formatRanges;
+  })();
+  const F = C.faults;
+
+  // Default plan notes reference the live fault list.
+  DEFAULT_EVENTS[0].notes = `Verify Physical AudioLink Patch (${F.directPatchText}; ${F.softPatchText}; Ports ${F.deadPortRanges} BROKEN) and 15-sec vocal scratch check.`;
 
   // Channel Strip & Parametric EQ Presets (aligned with the 1-32 Master Patch)
   const CHANNELS = {
@@ -881,7 +961,7 @@
       items: [
         { id: 'p2_1', text: 'Verify vocal patch on AudioLink & Console: Pastor = Port 16 (Ch 16), Lead Vocal = Port 17 (Ch 17), BVs 1–6 = Ports 22–27 (Ch 22–27).', sdu: true },
         { id: 'p2_2', text: 'Run 15-Second Individual Scratch Test: Have Pastor, LV, and each BV scratch their grille one by one while verifying unique Console meters.', sdu: true },
-        { id: 'p2_3', text: 'Verify Console Digital Patching maps Ports 1–17 to Ch 1–17, Ports 22–27 to Ch 22–27, and Port 29 (Playback) to Ch 32.', sdu: true }
+        { id: 'p2_3', text: `Verify Console Digital Patching maps ${F.directPatchText}, and ${F.softPatchText}.`, sdu: true }
       ]
     },
     {
@@ -919,7 +999,7 @@
     {
       phase: 'FOH Scene Memory & Mid-Service Emergency Drill',
       items: [
-        { id: 'p7_1', text: 'Verify Ch 18–21 and Ch 28–31 are muted/open and Port 29 (Playback) routes cleanly to Console Ch 32.', sdu: true },
+        { id: 'p7_1', text: `Verify Ch ${F.openConsoleChRanges} are muted/open and ${F.softPatchText} routes cleanly.`, sdu: true },
         { id: 'p7_2', text: 'Brief stage manager: if LV (Ch 17) grabs a BV mic mid-song, signal FOH to run the 5-second Console Digital Input Source Swap.', sdu: true },
         { id: 'p7_3', text: `Save calibrated soundcheck scene to Console Memory Slot "${C.sceneSlot}" before doors open.`, sdu: false }
       ]
@@ -951,8 +1031,8 @@
     { id: 'MIC-BV-22', name: 'BV 1–2 Soprano Mics (BLUE Tape)', role: 'Ports 22–23 → Ch 22–23 • Soprano BVs', note: 'Clean signal; engage 3:1 Expander (-36dB) to stop stage bleed.', status: 'Healthy' },
     { id: 'MIC-BV-24', name: 'BV 3–4 Alto Mics (GREEN Tape)', role: 'Ports 24–25 → Ch 24–25 • Alto BVs', note: 'Matched cardioid dynamics routed to BV DCA & MIX 4 (Out F).', status: 'Healthy' },
     { id: 'MIC-BV-26', name: 'BV 5–6 Tenor Mics (YELLOW/PURPLE)', role: 'Ports 26–27 → Ch 26–27 • Tenor BVs', note: 'Add +6 dB preamp trim on Tenor and cut -5.5 dB @ 700–786 Hz.', status: 'Healthy' },
-    { id: 'SNK-32X8', name: 'AudioLink 32×8 Analog Snake', role: 'Stage → FOH Console (Inputs 1–32, Outputs A–H)', note: '25 working inputs; Ports 18, 19, 20, 21, 30, 31, 32 BROKEN.', status: 'Needs Attention' },
-    { id: 'CON-FOH', name: 'Digital FOH Mixing Console (32-Ch)', role: 'FOH Primary Console', note: 'Ch 18–21 & Ch 28–31 Open; Port 29 soft-patched to Ch 32 (Playback); MIX 2 Open.', status: 'Healthy' },
+    { id: 'SNK-32X8', name: 'AudioLink 32×8 Analog Snake', role: 'Stage → FOH Console (Inputs 1–32, Outputs A–H)', note: `${F.healthyPorts.length} working inputs; Ports ${F.deadPortRanges} BROKEN.`, status: F.deadPorts.length ? 'Needs Attention' : 'Healthy' },
+    { id: 'CON-FOH', name: 'Digital FOH Mixing Console (32-Ch)', role: 'FOH Primary Console', note: `Ch ${F.openConsoleChRanges} Open; ${F.softPatchText}; Fader ${F.brokenFaderCh} faulty; ${F.brokenMix} Open.`, status: 'Healthy' },
     { id: 'AMP-IDOL13', name: 'Vatasa IDOL 13 Power Amplifier (2×1300W)', role: 'Amp Rack → VS-215P Tops', note: 'Keep attenuators at -3dB to match VS-215P 1000W AES rating.', status: 'Healthy' }
   ];
 
@@ -1037,11 +1117,11 @@
     },
     training_manual: {
       fname: 'AGCM_Audio_Recruit_Training_Manual.md',
-      content: `# ${C.departmentName}: Audio Engineering Training Curriculum\n\n## Module 1: Signal Flow & Digital Gain Staging (-18 dBFS)\n- Analog Microphone -> ${C.snakeBrand} 32x8 Snake -> Console Preamp -> A/D Converter (-18 dBFS target) -> Fat Channel (HPF, Gate, Comp, EQ) -> Subgroups/Main L/R -> ${C.dspFull} Crossover -> ${C.ampModel} Amplifiers -> Loudspeakers.\n\n## Module 2: Subtractive EQ & Frequency Unmasking\n- Always cut mud (200-400 Hz) and nasal boxiness (500-800 Hz) before applying additive boosts.\n- Engage High-Pass Filters on every non-sub channel.\n\n## Module 3: Official Master Patch & 5-Sec Swap Recovery\n- Ports 1–17 -> Console Ch 1–17 (Drums, Band, Horns, Loops, Pastor Ch 16, Lead Vocal Ch 17).\n- Ports 18–21 & 30–32 -> BROKEN (Leave Ch 18–21 & Ch 28–31 Open).\n- Ports 22–27 -> Console Ch 22–27 (BV 1–2 Soprano, BV 3–4 Alto, BV 5–6 Tenor).\n- Port 29 -> Soft-Patched to Console Ch 32 (Playback).`
+      content: `# ${C.departmentName}: Audio Engineering Training Curriculum\n\n## Module 1: Signal Flow & Digital Gain Staging (-18 dBFS)\n- Analog Microphone -> ${C.snakeBrand} 32x8 Snake -> Console Preamp -> A/D Converter (-18 dBFS target) -> Fat Channel (HPF, Gate, Comp, EQ) -> Subgroups/Main L/R -> ${C.dspFull} Crossover -> ${C.ampModel} Amplifiers -> Loudspeakers.\n\n## Module 2: Subtractive EQ & Frequency Unmasking\n- Always cut mud (200-400 Hz) and nasal boxiness (500-800 Hz) before applying additive boosts.\n- Engage High-Pass Filters on every non-sub channel.\n\n## Module 3: Official Master Patch & 5-Sec Swap Recovery\n- Direct patch: ${F.directPatchText}.\n- Ports ${F.deadPortRanges} -> BROKEN (Leave Console Ch ${F.openConsoleChRanges} Open).\n- Soft patch: ${F.softPatchText}.\n- Faulty: Console Fader ${F.brokenFaderCh}; ${F.brokenMix} left unassigned.`
     },
     rig_spec: {
       fname: `AGCM_Console_and_${C.dspShort}_Master_Config.md`,
-      content: `# AGCM - KNUST Master Hardware, Patch & DSP Specification\n\n## 1. ${C.dspFull} Crossover & Limiter Guardrails\n- Subwoofers: HPF 38 Hz (LR24) to LPF 90 Hz (LR24) fed via MIX 1 -> AudioLink Out C (Subs).\n- Stacked Line Arrays & ${C.topSpeaker} Tops: HPF 90 Hz (LR24) fed via MIX 5/6 -> AudioLink Out A/B.\n- ${C.ampModel} Amplifier (2x1300W): Attenuate input -3 dB to protect 1000W AES ${C.topSpeaker} drivers.\n\n## 2. Physical AudioLink 32x8 Snake & Console Master Patch\n- Working Input Ports: 1–17, 22–29 (Ports 18, 19, 20, 21, 30, 31, 32 are BROKEN).\n- AudioLink Outputs: A=Main L (MIX 5), B=Main R (MIX 6), C=Subs (MIX 1), D=Delay L (MIX 7), E=Delay R (MIX 8), F=BV Monitors (MIX 4), G=Front Fills/IEMs, H=Band Monitor (MIX 3).`
+      content: `# AGCM - KNUST Master Hardware, Patch & DSP Specification\n\n## 1. ${C.dspFull} Crossover & Limiter Guardrails\n- Subwoofers: HPF 38 Hz (LR24) to LPF 90 Hz (LR24) fed via MIX 1 -> AudioLink Out C (Subs).\n- Stacked Line Arrays & ${C.topSpeaker} Tops: HPF 90 Hz (LR24) fed via MIX 5/6 -> AudioLink Out A/B.\n- ${C.ampModel} Amplifier (2x1300W): Attenuate input -3 dB to protect 1000W AES ${C.topSpeaker} drivers.\n\n## 2. Physical AudioLink 32x8 Snake & Console Master Patch\n- Working Input Ports: ${C.formatRanges(F.healthyPorts)} (Ports ${F.deadPortRanges} are BROKEN).\n- AudioLink Outputs: A=Main L (MIX 5), B=Main R (MIX 6), C=Subs (MIX 1), D=Delay L (MIX 7), E=Delay R (MIX 8), F=BV Monitors (MIX 4), G=Front Fills/IEMs, H=Band Monitor (MIX 3).`
     }
   };
 

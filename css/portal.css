@@ -569,3 +569,113 @@ html[data-theme=dark] .portal-gate-err { color: #fda4af; }
 .eq-param-lbl {
   white-space: nowrap;
 }
+
+/* ── Patch grids: port & channel labels never clip (Phase 1 Batch A) ──
+   Port number, channel/FAULT badge and source name each get their own line,
+   and columns size from content (min 128px) instead of a fixed 8-up grid. */
+.port-grid,
+.patch-select-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+}
+.patch-select-grid { gap: 10px; }
+@media (max-width: 380px) {
+  .port-grid, .patch-select-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.port-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 96px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  min-width: 0;
+}
+.port-card__port {
+  font-size: .78rem;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.port-card__badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: .72rem;
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+.port-card__label {
+  font-size: .8rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.port-card--active { background: #ecfdf5; border-color: #6ee7b7; color: #064e3b; }
+.port-card--active .port-card__badge { background: #a7f3d0; color: #064e3b; }
+.port-card--dead { background: #fff1f2; border-color: #fda4af; color: #881337; }
+.port-card--dead .port-card__badge { background: #fecdd3; color: #881337; letter-spacing: .04em; }
+html[data-theme=dark] .port-card--spare { background: rgba(30, 41, 59, .5); }
+html[data-theme=dark] .port-card--spare .port-card__badge { background: rgba(30, 58, 138, .55); color: #dbeafe; }
+html[data-theme=dark] .port-card--active { background: rgba(2, 44, 34, .45); border-color: #065f46; color: #d1fae5; }
+html[data-theme=dark] .port-card--active .port-card__badge { background: #065f46; color: #d1fae5; }
+html[data-theme=dark] .port-card--dead { background: rgba(76, 5, 25, .45); border-color: #9f1239; color: #fecdd3; }
+html[data-theme=dark] .port-card--dead .port-card__badge { background: #881337; color: #ffe4e6; }
+
+.patch-select-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px;
+  border-radius: 12px;
+  border-width: 1px;
+  border-style: solid;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.patch-select-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: .7rem;
+  font-weight: 800;
+}
+.patch-select-card__state {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: .65rem;
+}
+.patch-select-card__name {
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Backup import error list (Phase 1 Batch A) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.import-errors { max-height: 12rem; overflow-y: auto; padding: .625rem .75rem; border-radius: .75rem; border: 1px solid #fca5a5; background: #fef2f2; color: #991b1b; font-size: .75rem; line-height: 1.45; }
+.import-errors[hidden] { display: none; }
+.import-errors ul { margin: .375rem 0 0; padding-left: 1.1rem; list-style: disc; }
+.import-errors li { overflow-wrap: anywhere; }
+html[data-theme=dark] .import-errors { border-color: #7f1d1d; background: rgba(127, 29, 29, .25); color: #fecaca; }
