@@ -370,6 +370,7 @@ function isPatchableChannel(ch) {
     };
 
     function switchView(viewName, direction = 0) {
+      document.documentElement.removeAttribute('data-print');
       if (!PORTAL_TAB_ORDER.includes(viewName)) viewName = 'planner';
       const prevIdx = PORTAL_TAB_ORDER.indexOf(currentView);
       const nextIdx = PORTAL_TAB_ORDER.indexOf(viewName);
@@ -486,7 +487,7 @@ function isPatchableChannel(ch) {
                 </button>
               </td>
               <td>
-                <button data-action="remove-cue" data-arg="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+                <button type="button" data-action="remove-cue" data-arg="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </td>
             </tr>
           `;
@@ -1815,6 +1816,56 @@ ${outLines.join('\n')}`;
       showToast('Downloaded Service Patch CSV');
     }
 
+    /* ── Print / Save PDF (patch sheet & service cue sheet) ──
+       Sets <html data-print="patch|cues"> so css/portal.css prints only that sheet, whichever module is
+       open, and fills the print-only header (service, venue, guardrails or crew). Everything is cleared on
+       afterprint. 'auto' (top banner) picks the sheet for the current module, else prints the module itself. */
+    function buildPrintSheetHeader(kind, ev) {
+      const printed = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      const meta = html`<p class="psh-meta"><strong>Service:</strong> ${ev.name} &nbsp;|&nbsp; <strong>Venue:</strong> ${ev.venue} &nbsp;|&nbsp; <strong>Schedule:</strong> ${ev.time}</p>`;
+      if (kind === 'patch') {
+        const { assignments } = computeServicePatchAssignments();
+        return html`
+          <h1>${CFG.departmentName} — AudioLink &amp; Console Patch Sheet</h1>
+          ${meta}
+          <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken AudioLink Ports <strong>${FAULTS.deadPortRanges}</strong> — DO NOT USE (leave Console Ch ${FAULTS.openConsoleChRanges} open; ${FAULTS.softPatchText}). Faulty: Console Fader ${FAULTS.brokenFaderCh}; ${FAULTS.brokenMix} left unassigned.</div>
+          <p class="psh-foot">${assignments.length} inputs in this service patch • Printed ${printed} from the AGCM - KNUST Audio Portal</p>
+        `;
+      }
+      return html`
+        <h1>${CFG.departmentName} — Order of Service &amp; Technical Cue Sheet</h1>
+        ${meta}
+        ${ev.notes ? html`<p class="psh-notes"><strong>Technical notes:</strong> ${ev.notes}</p>` : ''}
+        <table class="psh-crew">
+          <thead><tr><th>Crew role</th><th>Assigned</th></tr></thead>
+          <tbody>${ev.crew.map(c => html`<tr><td>${c.role}</td><td>${c.person || '—'}</td></tr>`)}</tbody>
+        </table>
+        <p class="psh-foot">${ev.cues.length} cues • Printed ${printed} from the AGCM - KNUST Audio Portal</p>
+      `;
+    }
+
+    function printSheet(kind) {
+      if (kind === 'auto') kind = currentView === 'patch' ? 'patch' : (currentView === 'planner' ? 'cues' : '');
+      if (kind !== 'patch' && kind !== 'cues') kind = '';
+      const root = document.documentElement;
+      const header = document.getElementById('print-sheet-header');
+      const ev = getActiveEvent();
+
+      if (kind === 'patch') { renderSnakeGrid(); renderServicePatchBuilder(); }
+      if (kind === 'cues') renderPlanner();
+      if (header) header.innerHTML = kind && ev ? buildPrintSheetHeader(kind, ev) : '';
+      if (kind) root.setAttribute('data-print', kind);
+      else root.removeAttribute('data-print');
+
+      const cleanup = () => {
+        root.removeAttribute('data-print');
+        if (header) header.innerHTML = '';
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      window.print();
+    }
+
     function downloadServicePatchHTML() {
       const ev = getActiveEvent();
       const { assignments } = computeServicePatchAssignments();
@@ -2112,6 +2163,7 @@ ${outLines.join('\n')}`;
           case 'copy-run-sheet': copyEventRunSheetWhatsApp(); break;
           case 'download-patch-html': downloadServicePatchHTML(); break;
           case 'download-patch-csv': downloadServicePatchCSV(); break;
+          case 'print-sheet': printSheet(arg); break;
           case 'lock-portal': lockPortalGate(); break;
           case 'export-json': exportStateJSON(); break;
           case 'open-import-modal': openImportModal(); break;
@@ -2219,15 +2271,17 @@ ${outLines.join('\n')}`;
       renderGearInventory();
       
       switchView(currentView);
-      // Touch swipe gesture to switch between portal modules (ignores sliders, inputs, canvas & horizontal tables)
+      // Touch swipe to step between portal modules. Bound ONLY to the mobile module bar, so scrolling or
+      // touching the patch grid, cue list or any other workspace content mid-service can never switch tabs.
     (function initPortalTouchSwipe() {
-      const col = document.getElementById('portal-workspace-col');
+      const col = document.querySelector('.portal-mobile-bar');
       if (!col) return;
       let startX = 0, startY = 0, startT = 0, ignoreSwipe = false;
       col.addEventListener('touchstart', e => {
         if (!e.touches || e.touches.length !== 1) return;
         const t = e.target;
-        if (t && t.closest('input, textarea, select, canvas, .overflow-x-auto, #tabs')) {
+        // The open module grid is for tapping a module, not swiping.
+        if (t && t.closest('input, textarea, select, #portal-mobile-grid')) {
           ignoreSwipe = true;
           return;
         }

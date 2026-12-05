@@ -52,3 +52,39 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 
 - **Field Mode (Current):** All configurations persist locally in `LocalStorage` so sound engineers can operate reliably inside campus halls with limited or no internet connectivity.
 - **Backend Blueprint:** `backend/schema.sql` defines the normalized PostgreSQL tables (`venues`, `service_schedules`, `hardware_faults`, `channel_patches`) intended for a Java Spring Boot service layer.
+
+---
+
+## 4. Offline Shell, Themes & Print (Phase 2 Batch A)
+
+### Service worker (`/sw.js`, scope `/`)
+- **Precache on install** (`PRECACHE` list, fetched with `cache: 'reload'`): all 5 pages including `/` and `/index.html`, both stylesheets, all `js/` and `data/` files, the manifest, the Inter font, logos and icons. If any entry fails, the new worker does not install and the previous one keeps working.
+- **Network first** for pages, CSS, JS and data (navigation timeout 3.5 s, others 3 s). Successful responses refresh the cache; a timeout, network error or 5xx falls back to the saved copy. `/` and `/index.html` satisfy each other offline. Unknown pages offline get a small "You're offline" page linking to the portal.
+- **Slow-network ("lie-fi") guard:** after a timeout or network error, the worker answers from the saved copy at once for 30 s (`DEGRADED_WINDOW_MS`) instead of making every file wait for its own timeout behind stalled connections. The network request still runs in the background and refreshes the cache. A fast success ends the window.
+- **Cache first** for `/assets/*` (served `immutable` by `vercel.json`).
+- **Never handled:** non-GET requests, other origins (Spotify, Telegram), `/sw.js` itself, and any same-origin path that is not a page, `/assets/` or a `.css`/`.js`/`.webmanifest` file (for example robots.txt, sitemap.xml or future API routes).
+- **Updates:** `sw.js` is served `Cache-Control: no-cache` and registered with `updateViaCache: 'none'`, so browsers re-check it on each navigation (and `js/app.js` re-checks when a long-open tab becomes visible). New workers `skipWaiting()` and `clients.claim()`; this is safe because network-first never pins a page to an older release. `activate` deletes every `agcm-*` cache except the current `VERSION`.
+- **"Offline — showing saved copy" toast:** `js/app.js` attaches its message listener first, then asks the worker (`agcm-page-status?`) whether this page came from cache; the worker only ever answers, so the reply cannot race the listener. `navigator.onLine` and the `offline`/`online` events cover the rest.
+- **CSP:** cached responses keep the headers they were served with, so an older cached page keeps its own (older) CSP and stays consistent.
+
+**Kill switch** — deploy this as `sw.js` to remove the worker and all caches from every device on its next visit:
+
+```js
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  for (const name of await caches.keys()) await caches.delete(name);
+  await self.registration.unregister();
+  for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);
+})()));
+```
+
+### Themes
+- `js/theme-init.js` (synchronous, in `<head>`) applies `localStorage.agcm_theme` (`light` | `dark` | `booth`) or, when nothing is saved, `prefers-color-scheme`. It also sets `<meta name="theme-color">`.
+- **Booth** = `data-theme="dark"` + `data-tone="booth"`, so all `html[data-theme=dark]` rules still apply and Booth only overrides tokens.
+- Accent tokens: `--blue` is the fill (always under white text), `--blue-ink` is accent text, links and focus rings. Contrast (WCAG AA ≥ 4.5:1): white on dark `--blue` `#4f46e5` 6.3:1; dark `--blue-ink` `#a5b4fc` ≥ 6.8:1 on every dark surface; Booth text `#d6d3d1` / `#a8a29e` / `#8f8984` ≥ 4.9:1 on `#1c1c1c`; Booth `--blue-ink` `#d97706` ≥ 5.4:1; white on Booth `--blue` `#92400e` 7.1:1. Emerald fills use `#047857` (5.5:1 with white); amber tape fills carry dark text.
+- Booth component overrides use `html[data-theme][data-tone=booth]` so they outrank the equally specific `html[data-theme=dark]` rules that come later in the file.
+
+### Print
+- `css/styles.css` holds the site-wide `@media print` base (A4, light tokens, no nav/footer/toasts). `css/portal.css` holds the patch and cue sheets, keyed on `<html data-print="patch|cues">`, which `printSheet()` in `js/portal.js` sets before `window.print()` and clears on `afterprint`.
+- `js/app.js` switches the live theme to Light on `beforeprint` and restores it on `afterprint`, because many dark-mode rules hard-code light text colours.
+- While the privacy screen is on, the workspace is never printed.

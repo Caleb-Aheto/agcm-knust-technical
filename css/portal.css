@@ -194,22 +194,22 @@ section[id^="view-"].active-view { display: block; }
 
 .text-white { color: #ffffff; }
 .text-slate-100 { color: #f1f5f9; } .text-slate-400 { color: #94a3b8; } .text-slate-700 { color: var(--text-secondary); }
-.text-blue-600, .text-blue-700, .text-blue-800, .text-indigo-600, .text-indigo-700, .text-indigo-900 { color: var(--blue); }
+.text-blue-600, .text-blue-700, .text-blue-800, .text-indigo-600, .text-indigo-700, .text-indigo-900 { color: var(--blue-ink); }
 .text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900 { color: #065f46; }
 .text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900 { color: #92400e; }
 .text-rose-600, .text-rose-800, .text-rose-900 { color: #9f1239; }
 .text-purple-600, .text-purple-700 { color: #6b21a8; } .text-sky-600 { color: #155e75; }
 
 html[data-theme=dark] .text-blue-600, html[data-theme=dark] .text-blue-700, html[data-theme=dark] .text-blue-800,
-html[data-theme=dark] .text-indigo-600, html[data-theme=dark] .text-indigo-700, html[data-theme=dark] .text-indigo-900 { color: #a5b4fc; }
+html[data-theme=dark] .text-indigo-600, html[data-theme=dark] .text-indigo-700, html[data-theme=dark] .text-indigo-900 { color: var(--blue-ink); }
 html[data-theme=dark] .text-emerald-600, html[data-theme=dark] .text-emerald-700, html[data-theme=dark] .text-emerald-800, html[data-theme=dark] .text-emerald-900 { color: #6ee7b7; }
 html[data-theme=dark] .text-amber-600, html[data-theme=dark] .text-amber-700, html[data-theme=dark] .text-amber-800, html[data-theme=dark] .text-amber-900 { color: #fcd34d; }
 html[data-theme=dark] .text-rose-600, html[data-theme=dark] .text-rose-800, html[data-theme=dark] .text-rose-900 { color: #fda4af; }
 html[data-theme=dark] .text-purple-600, html[data-theme=dark] .text-purple-700 { color: #d8b4fe; }
 html[data-theme=dark] .text-sky-600 { color: #67e8f9; }
 
-.bg-blue-600 { background-color: var(--blue); } .bg-emerald-600, .bg-emerald-500 { background-color: #059669; }
-.bg-amber-500 { background-color: #d97706; } .bg-rose-600, .bg-rose-500 { background-color: #e11d48; } .bg-purple-600 { background-color: #7c3aed; }
+.bg-blue-600 { background-color: var(--blue); } .bg-emerald-600, .bg-emerald-500 { background-color: #047857; } /* white text 5.5:1 (was #059669 = 3.8:1) */
+.bg-amber-500 { background-color: #d97706; } .bg-amber-500.text-white { color: #1c1917; } /* dark text on amber 6.6:1 (white was 3.2:1) */ .bg-rose-600, .bg-rose-500 { background-color: #e11d48; } .bg-purple-600 { background-color: #7c3aed; }
 .bg-slate-900, .bg-slate-950 { background-color: #0b0f1d; } .bg-slate-900\/60 { background-color: rgba(11, 15, 29, .65); }
 .bg-slate-200 { background-color: var(--bg-elevated); }
 .bg-blue-50, .bg-blue-100, .bg-indigo-50, .bg-indigo-100 { background-color: rgba(55, 48, 163, .09); }
@@ -225,7 +225,7 @@ html[data-theme=dark] .text-sky-600 { color: #67e8f9; }
 .shadow-sm, .shadow { box-shadow: var(--shadow-card); } .shadow-xl { box-shadow: var(--shadow-hover); }
 .transition, .transition-all { transition: all .18s var(--ease); }
 .hover\:bg-blue-700:hover { background-color: var(--blue-h); }
-.hover\:bg-emerald-700:hover { background-color: #047857; }
+.hover\:bg-emerald-700:hover { background-color: #065f46; }
 .hover\:underline:hover { text-decoration: underline; }
 
 @media (min-width: 640px) {
@@ -261,7 +261,6 @@ html[data-theme=dark] .text-sky-600 { color: #67e8f9; }
 /* v7 Layout Polish: Calculator readouts, SOP tape cards & Pro-Q canvas */
 #view-calculators .dept-subtle-box { padding: 12px 10px; }
 #view-sop .dept-subtle-box .flex.items-center.justify-between { flex-wrap: wrap; gap: 6px; }
-.theme-btn { width: auto !important; }
 .theme-star { font-size: .92rem; line-height: 1; }
 
 /* ── Step 1: Complete Utility & Dark-Mode Coverage (Zero Tailwind CDN) ── */
@@ -404,6 +403,8 @@ html[data-theme=dark] .portal-gate-err { color: #fda4af; }
   backdrop-filter: saturate(180%) blur(18px);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   border: 1px solid var(--border-strong);
+  /* Horizontal swipes here step modules (js/portal.js); vertical scrolling stays native. */
+  touch-action: pan-y;
 }
 .portal-mob-nav-btns {
   display: inline-flex;
@@ -452,7 +453,6 @@ html[data-theme=dark] .portal-gate-err { color: #fda4af; }
   min-height: 18px;
   flex-shrink: 0;
 }
-.theme-btn { min-height: 36px; height: 36px; }
 
 /* ── Step 6: Directional Portal Module Transitions ── */
 @keyframes viewSlideNext {
@@ -679,3 +679,94 @@ html[data-theme=dark] .port-card--dead .port-card__badge { background: #881337; 
 .import-errors ul { margin: .375rem 0 0; padding-left: 1.1rem; list-style: disc; }
 .import-errors li { overflow-wrap: anywhere; }
 html[data-theme=dark] .import-errors { border-color: #7f1d1d; background: rgba(127, 29, 29, .25); color: #fecaca; }
+
+/* =========================================================
+   PRINT / SAVE PDF — Patch sheet & service cue sheet
+   "Print / Save PDF" buttons set <html data-print="patch|cues"> (js/portal.js) and clear it on afterprint.
+   Without data-print (Ctrl+P) only the active module prints, exactly as it is on screen minus chrome.
+   ========================================================= */
+@media print {
+  /* Never print the portal chrome or controls */
+  .portal-rail, .portal-mobile-bar, .portal-banner, .portal-gate-backdrop[hidden] { display: none !important; }
+  .portal-shell { display: block; }
+  #portal-workspace-col button, #portal-workspace-col select,
+  #portal-workspace-col textarea, #portal-workspace-col input { display: none !important; }
+  .overflow-x-auto, .overflow-hidden { overflow: visible !important; }
+  section[id^="view-"].active-view { animation: none !important; }
+
+  /* Privacy screen on: print the screen itself, never the workspace behind it */
+  body:has(.portal-gate-backdrop:not([hidden])) main { display: none !important; }
+
+  /* Choose the sheet */
+  html[data-print] section[id^="view-"] { display: none !important; }
+  html[data-print=patch] #view-patch,
+  html[data-print=cues] #view-planner { display: block !important; }
+  html:not([data-print]) .print-sheet-header { display: none !important; }
+
+  /* Cards & tables: flat, high-contrast, no split rows */
+  .dept-card, .dept-subtle-box {
+    background: #fff !important; border: 1px solid #9ca3af !important; border-radius: 6px !important;
+    padding: 8pt !important; box-shadow: none !important;
+  }
+  .dept-card.p-0 { padding: 0 !important; }
+  .spacious-table { font-size: 8.5pt; }
+  .spacious-table th, .spacious-table td {
+    padding: 3pt 5pt !important; border: 1px solid #6b7280 !important; color: #000 !important;
+    background: #fff !important; vertical-align: top;
+  }
+  .spacious-table th { background: #e5e7eb !important; font-weight: 800; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  thead { display: table-header-group; }
+  tr, .port-card, .dept-subtle-box, .print-sheet-header { break-inside: avoid; }
+  h2, h3, h4 { break-after: avoid; color: #000 !important; }
+  .text-2xl, .md\:text-3xl { font-size: 14pt !important; }
+
+  /* Fault warnings survive colour AND black-and-white printing */
+  .warn {
+    background: #fff1f2 !important; border: 2px solid #9f1239 !important; color: #000 !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  .port-card--dead {
+    background: #fff1f2 !important; border: 2px solid #9f1239 !important; color: #000 !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  .port-card--dead .port-card__badge { background: #9f1239 !important; color: #fff !important; }
+  .port-card--dead .port-card__label { text-decoration: line-through; }
+  .port-card--active, .port-card--spare { background: #fff !important; border: 1px solid #6b7280 !important; color: #000 !important; }
+  .port-card--active .port-card__badge { background: #fff !important; color: #000 !important; border: 1.5px solid #000; }
+  .port-card--spare .port-card__badge { background: #fff !important; color: #374151 !important; border: 1px dashed #6b7280; }
+
+  /* Patch sheet layout */
+  .port-grid { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; gap: 4pt !important; }
+  .port-card { padding: 4pt !important; font-size: 7.5pt; }
+  #snake-outputs-grid, #console-outputs-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4pt !important; }
+  #service-input-selector-grid { display: none !important; }
+  /* Browsers drop backgrounds when printing, so white-on-colour pills become black text with an outline. */
+  #portal-workspace-col .text-white { color: #000 !important; background: #fff !important; box-shadow: inset 0 0 0 1px #000 !important; }
+  #generated-service-patch-tbody span { background: none !important; color: #000 !important; padding: 0 !important; }
+
+  /* Cue sheet: status prints as plain text; Remove column dropped; details/crew come from the print header */
+  html[data-print=cues] #view-planner > .grid,
+  #view-planner .cue-sheet-hint { display: none !important; }
+  #cue-sheet-body button[data-action="cycle-cue"] {
+    display: inline-block !important; background: #fff !important; color: #000 !important;
+    border: 1px solid #000 !important; border-radius: 3px; padding: 0 4pt; font-size: 8pt; min-height: 0 !important;
+  }
+  #view-planner .spacious-table th:last-child,
+  #cue-sheet-body td:last-child { display: none !important; }
+}
+
+/* Print header (filled by js/portal.js just before printing) */
+.print-sheet-header { color: #000; }
+.print-sheet-header h1 { font-size: 15pt; font-weight: 800; margin: 0 0 2pt; }
+.print-sheet-header .psh-meta { font-size: 9.5pt; margin: 0 0 6pt; }
+.print-sheet-header .psh-meta strong { font-weight: 800; }
+.print-sheet-header .psh-notes { font-size: 9pt; margin: 0 0 6pt; white-space: pre-wrap; }
+.print-sheet-header .psh-crew { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin: 0 0 8pt; }
+.print-sheet-header .psh-crew th, .print-sheet-header .psh-crew td { border: 1px solid #6b7280; padding: 2pt 5pt; text-align: left; }
+.print-sheet-header .psh-crew th { background: #e5e7eb; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.print-sheet-header .psh-foot { font-size: 7.5pt; color: #374151; margin-top: 4pt; }
+
+/* Cue "Remove" is a text link styled as a button: no UA button face (dark color-scheme paints it grey). */
+#cue-sheet-body button[data-action="remove-cue"] { background: transparent; border: 0; padding: 4px 2px; cursor: pointer; }
+/* Booth: slate chips sit on Booth's own elevated grey so muted text keeps >= 4.5:1 */
+html[data-tone=booth] .dark\:bg-slate-800 { background-color: var(--bg-elevated); }

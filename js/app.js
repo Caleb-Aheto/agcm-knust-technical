@@ -77,27 +77,85 @@ function toast(m) {
 }
 window.toast = toast;
 
-/* ── Light / dark segmented pill toggle ── */
-function setTheme(t) {
-  const mode = t === 'dark' ? 'dark' : 'light';
-  document.documentElement.dataset.theme = mode;
-  store.set('agcm_theme', mode);
-  $$('.theme-btn').forEach(b => {
-    b.setAttribute('aria-checked', mode === 'dark' ? 'true' : 'false');
-    b.setAttribute('aria-label', mode === 'light' ? 'Light mode active (click to switch to Dark mode)' : 'Dark mode active (click to switch to Light mode)');
-  });
-  window.dispatchEvent(new CustomEvent('agcm-theme-change', { detail: mode }));
+/* ── Theme: Light / Dark / Booth (3-segment radiogroup) ──
+   js/theme-init.js has already applied the theme before first paint; this only wires the control.
+   A theme is saved ONLY when the visitor picks one, so first-time visitors keep following
+   prefers-color-scheme (including live OS switches). Booth is never chosen automatically. */
+const THEMES = ['light', 'dark', 'booth'];
+const savedTheme = () => { const t = store.get('agcm_theme'); return THEMES.includes(t) ? t : null; };
+const systemTheme = () => (typeof window.agcmSystemTheme === 'function' ? window.agcmSystemTheme() : 'light');
+function currentTheme() {
+  const r = document.documentElement;
+  return r.dataset.tone === 'booth' ? 'booth' : (r.dataset.theme === 'dark' ? 'dark' : 'light');
 }
-$$('.theme-btn').forEach(b => {
-  b.onclick = e => {
-    const cur = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+function syncThemeControls(mode) {
+  $$('.theme-switch [data-theme-target]').forEach(b => {
+    const on = b.dataset.themeTarget === mode;
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.tabIndex = on ? 0 : -1;
+  });
+}
+function applyTheme(t) {
+  let mode = THEMES.includes(t) ? t : 'light';
+  if (typeof window.agcmApplyTheme === 'function') mode = window.agcmApplyTheme(mode);
+  else {
+    const r = document.documentElement;
+    r.setAttribute('data-theme', mode === 'light' ? 'light' : 'dark');
+    if (mode === 'booth') r.setAttribute('data-tone', 'booth');
+    else r.removeAttribute('data-tone');
+  }
+  syncThemeControls(mode);
+  window.dispatchEvent(new CustomEvent('agcm-theme-change', { detail: mode }));
+  return mode;
+}
+function setTheme(t) {
+  const mode = THEMES.includes(t) ? t : 'light';
+  store.set('agcm_theme', mode);
+  return applyTheme(mode);
+}
+window.agcmSetTheme = setTheme;
+$$('.theme-switch').forEach(group => {
+  group.addEventListener('click', e => {
     const seg = e.target.closest('[data-theme-target]');
-    const target = seg ? seg.getAttribute('data-theme-target') : null;
-    if (target && target !== cur) setTheme(target);
-    else setTheme(cur === 'dark' ? 'light' : 'dark');
-  };
+    if (seg) setTheme(seg.dataset.themeTarget);
+  });
+  // WAI-ARIA radiogroup keys: arrows cycle Light -> Dark -> Booth (wrapping), Home/End jump.
+  group.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    let next = null;
+    if (step) next = THEMES[(THEMES.indexOf(currentTheme()) + step + THEMES.length) % THEMES.length];
+    else if (e.key === 'Home') next = THEMES[0];
+    else if (e.key === 'End') next = THEMES[THEMES.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    setTheme(next);
+    const btn = group.querySelector(`[data-theme-target="${next}"]`);
+    if (btn) btn.focus();
+  });
 });
-setTheme(store.get('agcm_theme') === 'dark' ? 'dark' : 'light');
+syncThemeControls(currentTheme());
+try {
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (!savedTheme()) applyTheme(systemTheme());
+  });
+} catch (e) { /* very old Safari: no live follow */ }
+
+/* ── Print / Save PDF always uses the light, ink-friendly palette ──
+   Many dark-mode rules hard-code light text colours, so the live attributes switch to Light for the
+   duration of the print and the visitor's theme comes back afterwards (nothing is saved). css/styles.css
+   also forces light tokens inside @media print as a fallback. */
+(function printPaletteGuard() {
+  let restore = null;
+  window.addEventListener('beforeprint', () => {
+    if (restore !== null) return;
+    restore = currentTheme();
+    if (restore !== 'light' && typeof window.agcmApplyTheme === 'function') window.agcmApplyTheme('light');
+  });
+  window.addEventListener('afterprint', () => {
+    if (restore && restore !== 'light' && typeof window.agcmApplyTheme === 'function') window.agcmApplyTheme(restore);
+    restore = null;
+  });
+})();
 
 /* ── Accessible Modal / Lightbox with Focus, Keyboard & Touch Swipe Navigation ── */
 const lm = $('#lm');
@@ -507,3 +565,44 @@ if (tabs && window.ROLES) {
   showRole(cur);
 }
 
+
+/* ── Offline support: service worker + "showing saved copy" indicator ──
+   The indicator cannot miss its signal:
+   1. navigator.onLine === false at load, or an 'offline' event later, shows it directly.
+   2. A client-initiated handshake: the message listener is attached BEFORE this page asks the worker
+      whether it was served from cache, and the worker only ever replies to that question, so a reply
+      can never arrive before anyone is listening. */
+(function offlineSupport() {
+  if (!('serviceWorker' in navigator)) return;
+  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  if (location.protocol !== 'https:' && !isLocal) return;
+
+  let announced = false;
+  const announceSavedCopy = () => {
+    if (announced) return;
+    announced = true;
+    toast('Offline \u2014 showing saved copy');
+  };
+
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'agcm-page-status' && e.data.fromCache) announceSavedCopy();
+  });
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({ type: 'agcm-page-status?', url: location.href });
+  }
+  if (navigator.onLine === false) announceSavedCopy();
+  window.addEventListener('offline', () => toast('Offline \u2014 the portal keeps working from the saved copy'));
+  window.addEventListener('online', () => { announced = false; toast('Back online'); });
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(reg => {
+      // Browsers re-check /sw.js on every navigation; also re-check when a long-open tab comes back.
+      let lastCheck = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 5 * 60 * 1000) return;
+        lastCheck = Date.now();
+        reg.update().catch(() => {});
+      });
+    }).catch(() => { /* private mode / blocked: the site still works online */ });
+  });
+})();
