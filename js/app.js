@@ -46,6 +46,31 @@ window.html = html;
 window.rawHTML = rawHTML;
 window.SafeHTML = SafeHTML;
 
+/* ── Icons: one shared sprite, /assets/icons/ui-v1.svg (Lucide, ISC). Always decorative, so hidden from
+   screen readers: the visible text or aria-label next to it names the control.
+   Never use icon() in the downloadable standalone patch sheet: the sprite is a separate file. ── */
+const ICON_SPRITE = '/assets/icons/ui-v1.svg';
+function icon(name, cls) {
+  if (!/^[a-z0-9-]+$/.test(String(name))) return rawHTML('');
+  return rawHTML(`<svg class="ico${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"><use href="${ICON_SPRITE}#i-${name}"/></svg>`);
+}
+window.agcmIcon = icon;
+
+/* ── Downloads: one helper so every blob: URL is released. Revoking synchronously right after click()
+   can cancel the download in Safari and Firefox, so the URL is revoked a little later. ── */
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.hidden = true;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+window.agcmDownloadBlob = downloadBlob;
+
 // Vercel at "/" is the only host, so every page (including 404s at deep URLs) resolves from the site root.
 const ROOT = '/';
 const isPortalPage = /\/tools\/foh-portal(\.html)?$/.test(location.pathname);
@@ -179,13 +204,13 @@ if (lm && lmClose) {
   lbPrevBtn.className = 'modal-step-btn';
   lbPrevBtn.id = 'lm-prev';
   lbPrevBtn.setAttribute('aria-label', 'Previous gallery image');
-  lbPrevBtn.textContent = '◀ Prev';
+  lbPrevBtn.innerHTML = `${icon('chevron-left')}<span>Prev</span>`;
   lbNextBtn = document.createElement('button');
   lbNextBtn.type = 'button';
   lbNextBtn.className = 'modal-step-btn';
   lbNextBtn.id = 'lm-next';
   lbNextBtn.setAttribute('aria-label', 'Next gallery image');
-  lbNextBtn.textContent = 'Next ▶';
+  lbNextBtn.innerHTML = `<span>Next</span>${icon('chevron-right')}`;
   lmClose.parentNode.insertBefore(lbCaptionEl, lmClose);
   lmClose.parentNode.insertBefore(navRow, lmClose);
   navRow.appendChild(lbPrevBtn);
@@ -280,9 +305,11 @@ if (lm) {
   }, { passive: true });
 }
 
-/* ── Auto-hide top bar on scroll down, restore on scroll up ── */
+/* ── Auto-hide top bar on scroll down, restore on scroll up ──
+   Not on pages marked <body data-steady-nav> (the Audio Portal): at the console the bar stays put. */
 let ly = 0;
 addEventListener('scroll', () => {
+  if (document.body.hasAttribute('data-steady-nav')) return;
   const y  = scrollY;
   const tn = $('.topnav');
   if (tn) tn.classList.toggle('hide', y > ly && y > 140);
@@ -418,11 +445,17 @@ if (galGrid && window.GALLERY_ITEMS) {
   function renderGallery() {
     if (filterWrap) {
       filterWrap.innerHTML = cats.map(c =>
-        `<button type="button" class="ch-btn${c === activeCat ? ' active' : ''}" role="tab" aria-selected="${c === activeCat}" data-cat="${escapeHTML(c)}">
+        `<button type="button" class="ch-btn${c === activeCat ? ' active' : ''}" aria-pressed="${c === activeCat}" data-cat="${escapeHTML(c)}">
           ${c === 'ALL' ? 'All Categories' : escapeHTML(c)}
         </button>`
       ).join('');
-      $$('button', filterWrap).forEach(b => b.onclick = () => { activeCat = b.dataset.cat; renderGallery(); });
+      $$('button', filterWrap).forEach(b => b.onclick = () => {
+        activeCat = b.dataset.cat;
+        renderGallery();
+        // The buttons are re-rendered: keep keyboard focus on the one just pressed.
+        const again = $$('button', filterWrap).find(x => x.dataset.cat === activeCat);
+        if (again) again.focus();
+      });
     }
     function buildGalleryPlaceholderSVG(it) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
@@ -467,7 +500,7 @@ if (galGrid && window.GALLERY_ITEMS) {
             ${hasPhoto
               ? `<img src="${escapeHTML(it.photo)}" width="640" height="360" loading="lazy" decoding="async" alt="${titleEsc}">`
               : `<div class="gal-placeholder-art">
-                   <span class="gal-icon" aria-hidden="true">${escapeHTML(it.icon)}</span>
+                   <span class="gal-icon" aria-hidden="true">${icon(it.icon)}</span>
                    <div class="gal-eq-bars" aria-hidden="true">
                      <i style="height:45%"></i><i style="height:80%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:70%"></i><i style="height:90%"></i><i style="height:50%"></i>
                    </div>
@@ -530,7 +563,7 @@ if (tabs && window.ROLES) {
         <span id="note-stamp" class="text-mut" style="font-size:.75rem">
           ${savedAt ? 'Saved on this browser at ' + escapeHTML(savedAt) : 'Saved on this browser only (localStorage). Export .txt to share with another lead.'}
         </span>
-        <button type="button" id="btn-dl-note" class="btn-subtle">⬇ Export Notes (.txt)</button>
+        <button type="button" id="btn-dl-note" class="btn-subtle">${icon('download')}<span>Export Notes (.txt)</span></button>
       </div>`;
 
     if (!calm) { panel.classList.remove('tab-anim'); void panel.offsetWidth; panel.classList.add('tab-anim'); }
@@ -549,13 +582,10 @@ if (tabs && window.ROLES) {
 
     const dlBtn = $('#btn-dl-note', panel);
     if (dlBtn) dlBtn.onclick = () => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(
+      downloadBlob(new Blob(
         [`# ${r.name} — AGCM-KNUST Technical Handover Notes\n\n` + (ta.value || 'No notes entered.')],
         { type: 'text/plain' }
-      ));
-      a.download = `${r.id}-handover-notes.txt`;
-      a.click();
+      ), `${r.id}-handover-notes.txt`);
       toast('Exported handover notes (.txt)');
     };
   }

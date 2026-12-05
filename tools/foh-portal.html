@@ -37,7 +37,7 @@
   <link rel="stylesheet" href="/css/styles.css">
   <link rel="stylesheet" href="/css/portal.css">
 </head>
-<body>
+<body data-steady-nav>
 <a class="skip-link" href="#main">Skip to main content</a>
 <header class="topnav">
   <div class="tn-brand">
@@ -50,12 +50,11 @@
     </a>
   </div>
   <nav class="tn-tabs" aria-label="Primary Navigation">
-      <a class="nav-pill" href="/"><span aria-hidden="true">🏠</span><span>Home</span></a>
-      <a class="nav-pill" href="/executives.html"><span aria-hidden="true">👥</span><span>Executives</span></a>
-      <a class="nav-pill" href="/gallery.html"><span aria-hidden="true">🖼️</span><span>Gallery</span></a>
-      <a class="nav-pill active" href="/tools/foh-portal.html" aria-current="page"><span aria-hidden="true">🎚️</span><span>Audio Portal</span></a>
+      <a class="nav-pill" href="/"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-house"/></svg><span>Home</span></a>
+      <a class="nav-pill" href="/executives.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-users"/></svg><span>Executives</span></a>
+      <a class="nav-pill active" href="/tools/foh-portal.html" aria-current="page"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg><span>Audio Portal</span></a>
   </nav>
-  <div class="tn-r"><div class="theme-switch" role="radiogroup" aria-label="Colour theme"><button type="button" class="theme-seg theme-seg-light" role="radio" aria-checked="false" data-theme-target="light" aria-label="Light theme"><svg class="theme-ico-sun" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Light</span></button><button type="button" class="theme-seg theme-seg-dark" role="radio" aria-checked="false" data-theme-target="dark" aria-label="Dark theme"><svg class="theme-ico-moon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Dark</span></button><button type="button" class="theme-seg theme-seg-booth" role="radio" aria-checked="false" data-theme-target="booth" aria-label="Booth theme (dim, low-glare for a dark FOH desk)" title="Booth: dim, low-glare for a dark FOH desk"><svg class="theme-ico-booth" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span>Booth</span></button></div></div>
+  <div class="tn-r"><div class="theme-switch" role="radiogroup" aria-label="Colour theme"><button type="button" class="theme-seg theme-seg-light" role="radio" aria-checked="false" data-theme-target="light" aria-label="Light theme"><svg class="ico theme-ico-sun" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sun"/></svg><span>Light</span></button><button type="button" class="theme-seg theme-seg-dark" role="radio" aria-checked="false" data-theme-target="dark" aria-label="Dark theme"><svg class="ico theme-ico-moon" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-moon"/></svg><span>Dark</span></button><button type="button" class="theme-seg theme-seg-booth" role="radio" aria-checked="false" data-theme-target="booth" aria-label="Booth theme (dim, low-glare for a dark FOH desk)" title="Booth: dim, low-glare for a dark FOH desk"><svg class="ico theme-ico-booth" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-contrast"/></svg><span>Booth</span></button></div></div>
 </header>
 
 <main id="main">
@@ -70,40 +69,38 @@
         <h1 class="page-title" style="font-size:clamp(1.35rem,2.6vw,1.75rem)">AGCM - KNUST Audio Engineering Portal</h1>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" data-action="copy-run-sheet" class="btn-subtle"><span aria-hidden="true">📲</span><span>Copy Roster for WhatsApp</span></button>
-        <button type="button" data-action="download-patch-html" class="btn"><span aria-hidden="true">⬇</span><span>Download Patch Sheet</span></button>
-        <button type="button" data-action="print-sheet" data-arg="auto" class="btn-subtle" title="Print the patch sheet, the service cue sheet, or the module you are on"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><span>Print / Save PDF</span></button>
-        <button type="button" id="btn-lock-portal" data-action="lock-portal" class="btn-subtle" title="Turn the privacy screen back on for this device"><span aria-hidden="true">🔒</span><span>Hide</span></button>
+        <button type="button" data-action="copy-run-sheet" class="btn-subtle"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Copy Roster for WhatsApp</span></button>
+        <button type="button" data-action="download-patch-html" class="btn"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-download"/></svg><span>Download Patch Sheet</span></button>
+        <button type="button" data-action="print-sheet" data-arg="auto" class="btn-subtle" title="Print the patch sheet, the service cue sheet, or the module you are on"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span></button>
+        <button type="button" id="btn-lock-portal" data-action="lock-portal" class="btn-subtle" title="Turn the privacy screen back on for this device"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-lock"/></svg><span>Hide</span></button>
       </div>
     </div>
   </div>
 
   <!-- MOBILE MODULE DRAWER BAR -->
   <div class="portal-mobile-bar">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div style="min-width:0;flex:1">
-        <span class="kicker" id="portal-mobile-kicker">Active Module (1 / 10)</span>
-        <div id="portal-mobile-active-label" class="truncate" style="font-weight:800;font-size:.92rem">📅 Service Planner</div>
-      </div>
+    <div class="portal-mob-head">
+      <span class="kicker portal-mob-kicker" id="portal-mobile-kicker">Module 1 / 10</span>
+      <div id="portal-mobile-active-label" class="portal-mob-label"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span class="truncate">Service Planner</span></div>
       <div class="portal-mob-nav-btns">
-        <button type="button" id="btn-portal-prev" data-action="step-view" data-arg="-1" class="portal-mob-step-btn" aria-label="Previous portal module" title="Previous module">◀</button>
-        <button type="button" id="btn-portal-next" data-action="step-view" data-arg="1" class="portal-mob-step-btn" aria-label="Next portal module" title="Next module">▶</button>
+        <button type="button" id="btn-portal-prev" data-action="step-view" data-arg="-1" class="portal-mob-step-btn" aria-label="Previous portal module" title="Previous module"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chevron-left"/></svg></button>
+        <button type="button" id="btn-portal-next" data-action="step-view" data-arg="1" class="portal-mob-step-btn" aria-label="Next portal module" title="Next module"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chevron-right"/></svg></button>
         <button type="button" id="btn-portal-mob-toggle" data-action="toggle-mobile-grid" class="btn-subtle" aria-expanded="false" aria-controls="portal-mobile-grid">
-          ☰ Modules
+          <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-menu"/></svg><span>Modules</span>
         </button>
       </div>
     </div>
     <div id="portal-mobile-grid" class="portal-mobile-grid" hidden>
-        <button type="button" data-mob-tab="planner" data-action="switch-view-mob" data-arg="planner" class="nav-pill active"><span aria-hidden="true">📅</span><span>Service Planner</span></button>
-        <button type="button" data-mob-tab="channels" data-action="switch-view-mob" data-arg="channels" class="nav-pill"><span aria-hidden="true">🎛️</span><span>Channels</span></button>
-        <button type="button" data-mob-tab="checklist" data-action="switch-view-mob" data-arg="checklist" class="nav-pill"><span aria-hidden="true">✅</span><span>Soundcheck</span></button>
-        <button type="button" data-mob-tab="patch" data-action="switch-view-mob" data-arg="patch" class="nav-pill"><span aria-hidden="true">🔌</span><span>Patch</span></button>
-        <button type="button" data-mob-tab="mastering" data-action="switch-view-mob" data-arg="mastering" class="nav-pill"><span aria-hidden="true">🎚️</span><span>Mixing &amp; Mastering</span></button>
-        <button type="button" data-mob-tab="recording" data-action="switch-view-mob" data-arg="recording" class="nav-pill"><span aria-hidden="true">🎙️</span><span>Recording &amp; Editing</span></button>
-        <button type="button" data-mob-tab="matrix" data-action="switch-view-mob" data-arg="matrix" class="nav-pill"><span aria-hidden="true">🌊</span><span>Frequency Masking</span></button>
-        <button type="button" data-mob-tab="forensics" data-action="switch-view-mob" data-arg="forensics" class="nav-pill"><span aria-hidden="true">📊</span><span>Audio Reference</span></button>
-        <button type="button" data-mob-tab="calculators" data-action="switch-view-mob" data-arg="calculators" class="nav-pill"><span aria-hidden="true">📐</span><span>Venue Calculators</span></button>
-        <button type="button" data-mob-tab="sop" data-action="switch-view-mob" data-arg="sop" class="nav-pill"><span aria-hidden="true">🎤</span><span>Gear</span></button>
+        <button type="button" data-mob-tab="planner" data-action="switch-view-mob" data-arg="planner" class="nav-pill active"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span>Service Planner</span></button>
+        <button type="button" data-mob-tab="channels" data-action="switch-view-mob" data-arg="channels" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-horizontal"/></svg><span>Channels</span></button>
+        <button type="button" data-mob-tab="checklist" data-action="switch-view-mob" data-arg="checklist" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-list-checks"/></svg><span>Soundcheck</span></button>
+        <button type="button" data-mob-tab="patch" data-action="switch-view-mob" data-arg="patch" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-cable"/></svg><span>Patch</span></button>
+        <button type="button" data-mob-tab="mastering" data-action="switch-view-mob" data-arg="mastering" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-vertical"/></svg><span>Mixing &amp; Mastering</span></button>
+        <button type="button" data-mob-tab="recording" data-action="switch-view-mob" data-arg="recording" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic"/></svg><span>Recording &amp; Editing</span></button>
+        <button type="button" data-mob-tab="matrix" data-action="switch-view-mob" data-arg="matrix" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-waveform"/></svg><span>Frequency Masking</span></button>
+        <button type="button" data-mob-tab="forensics" data-action="switch-view-mob" data-arg="forensics" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chart-column"/></svg><span>Audio Reference</span></button>
+        <button type="button" data-mob-tab="calculators" data-action="switch-view-mob" data-arg="calculators" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-ruler"/></svg><span>Venue Calculators</span></button>
+        <button type="button" data-mob-tab="sop" data-action="switch-view-mob" data-arg="sop" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic-vocal"/></svg><span>Gear</span></button>
     </div>
   </div>
 
@@ -113,28 +110,28 @@
       <div class="portal-rail-head">
         <div class="kicker">10 Workspace Tools</div>
       </div>
-      <div class="portal-rail-tabs" role="tablist" aria-orientation="vertical">
-        <button type="button" id="tab-btn-planner" role="tab" aria-selected="true" aria-controls="view-planner" data-action="switch-view" data-arg="planner" class="nav-pill active"><span aria-hidden="true">📅</span><span>Service Planner</span></button>
-        <button type="button" id="tab-btn-channels" role="tab" aria-selected="false" aria-controls="view-channels" data-action="switch-view" data-arg="channels" class="nav-pill"><span aria-hidden="true">🎛️</span><span>Channels</span></button>
-        <button type="button" id="tab-btn-checklist" role="tab" aria-selected="false" aria-controls="view-checklist" data-action="switch-view" data-arg="checklist" class="nav-pill"><span aria-hidden="true">✅</span><span>Soundcheck</span></button>
-        <button type="button" id="tab-btn-patch" role="tab" aria-selected="false" aria-controls="view-patch" data-action="switch-view" data-arg="patch" class="nav-pill"><span aria-hidden="true">🔌</span><span>Patch</span></button>
-        <button type="button" id="tab-btn-mastering" role="tab" aria-selected="false" aria-controls="view-mastering" data-action="switch-view" data-arg="mastering" class="nav-pill"><span aria-hidden="true">🎚️</span><span>Mixing &amp; Mastering</span></button>
-        <button type="button" id="tab-btn-recording" role="tab" aria-selected="false" aria-controls="view-recording" data-action="switch-view" data-arg="recording" class="nav-pill"><span aria-hidden="true">🎙️</span><span>Recording &amp; Editing</span></button>
-        <button type="button" id="tab-btn-matrix" role="tab" aria-selected="false" aria-controls="view-matrix" data-action="switch-view" data-arg="matrix" class="nav-pill"><span aria-hidden="true">🌊</span><span>Frequency Masking</span></button>
-        <button type="button" id="tab-btn-forensics" role="tab" aria-selected="false" aria-controls="view-forensics" data-action="switch-view" data-arg="forensics" class="nav-pill"><span aria-hidden="true">📊</span><span>Audio Reference</span></button>
-        <button type="button" id="tab-btn-calculators" role="tab" aria-selected="false" aria-controls="view-calculators" data-action="switch-view" data-arg="calculators" class="nav-pill"><span aria-hidden="true">📐</span><span>Venue Calculators</span></button>
-        <button type="button" id="tab-btn-sop" role="tab" aria-selected="false" aria-controls="view-sop" data-action="switch-view" data-arg="sop" class="nav-pill"><span aria-hidden="true">🎤</span><span>Gear</span></button>
+      <div class="portal-rail-tabs" role="tablist" aria-orientation="vertical" aria-label="Portal modules">
+        <button type="button" id="tab-btn-planner" role="tab" aria-selected="true" tabindex="0" aria-controls="view-planner" data-action="switch-view" data-arg="planner" class="nav-pill active"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span>Service Planner</span></button>
+        <button type="button" id="tab-btn-channels" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-channels" data-action="switch-view" data-arg="channels" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-horizontal"/></svg><span>Channels</span></button>
+        <button type="button" id="tab-btn-checklist" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-checklist" data-action="switch-view" data-arg="checklist" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-list-checks"/></svg><span>Soundcheck</span></button>
+        <button type="button" id="tab-btn-patch" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-patch" data-action="switch-view" data-arg="patch" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-cable"/></svg><span>Patch</span></button>
+        <button type="button" id="tab-btn-mastering" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-mastering" data-action="switch-view" data-arg="mastering" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-vertical"/></svg><span>Mixing &amp; Mastering</span></button>
+        <button type="button" id="tab-btn-recording" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-recording" data-action="switch-view" data-arg="recording" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic"/></svg><span>Recording &amp; Editing</span></button>
+        <button type="button" id="tab-btn-matrix" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-matrix" data-action="switch-view" data-arg="matrix" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-waveform"/></svg><span>Frequency Masking</span></button>
+        <button type="button" id="tab-btn-forensics" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-forensics" data-action="switch-view" data-arg="forensics" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chart-column"/></svg><span>Audio Reference</span></button>
+        <button type="button" id="tab-btn-calculators" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-calculators" data-action="switch-view" data-arg="calculators" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-ruler"/></svg><span>Venue Calculators</span></button>
+        <button type="button" id="tab-btn-sop" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-sop" data-action="switch-view" data-arg="sop" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic-vocal"/></svg><span>Gear</span></button>
       </div>
       <div class="portal-rail-foot">
-        <button type="button" data-action="export-json" class="btn-subtle" style="justify-content:center;font-size:.75rem">⬇ Backup JSON</button>
-        <button type="button" data-action="open-import-modal" class="btn-subtle" style="justify-content:center;font-size:.75rem">⬆ Restore JSON</button>
+        <button type="button" data-action="export-json" class="btn-subtle" style="justify-content:center;font-size:.75rem" title="Copy a full JSON backup to the clipboard"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Backup JSON</span></button>
+        <button type="button" data-action="open-import-modal" class="btn-subtle" style="justify-content:center;font-size:.75rem"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-upload"/></svg><span>Restore JSON</span></button>
       </div>
     </aside>
 
     <div id="portal-workspace-col" style="min-width:0">
       <!-- Filled by js/portal.js just before printing; shown only in print -->
       <div id="print-sheet-header" class="print-only print-sheet-header" aria-hidden="true"></div>
-      <section id="view-mastering" class="space-y-8">
+      <section id="view-mastering" role="tabpanel" aria-labelledby="tab-btn-mastering" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600">
@@ -293,7 +290,7 @@
       <!-- ===================================================================== -->
       <!-- RECORDING & POST-PRODUCTION EDITING (PRESONUS CAPTURE + AUDITION)     -->
       <!-- ===================================================================== -->
-      <section id="view-recording" class="space-y-8">
+      <section id="view-recording" role="tabpanel" aria-labelledby="tab-btn-recording" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600">
@@ -314,7 +311,7 @@
               Worship Mixbus (-14 LUFS)
             </button>
             <button type="button" data-action="download-doc" data-arg="recording_sop" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm">
-              ⬇ Capture &amp; Audition SOP
+              <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-download"/></svg> Capture &amp; Audition SOP
             </button>
           </div>
         </div>
@@ -468,7 +465,7 @@
       <!-- ===================================================================== -->
       <!-- EVENT & SERVICE PLANNER + LIVE CUE RUNNER (NEW CORE WORKSPACE)        -->
       <!-- ===================================================================== -->
-      <section id="view-planner" class="space-y-8 active-view">
+      <section id="view-planner" role="tabpanel" aria-labelledby="tab-btn-planner" class="space-y-8 active-view">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Plan &amp; Run Services</span>
@@ -535,7 +532,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" data-action="print-sheet" data-arg="cues" class="px-4 py-2 rounded-xl btn-subtle text-xs font-bold inline-flex items-center gap-2">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><span>Print / Save PDF</span>
+                <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span>
               </button>
               <button data-action="open-add-cue-modal" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">
                 + Add Cue / Segment
@@ -564,7 +561,7 @@
       <!-- ===================================================================== -->
       <!-- AUDIO REFERENCE LAB (MULTITRACK BENCHMARKS) -->
       <!-- ===================================================================== -->
-      <section id="view-forensics" class="space-y-8">
+      <section id="view-forensics" role="tabpanel" aria-labelledby="tab-btn-forensics" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600" data-cfg-tpl="{primaryVenue} Multitrack Benchmarks">Venue Multitrack Benchmarks</span>
@@ -646,7 +643,7 @@
       <!-- ===================================================================== -->
       <!-- CONSOLE CHANNEL STRIP & EQ VAULT -->
       <!-- ===================================================================== -->
-      <section id="view-channels" class="space-y-8">
+      <section id="view-channels" role="tabpanel" aria-labelledby="tab-btn-channels" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600" >Digital FOH Console Fat Channel</span>
@@ -884,7 +881,7 @@
       <!-- ===================================================================== -->
       <!-- SOUNDCHECK CHECKLIST                                                  -->
       <!-- ===================================================================== -->
-      <section id="view-checklist" class="space-y-8">
+      <section id="view-checklist" role="tabpanel" aria-labelledby="tab-btn-checklist" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Pre-Service Standard Operating Procedure</span>
@@ -917,7 +914,7 @@
       <!-- ===================================================================== -->
       <!-- FREQUENCY CONFLICT MATRIX                                             -->
       <!-- ===================================================================== -->
-      <section id="view-matrix" class="space-y-8">
+      <section id="view-matrix" role="tabpanel" aria-labelledby="tab-btn-matrix" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Spectral Unmasking &amp; Octave Allocation</span>
@@ -985,7 +982,7 @@
       <!-- ===================================================================== -->
       <!-- AUDIOLINK SNAKE & CONSOLE PATCH -->
       <!-- ===================================================================== -->
-      <section id="view-patch" class="space-y-8">
+      <section id="view-patch" role="tabpanel" aria-labelledby="tab-btn-patch" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Analog Snake &amp; Console Routing</span>
@@ -1009,7 +1006,7 @@
             <div class="flex items-center gap-4 text-xs font-semibold flex-wrap">
               <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> <span data-cfg-tpl="Active Patch ({activePortCount})">Active Patch</span></span>
               <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-600 inline-block"></span> <span data-cfg-tpl="Open Spare (Port {sparePortRanges})">Open Spare</span></span>
-              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> <span data-cfg-tpl="❌ Broken Port ({deadPortRanges})">❌ Broken Port</span></span>
+              <span class="flex items-center gap-1.5"><span class="legend-broken" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-circle-x"/></svg></span> <span data-cfg-tpl="Broken Port ({deadPortRanges})">Broken Port</span></span>
             </div>
           </div>
 
@@ -1051,7 +1048,7 @@
                 Download Patch CSV (.csv)
               </button>
               <button type="button" data-action="print-sheet" data-arg="patch" class="px-4 py-2.5 rounded-xl btn-subtle text-xs font-bold inline-flex items-center gap-2">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><span>Print / Save PDF</span>
+                <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span>
               </button>
             </div>
           </div>
@@ -1096,7 +1093,7 @@
       <!-- ===================================================================== -->
       <!-- VENUE ACOUSTIC CALCULATORS & PLAYBOOK -->
       <!-- ===================================================================== -->
-      <section id="view-calculators" class="space-y-10">
+      <section id="view-calculators" role="tabpanel" aria-labelledby="tab-btn-calculators" class="space-y-10">
         <div>
           <span class="text-xs font-bold uppercase tracking-wider text-blue-600">System Optimization &amp; Knowledge Base</span>
           <h2 class="text-2xl md:text-3xl font-extrabold text-main mt-1" data-cfg-tpl="{primaryVenue} Calculators & Strategy Vault">Venue Calculators &amp; Strategy Vault</h2>
@@ -1208,7 +1205,7 @@
       <!-- ===================================================================== -->
       <!-- STAGE MIC COLOR-CODE SOP & DEPARTMENT GEAR HEALTH TRACKER             -->
       <!-- ===================================================================== -->
-      <section id="view-sop" class="space-y-10">
+      <section id="view-sop" role="tabpanel" aria-labelledby="tab-btn-sop" class="space-y-10">
         <div>
           <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Department Standard &amp; Inventory</span>
           <h2 class="text-2xl md:text-3xl font-extrabold text-main mt-1">Department Gear Registry &amp; Stage Mic Standard</h2>
@@ -1382,7 +1379,7 @@
     <div class="dept-card max-w-md w-full space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold text-main">Create New Service / Event Plan</h3>
-        <button data-action="close-new-event-modal" class="text-mut hover:text-main font-bold">✕</button>
+        <button type="button" data-action="close-new-event-modal" class="modal-x text-mut hover:text-main" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <div class="space-y-3">
         <input id="new-ev-name" maxlength="120" type="text" placeholder="Event Name (e.g., Campus Revival Night)" class="dept-input w-full" />
@@ -1401,7 +1398,7 @@
     <div class="dept-card max-w-md w-full space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold text-main">Add Order of Service Cue</h3>
-        <button data-action="close-add-cue-modal" class="text-mut hover:text-main font-bold">✕</button>
+        <button type="button" data-action="close-add-cue-modal" class="modal-x text-mut hover:text-main" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <div class="space-y-3">
         <input id="cue-time" maxlength="40" type="text" placeholder="Time (e.g., 09:15 AM)" class="dept-input w-full" />
@@ -1421,7 +1418,7 @@
     <div class="dept-card max-w-lg w-full space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold text-main">Add Custom Department Strategy</h3>
-        <button data-action="close-strategy-modal" class="text-mut hover:text-main font-bold">✕</button>
+        <button type="button" data-action="close-strategy-modal" class="modal-x text-mut hover:text-main" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <div class="space-y-3">
         <input id="strat-title" maxlength="120" type="text" placeholder="Strategy Title" class="dept-input w-full" />
@@ -1443,7 +1440,7 @@
     <div class="dept-card max-w-lg w-full space-y-4">
       <div class="flex items-center justify-between">
         <h3 id="modal-import-title" class="text-lg font-bold text-main">Import Department Vault JSON</h3>
-        <button data-action="close-import-modal" class="text-mut hover:text-main font-bold" aria-label="Close import dialog">✕</button>
+        <button type="button" data-action="close-import-modal" class="modal-x text-mut hover:text-main" aria-label="Close import dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <p class="text-xs text-sec leading-relaxed">The whole backup is checked first. If anything is invalid, nothing is changed and the problems are listed below.</p>
       <label for="import-json-textarea" class="sr-only">Backup JSON</label>

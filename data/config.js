@@ -137,10 +137,10 @@
     15: { label: 'Loops / Stems',   ch: 'Ch 15',         status: 'ACTIVE' },
     16: { label: 'Pastor',          ch: 'Ch 16',         status: 'ACTIVE' },
     17: { label: 'Lead Vocal',      ch: 'Ch 17',         status: 'ACTIVE' },
-    18: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
-    19: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
-    20: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
-    21: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
+    18: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
+    19: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
+    20: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
+    21: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
     22: { label: 'BV 1 (Soprano)',  ch: 'Ch 22',         status: 'ACTIVE' },
     23: { label: 'BV 2 (Soprano)',  ch: 'Ch 23',         status: 'ACTIVE' },
     24: { label: 'BV 3 (Alto)',     ch: 'Ch 24',         status: 'ACTIVE' },
@@ -149,9 +149,9 @@
     27: { label: 'BV 6 (Tenor)',    ch: 'Ch 27',         status: 'ACTIVE' },
     28: { label: 'Open',            ch: 'Open',          status: 'SPARE'  },
     29: { label: 'Playback',        ch: 'Route → Ch 32', status: 'ACTIVE' },
-    30: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
-    31: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
-    32: { label: '❌ BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   }
+    30: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
+    31: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   },
+    32: { label: 'BROKEN',       ch: 'DO NOT USE',    status: 'DEAD'   }
   };
 
   // Physical AudioLink Patch List (Outputs A–H)
@@ -197,10 +197,10 @@
     { ch: 15, key: 'ch30',     name: 'Loops / Stems',   mic: 'Audio Interface / DI',     prefPort: 15, hpf: '40 Hz',  pol: '0°',           gateKey: 'OFF',                 bus: 'MIX 1 Subs + Main L/R', defaultOn: true },
     { ch: 16, key: 'ch19',     name: 'Pastor',          mic: 'Wireless Headset/Handheld',prefPort: 16, hpf: '125 Hz', pol: '0°',           gateKey: 'Soft Exp 2:1',        bus: 'Speech DCA (100% Dry)', defaultOn: true },
     { ch: 17, key: 'lv',       name: 'Lead Vocal',      mic: 'Primary SM58 / Beta 58A',  prefPort: 17, hpf: '80 Hz',  pol: '0°',           gateKey: 'Soft Exp 2:1',        bus: 'Main L/R + Hall FX',    defaultOn: true },
-    { ch: 18, key: 'ch18',     name: 'Open (Port 18 Broken)', mic: 'Leave Ch 18 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 18 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
-    { ch: 19, key: 'ch20',     name: 'Open (Port 19 Broken)', mic: 'Leave Ch 19 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 19 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
-    { ch: 20, key: 'ch21',     name: 'Open (Port 20 Broken)', mic: 'Leave Ch 20 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 20 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
-    { ch: 21, key: 'ch23',     name: 'Open (Port 21 Broken)', mic: 'Leave Ch 21 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 21 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
+    { ch: 18, key: 'ch18',     name: 'Open (Port 18 Broken)', mic: 'Leave Ch 18 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 18 BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
+    { ch: 19, key: 'ch20',     name: 'Open (Port 19 Broken)', mic: 'Leave Ch 19 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 19 BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
+    { ch: 20, key: 'ch21',     name: 'Open (Port 20 Broken)', mic: 'Leave Ch 20 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 20 BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
+    { ch: 21, key: 'ch23',     name: 'Open (Port 21 Broken)', mic: 'Leave Ch 21 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 21 BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
     { ch: 22, key: 'bv1',      name: 'BV 1 (Soprano)',  mic: 'Cardioid Dynamic',         prefPort: 22, hpf: '135 Hz', pol: '0°',           gateKey: 'Exp 3:1 (-36dB)',     bus: 'BV DCA + MIX 4 (L25)',  defaultOn: true },
     { ch: 23, key: 'ch24',     name: 'BV 2 (Soprano)',  mic: 'Cardioid Dynamic',         prefPort: 23, hpf: '135 Hz', pol: '0°',           gateKey: 'Exp 3:1 (-36dB)',     bus: 'BV DCA + MIX 4 (R25)',  defaultOn: true },
     { ch: 24, key: 'ch15',     name: 'BV 3 (Alto)',     mic: 'Cardioid Dynamic',         prefPort: 24, hpf: '130 Hz', pol: '0°',           gateKey: 'Exp 3:1 (-36dB)',     bus: 'BV DCA + MIX 4 (L35)',  defaultOn: true },
@@ -209,8 +209,8 @@
     { ch: 27, key: 'bv4',      name: 'BV 6 (Tenor)',    mic: 'Cardioid Dynamic',         prefPort: 27, hpf: '130 Hz', pol: '0°',           gateKey: 'Exp 3:1 (-38dB)',     bus: 'BV DCA + MIX 4 (R15)',  defaultOn: true },
     { ch: 28, key: 'ch26',     name: 'Open (Port 28 Spare)',  mic: 'Spare Healthy Port 28', prefPort: 28, hpf: '100 Hz', pol: '0°',        gateKey: 'Open / Spare',        bus: 'Assignable Spare',      defaultOn: false, openSlot: true },
     { ch: 29, key: 'ch27',     name: 'Open (Ch 29)',    mic: 'Port 29 Soft-Patched → Ch 32', prefPort: null, hpf: 'OPEN', pol: '—',       gateKey: 'Open',                bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
-    { ch: 30, key: 'ch29',     name: 'Open (Port 30 Broken)', mic: 'Leave Ch 30 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 30 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
-    { ch: 31, key: 'ch12',     name: 'Open (Port 31 Broken)', mic: 'Leave Ch 31 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 31 ❌ BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
+    { ch: 30, key: 'ch29',     name: 'Open (Port 30 Broken)', mic: 'Leave Ch 30 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 30 BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
+    { ch: 31, key: 'ch12',     name: 'Open (Port 31 Broken)', mic: 'Leave Ch 31 Open',   prefPort: null, hpf: 'OPEN', pol: '—',            gateKey: 'Port 31 BROKEN',   bus: 'Unassigned / Open',     defaultOn: false, openSlot: true },
     { ch: 32, key: 'ch31',     name: 'Playback',        mic: 'Port 29 → Soft-Patch Ch 32', prefPort: 29, hpf: '45 Hz',  pol: '0°',          gateKey: 'OFF',                 bus: 'Main L/R (MIX 5/6)',    defaultOn: true }
   ];
 
@@ -240,7 +240,7 @@
     // Enforce dead ports on the physical snake map.
     for (let p = 1; p <= total; p++) {
       if (dead.includes(p)) {
-        SNAKE_MAP[p] = { label: '❌ BROKEN', ch: 'DO NOT USE', status: 'DEAD' };
+        SNAKE_MAP[p] = { label: 'BROKEN', ch: 'DO NOT USE', status: 'DEAD' };
       } else if (!SNAKE_MAP[p] || SNAKE_MAP[p].status === 'DEAD') {
         if (SNAKE_MAP[p]) console.warn(`[AGCM config] SNAKE_MAP marks Port ${p} DEAD but it is not in deadSnakePorts — showing it as an open spare.`);
         SNAKE_MAP[p] = { label: 'Open', ch: 'Open', status: 'SPARE' };
@@ -625,12 +625,12 @@
     ch18: {
       id: 'ch18', chNum: 18, defaultSnakePort: null, category: 'SPEECH',
       name: 'Open (Ch 18 • Port 18 Broken)', shortName: 'Ch 18 [Open]',
-      snakeCh: 'Port 18 ❌ BROKEN → Leave Console Ch 18 Open',
+      snakeCh: 'Port 18 BROKEN → Leave Console Ch 18 Open',
       peak: '-99.0 dBFS', peakNum: -45.0, rms: '-45.0 dBFS', rmsNum: -45.0,
       gatePct: '100.0%', domFreq: 'N/A (Open)', phase: 'Open', severity: 'NORMAL', isVocal: false,
-      bands7: 'Port 18 is ❌ BROKEN on the AudioLink snake; Console Ch 18 is left Open.',
+      bands7: 'Port 18 is BROKEN on the AudioLink snake; Console Ch 18 is left Open.',
       forensicSummary: 'Port 18 on the AudioLink snake is broken. Leave Console Ch 18 Open and start BV 1 (Soprano) at Port 22 → Ch 22.',
-      preamp: 'Channel Open / Unassigned (Port 18 ❌ BROKEN)',
+      preamp: 'Channel Open / Unassigned (Port 18 BROKEN)',
       gate: 'Channel Muted / Open',
       comp: 'Bypassed',
       stageTip: 'Do not plug mics into broken AudioLink Ports 18–21; patch BV 1–6 into Ports 22–27.',
@@ -645,12 +645,12 @@
     ch20: {
       id: 'ch20', chNum: 19, defaultSnakePort: null, category: 'SPEECH',
       name: 'Open (Ch 19 • Port 19 Broken)', shortName: 'Ch 19 [Open]',
-      snakeCh: 'Port 19 ❌ BROKEN → Leave Console Ch 19 Open',
+      snakeCh: 'Port 19 BROKEN → Leave Console Ch 19 Open',
       peak: '-99.0 dBFS', peakNum: -45.0, rms: '-45.0 dBFS', rmsNum: -45.0,
       gatePct: '100.0%', domFreq: 'N/A (Open)', phase: 'Open', severity: 'NORMAL', isVocal: false,
-      bands7: 'Port 19 is ❌ BROKEN on the AudioLink snake; Console Ch 19 is left Open.',
+      bands7: 'Port 19 is BROKEN on the AudioLink snake; Console Ch 19 is left Open.',
       forensicSummary: 'Port 19 on the AudioLink snake is broken. Leave Console Ch 19 Open.',
-      preamp: 'Channel Open / Unassigned (Port 19 ❌ BROKEN)',
+      preamp: 'Channel Open / Unassigned (Port 19 BROKEN)',
       gate: 'Channel Muted / Open',
       comp: 'Bypassed',
       stageTip: 'Keep Port 19 taped over on the AudioLink snake and leave Console Ch 19 Open.',
@@ -665,12 +665,12 @@
     ch21: {
       id: 'ch21', chNum: 20, defaultSnakePort: null, category: 'SPEECH',
       name: 'Open (Ch 20 • Port 20 Broken)', shortName: 'Ch 20 [Open]',
-      snakeCh: 'Port 20 ❌ BROKEN → Leave Console Ch 20 Open',
+      snakeCh: 'Port 20 BROKEN → Leave Console Ch 20 Open',
       peak: '-99.0 dBFS', peakNum: -45.0, rms: '-45.0 dBFS', rmsNum: -45.0,
       gatePct: '100.0%', domFreq: 'N/A (Open)', phase: 'Open', severity: 'NORMAL', isVocal: false,
-      bands7: 'Port 20 is ❌ BROKEN on the AudioLink snake; Console Ch 20 is left Open.',
+      bands7: 'Port 20 is BROKEN on the AudioLink snake; Console Ch 20 is left Open.',
       forensicSummary: 'Port 20 on the AudioLink snake is broken. Leave Console Ch 20 Open.',
-      preamp: 'Channel Open / Unassigned (Port 20 ❌ BROKEN)',
+      preamp: 'Channel Open / Unassigned (Port 20 BROKEN)',
       gate: 'Channel Muted / Open',
       comp: 'Bypassed',
       stageTip: 'Keep Port 20 taped over on the AudioLink snake and leave Console Ch 20 Open.',
@@ -685,12 +685,12 @@
     ch23: {
       id: 'ch23', chNum: 21, defaultSnakePort: null, category: 'SPEECH',
       name: 'Open (Ch 21 • Port 21 Broken)', shortName: 'Ch 21 [Open]',
-      snakeCh: 'Port 21 ❌ BROKEN → Leave Console Ch 21 Open',
+      snakeCh: 'Port 21 BROKEN → Leave Console Ch 21 Open',
       peak: '-99.0 dBFS', peakNum: -45.0, rms: '-45.0 dBFS', rmsNum: -45.0,
       gatePct: '100.0%', domFreq: 'N/A (Open)', phase: 'Open', severity: 'NORMAL', isVocal: false,
-      bands7: 'Port 21 is ❌ BROKEN on the AudioLink snake; Console Ch 21 is left Open.',
+      bands7: 'Port 21 is BROKEN on the AudioLink snake; Console Ch 21 is left Open.',
       forensicSummary: 'Port 21 on the AudioLink snake is broken. Leave Console Ch 21 Open.',
-      preamp: 'Channel Open / Unassigned (Port 21 ❌ BROKEN)',
+      preamp: 'Channel Open / Unassigned (Port 21 BROKEN)',
       gate: 'Channel Muted / Open',
       comp: 'Bypassed',
       stageTip: 'Keep Port 21 taped over on the AudioLink snake and leave Console Ch 21 Open.',
@@ -862,12 +862,12 @@
     ch29: {
       id: 'ch29', chNum: 30, defaultSnakePort: null, category: 'SPEECH',
       name: 'Open (Ch 30 • Port 30 Broken)', shortName: 'Ch 30 [Open]',
-      snakeCh: 'Port 30 ❌ BROKEN → Leave Console Ch 30 Open',
+      snakeCh: 'Port 30 BROKEN → Leave Console Ch 30 Open',
       peak: '-99.0 dBFS', peakNum: -45.0, rms: '-45.0 dBFS', rmsNum: -45.0,
       gatePct: '100.0%', domFreq: 'N/A (Open)', phase: 'Open', severity: 'NORMAL', isVocal: false,
-      bands7: 'Port 30 is ❌ BROKEN on the AudioLink snake; Console Ch 30 is left Open.',
+      bands7: 'Port 30 is BROKEN on the AudioLink snake; Console Ch 30 is left Open.',
       forensicSummary: 'Port 30 on the AudioLink snake is broken. Leave Console Ch 30 Open.',
-      preamp: 'Channel Open / Unassigned (Port 30 ❌ BROKEN)',
+      preamp: 'Channel Open / Unassigned (Port 30 BROKEN)',
       gate: 'Channel Muted / Open',
       comp: 'Bypassed',
       stageTip: 'Do not plug into broken Port 30 on the AudioLink snake.',
@@ -882,12 +882,12 @@
     ch12: {
       id: 'ch12', chNum: 31, defaultSnakePort: null, category: 'SPEECH',
       name: 'Open (Ch 31 • Port 31 Broken)', shortName: 'Ch 31 [Open]',
-      snakeCh: 'Port 31 ❌ BROKEN → Leave Console Ch 31 Open',
+      snakeCh: 'Port 31 BROKEN → Leave Console Ch 31 Open',
       peak: '-99.0 dBFS', peakNum: -45.0, rms: '-45.0 dBFS', rmsNum: -45.0,
       gatePct: '100.0%', domFreq: 'N/A (Open)', phase: 'Open', severity: 'NORMAL', isVocal: false,
-      bands7: 'Port 31 is ❌ BROKEN on the AudioLink snake; Console Ch 31 is left Open.',
+      bands7: 'Port 31 is BROKEN on the AudioLink snake; Console Ch 31 is left Open.',
       forensicSummary: 'Port 31 on the AudioLink snake is broken. Leave Console Ch 31 Open.',
-      preamp: 'Channel Open / Unassigned (Port 31 ❌ BROKEN)',
+      preamp: 'Channel Open / Unassigned (Port 31 BROKEN)',
       gate: 'Channel Muted / Open',
       comp: 'Bypassed',
       stageTip: 'Do not plug into broken Port 31 on the AudioLink snake.',
@@ -902,7 +902,7 @@
     ch31: {
       id: 'ch31', chNum: 32, defaultSnakePort: 29, category: 'SPEECH',
       name: 'Playback — Ch 32 (Via Port 29)', shortName: 'Playback (Ch 32)',
-      snakeCh: 'Port 29 → Soft-Patch to Console Ch 32 (Port 32 ❌ BROKEN)',
+      snakeCh: 'Port 29 → Soft-Patch to Console Ch 32 (Port 32 BROKEN)',
       peak: '-6.00 dBFS', peakNum: -6.00, rms: '-16.50 dBFS', rmsNum: -16.50,
       gatePct: '0.0%', domFreq: '1,000 Hz', phase: '0° Normal', severity: 'NORMAL', isVocal: false,
       bands7: 'Pre-mastered commercial playback track profile on Port 29 → Console Ch 32.',

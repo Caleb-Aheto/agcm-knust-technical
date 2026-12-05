@@ -13,7 +13,7 @@
    Release checklist: bump VERSION when PRECACHE changes (adds/removes/renames) or to purge old caches.
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
-const VERSION = 'agcm-v1.7.0';
+const VERSION = 'agcm-v1.8.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -22,7 +22,6 @@ const PRECACHE = [
   '/',
   '/index.html',
   '/executives.html',
-  '/gallery.html',
   '/404.html',
   '/tools/foh-portal.html',
   '/css/styles.css',
@@ -32,7 +31,6 @@ const PRECACHE = [
   '/js/portal.js',
   '/data/config.js',
   '/data/executives.js',
-  '/data/gallery.js',
   '/data/roles.js',
   '/manifest.webmanifest',
   '/assets/fonts/inter-var-latin-v4.woff2',
@@ -43,7 +41,8 @@ const PRECACHE = [
   '/assets/logo-224.png',
   '/assets/logo-952.webp',
   '/assets/icons/icon-192.png',
-  '/assets/icons/icon-512.png'
+  '/assets/icons/icon-512.png',
+  '/assets/icons/ui-v1.svg'
 ];
 const MATCH = { ignoreSearch: true, ignoreVary: true };
 
