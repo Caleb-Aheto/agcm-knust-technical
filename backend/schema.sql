@@ -40,8 +40,8 @@ CREATE TABLE channel_patches (
 );
 
 -- Seed known hardware faults bypassed by Smart Stagebox Auto-Patch Allocator.
--- KEEP IN SYNC with data/config.js (deadSnakePorts, brokenFaderCh, brokenMix),
--- which is the single source of truth for the live portal.
+-- KEEP IN SYNC with data/hardware.js (deadSnakePorts, brokenFaderCh, brokenMix),
+-- which is the single source of truth for the live portal. scripts/check-data.mjs (CI) fails if they differ.
 INSERT INTO hardware_faults (device_name, port_or_fader, fault_status, notes) VALUES
 ('AudioLink Stagebox', 'Port 18', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 19', 'DEAD', 'Bypassed by Auto-Patch Allocator'),

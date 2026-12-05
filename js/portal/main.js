@@ -6,7 +6,7 @@
    data/modules.js, the same registry as the home-page module cards.
    ========================================================= */
 import '../site.js'; // shared header/footer, theme, toast, offline indicator — runs first
-import { html, rawHTML, icon, downloadBlob, toast, store } from '../core.js';
+import { html, rawHTML, icon, downloadBlob, toast, store, applyStyleVars } from '../core.js';
 import { APP_VERSION } from '../version.js';
 import { PORTAL_MODULES, PORTAL_MODULE_IDS, portalModule } from '../../data/modules.js';
 import { SITE } from '../../data/site.js';
@@ -147,7 +147,6 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         if (sec) {
           if (v === viewName) {
             sec.classList.add('active-view');
-            sec.style.display = 'block';
             sec.classList.remove('view-animate', 'view-slide-next', 'view-slide-prev');
             if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
               void sec.offsetWidth;
@@ -155,7 +154,6 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
             }
           } else {
             sec.classList.remove('active-view');
-            sec.style.display = 'none';
           }
         }
         if (btn) {
@@ -172,7 +170,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       });
       const mobLbl = document.getElementById('portal-mobile-active-label');
       const mod = portalModule(viewName);
-      if (mobLbl && mod) mobLbl.innerHTML = html`${icon(mod.icon)}<span class="truncate">${mod.label}</span>`;
+      if (mobLbl && mod) mobLbl.innerHTML = html`${icon(mod.icon)}<span class="ellipsis">${mod.label}</span>`;
       const mobKicker = document.getElementById('portal-mobile-kicker');
       const tabIdx = PORTAL_TAB_ORDER.indexOf(viewName);
       if (mobKicker && tabIdx !== -1) mobKicker.textContent = `Module ${tabIdx + 1} / ${PORTAL_TAB_ORDER.length}`;
@@ -250,9 +248,9 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const crewGrid = document.getElementById('crew-roster-grid');
       if (crewGrid) {
         crewGrid.innerHTML = html`${ev.crew.map((c, idx) => html`
-          <div class="dept-subtle-box flex flex-col gap-1">
-            <label class="text-[11px] font-bold uppercase text-blue-600" for="crew-person-${idx}">${c.role}</label>
-            <input type="text" id="crew-person-${idx}" value="${c.person}" maxlength="80" data-input-action="update-crew-member" data-arg="${idx}" class="dept-input text-xs font-semibold" />
+          <div class="dept-subtle-box col-stack">
+            <label class="micro-label tone-blue" for="crew-person-${idx}">${c.role}</label>
+            <input type="text" id="crew-person-${idx}" value="${c.person}" maxlength="80" data-input-action="update-crew-member" data-arg="${idx}" class="dept-input caption-strong" />
           </div>
         `)}`;
       }
@@ -261,22 +259,22 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       if (cueBody) {
         cueBody.innerHTML = html`${ev.cues.map((c, idx) => {
           const pill = c.status === 'LIVE NOW'
-            ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
-            : (c.status === 'Done' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-blue-50 text-blue-800 border-blue-200');
+            ? 'state-live'
+            : (c.status === 'Done' ? 'state-ok' : 'state-next');
           return html`
             <tr>
-              <td class="font-bold text-main whitespace-nowrap tabular">${c.time}</td>
-              <td class="font-bold text-main">${c.seg}</td>
+              <td class="cell-key text-main tabular">${c.time}</td>
+              <td class="emph text-main">${c.seg}</td>
               <td class="text-sec">${c.lead}</td>
-              <td class="text-sec max-w-xs">${c.audio}</td>
-              <td class="text-sec max-w-xs">${c.media}</td>
+              <td class="text-sec cell-narrow">${c.audio}</td>
+              <td class="text-sec cell-narrow">${c.media}</td>
               <td>
-                <button data-action="cycle-cue" data-arg="${idx}" class="px-3 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap ${pill} transition">
+                <button data-action="cycle-cue" data-arg="${idx}" class="cue-status ${pill}">
                   ${c.status}
                 </button>
               </td>
               <td>
-                <button type="button" data-action="remove-cue" data-arg="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+                <button type="button" data-action="remove-cue" data-arg="${idx}" class="link-danger">Remove</button>
               </td>
             </tr>
           `;
@@ -325,8 +323,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       renderPlanner();
     }
 
-    function openNewEventModal() { const m = document.getElementById('modal-new-event'); m.classList.remove('hidden'); m.classList.add('flex'); }
-    function closeNewEventModal() { const m = document.getElementById('modal-new-event'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openNewEventModal() { const m = document.getElementById('modal-new-event'); m.hidden = false; }
+    function closeNewEventModal() { const m = document.getElementById('modal-new-event'); m.hidden = true; }
     function createNewEvent() {
       const name = clipText(document.getElementById('new-ev-name').value.trim(), LIMITS.eventName);
       if (!name) return;
@@ -351,8 +349,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       showToast('Created new service plan: ' + name);
     }
 
-    function openAddCueModal() { const m = document.getElementById('modal-add-cue'); m.classList.remove('hidden'); m.classList.add('flex'); }
-    function closeAddCueModal() { const m = document.getElementById('modal-add-cue'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openAddCueModal() { const m = document.getElementById('modal-add-cue'); m.hidden = false; }
+    function closeAddCueModal() { const m = document.getElementById('modal-add-cue'); m.hidden = true; }
     function saveNewCue() {
       const seg = clipText(document.getElementById('cue-seg').value.trim(), LIMITS.cueSeg);
       if (!seg) return;
@@ -391,17 +389,18 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       container.innerHTML = html`${Object.values(CHANNELS).map(ch => {
         const rmsPct = Math.max(8, Math.min(100, ((ch.rmsNum + 45) / 45) * 100));
         const peakPct = Math.max(10, Math.min(100, ((ch.peakNum + 45) / 45) * 100));
-        const barColor = ch.severity === 'CRITICAL' ? 'bg-blue-600' : (ch.severity === 'PHASE' ? 'bg-amber-500' : 'bg-emerald-500');
+        const barColor = ch.severity === 'CRITICAL' ? 'fill-blue' : (ch.severity === 'PHASE' ? 'fill-amber' : 'fill-ok');
         return html`
-          <div class="space-y-1 tabular">
-            <div class="flex justify-between text-xs"><span class="font-bold text-main">${ch.shortName}</span><span class="text-mut">RMS ${ch.rms} • Peak ${ch.peak}</span></div>
-            <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden relative">
-              <div class="h-full ${barColor} rounded-full" style="width:${rmsPct.toFixed(1)}%"></div>
-              <div class="w-1 h-full bg-rose-600 absolute top-0" style="left:calc(${peakPct.toFixed(1)}% - 2px)"></div>
+          <div class="stack-1 tabular">
+            <div class="meter-caption"><span class="emph text-main">${ch.shortName}</span><span class="text-mut">RMS ${ch.rms} • Peak ${ch.peak}</span></div>
+            <div class="meter-track">
+              <div class="meter-fill ${barColor}" data-pct="${rmsPct.toFixed(1)}"></div>
+              <div class="meter-peak" data-pct="${peakPct.toFixed(1)}"></div>
             </div>
           </div>
         `;
       })}`;
+      applyStyleVars(container);
     }
 
     function renderBeforeAfterChart(key) {
@@ -411,23 +410,24 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const btnLv = document.getElementById('btn-ba-lv');
       const btnKick = document.getElementById('btn-ba-kick');
       if (btnLv && btnKick) {
-        btnLv.className = key === 'lv' ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition' : 'px-3.5 py-2 rounded-lg text-xs font-bold btn-subtle transition';
-        btnKick.className = key === 'kick' ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white transition' : 'px-3.5 py-2 rounded-lg text-xs font-bold btn-subtle transition';
+        btnLv.className = key === 'lv' ? 'seg-btn-lg is-on' : 'seg-btn-lg btn-subtle';
+        btnKick.className = key === 'kick' ? 'seg-btn-lg is-on' : 'seg-btn-lg btn-subtle';
       }
       const container = document.getElementById('chart-before-after');
       if (!container) return;
       container.innerHTML = html`
-        <div class="dept-subtle-box mb-3"><div class="text-xs font-bold text-main">${data.title}</div><div class="text-xs text-sec mt-0.5">${data.subtitle}</div></div>
+        <div class="dept-subtle-box ba-caption"><div class="caption-bold text-main">${data.title}</div><div class="caption-kicked text-sec">${data.subtitle}</div></div>
         ${data.bands.map(b => html`
-          <div class="space-y-1.5 tabular">
-            <div class="flex justify-between text-xs"><span class="font-semibold text-main">${b.name}</span><span class="text-blue-600 font-bold">Raw ${b.before}% → Mastered ${b.after}% (${b.delta})</span></div>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-rose-400 rounded-full" style="width:${Math.min(100, b.before * 1.3)}%"></div></div>
-              <div class="h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${Math.min(100, b.after * 1.3)}%"></div></div>
+          <div class="stack-1h tabular">
+            <div class="meter-caption"><span class="emph-soft text-main">${b.name}</span><span class="emph tone-blue">Raw ${b.before}% → Mastered ${b.after}% (${b.delta})</span></div>
+            <div class="grid-2-sm">
+              <div class="ba-track"><div class="meter-fill fill-rose-soft" data-pct="${Math.min(100, b.before * 1.3)}"></div></div>
+              <div class="ba-track"><div class="meter-fill fill-ok" data-pct="${Math.min(100, b.after * 1.3)}"></div></div>
             </div>
           </div>
         `)}
       `;
+      applyStyleVars(container);
     }
 
     function renderForensicTable() {
@@ -444,17 +444,17 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       });
       tbody.innerHTML = html`${rows.map(ch => {
         const badge = ch.severity === 'CRITICAL'
-          ? html`<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">CRITICAL</span>`
-          : (ch.severity === 'PHASE' ? html`<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">PHASE Ø</span>` : html`<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">VERIFIED</span>`);
+          ? html`<span class="pill-sm soft-danger">CRITICAL</span>`
+          : (ch.severity === 'PHASE' ? html`<span class="pill-sm soft-warn">PHASE Ø</span>` : html`<span class="pill-sm soft-ok">VERIFIED</span>`);
         return html`
           <tr class="tabular">
-            <td><div class="font-bold text-main">${ch.shortName}</div><div class="text-xs mt-0.5">${badge}</div></td>
-            <td class="text-xs"><div class="font-bold text-main">Peak: ${ch.peak}</div><div class="text-sec">Active: ${ch.rms}</div></td>
-            <td class="text-xs font-semibold text-main">${ch.gatePct}</td>
-            <td class="text-xs"><div class="font-bold text-blue-600">${ch.domFreq}</div><div class="text-sec">${ch.phase}</div></td>
-            <td class="text-xs text-sec max-w-xs">${ch.bands7}</td>
-            <td class="text-sm text-sec max-w-md leading-relaxed">${ch.forensicSummary}</td>
-            <td><button data-action="load-channel-editor" data-arg="${ch.id}" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap shadow-sm">Load in ${CFG.consoleShort} Editor →</button></td>
+            <td><div class="emph text-main">${ch.shortName}</div><div class="caption-kicked">${badge}</div></td>
+            <td class="caption"><div class="emph text-main">Peak: ${ch.peak}</div><div class="text-sec">Active: ${ch.rms}</div></td>
+            <td class="caption-strong text-main">${ch.gatePct}</td>
+            <td class="caption"><div class="emph tone-blue">${ch.domFreq}</div><div class="text-sec">${ch.phase}</div></td>
+            <td class="caption-narrow text-sec">${ch.bands7}</td>
+            <td class="cell-note text-sec">${ch.forensicSummary}</td>
+            <td><button data-action="load-channel-editor" data-arg="${ch.id}" class="chip-btn btn-solid nowrap">Load in ${CFG.consoleShort} Editor →</button></td>
           </tr>
         `;
       })}`;
@@ -812,9 +812,6 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
           return -1;
         };
 
-        canvas.style.cursor = 'crosshair';
-        canvas.style.touchAction = 'none';
-
         canvas.addEventListener('pointerdown', e => {
           const pos = getCanvasPos(e);
           const hit = hitTestNode(pos);
@@ -863,7 +860,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
             return;
           } else {
             _eqHoverBand = hitTestNode(pos);
-            canvas.style.cursor = _eqHoverBand >= 0 ? 'grab' : 'crosshair';
+            canvas.classList.toggle('is-grab', _eqHoverBand >= 0);
           }
           drawEQCurve();
         });
@@ -901,7 +898,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
 
         window.addEventListener('pointerup', () => {
           _eqDragBand = -1;
-          canvas.style.cursor = _eqHoverBand >= 0 ? 'grab' : 'crosshair';
+          canvas.classList.toggle('is-grab', _eqHoverBand >= 0);
         });
         canvas.addEventListener('pointerleave', () => {
           _eqHoverX = -1; _eqHoverY = -1; _eqHoverBand = -1;
@@ -917,9 +914,9 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       Object.entries(map).forEach(([k, id]) => {
         const b = document.getElementById(id);
         if (!b) return;
-        if (k === f) b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white';
-        else if (k === 'CRITICAL') b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900';
-        else b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold btn-subtle';
+        if (k === f) b.className = 'chip-btn is-on';
+        else if (k === 'CRITICAL') b.className = 'chip-btn soft-warn';
+        else b.className = 'chip-btn btn-subtle';
       });
       renderChecklist();
     }
@@ -933,21 +930,21 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       CHECKLIST_PHASES.forEach(p => p.items.forEach(it => { total++; if (checkedItems[it.id]) done++; }));
       const pct = total ? Math.round((done / total) * 100) : 0;
       document.getElementById('checklist-progress-text').textContent = `${done} / ${total} Steps Completed (${pct}%)`;
-      document.getElementById('checklist-progress-bar').style.width = pct + '%';
+      document.getElementById('checklist-progress-bar').style.setProperty('--pct', pct + '%');
       container.innerHTML = html`${CHECKLIST_PHASES.map(p => {
         const items = p.items.filter(it => !(checklistFilter === 'TODO' && checkedItems[it.id]) && !(checklistFilter === 'CRITICAL' && !it.critical));
         return html`
-          <div class="dept-card space-y-4">
-            <h3 class="text-base font-bold text-main border-b border-slate-200 dark:border-slate-800 pb-3">${p.phase}</h3>
-            <div class="space-y-3">
+          <div class="dept-card stack-4">
+            <h3 class="phase-title text-main">${p.phase}</h3>
+            <div class="stack-3">
               ${items.map(it => {
                 const isDone = !!checkedItems[it.id];
                 return html`
-                  <label class="flex items-start gap-3 p-3 rounded-xl border ${isDone ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-700'} cursor-pointer transition">
-                    <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-check-item" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
-                    <div class="text-sm ${isDone ? 'line-through text-mut' : 'text-main'} leading-relaxed">
+                  <label class="check-item ${isDone ? 'check-item--done' : 'check-item--todo'}">
+                    <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-check-item" data-arg="${it.id}" class="check-box" />
+                    <div class="body-sm-relaxed ${isDone ? 'is-done-text text-mut' : 'text-main'}">
                       ${it.text}
-                      ${it.critical ? html`<span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">CRITICAL</span>` : ''}
+                      ${it.critical ? html`<span class="checklist-flag">CRITICAL</span>` : ''}
                     </div>
                   </label>
                 `;
@@ -964,8 +961,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       document.querySelectorAll('#matrix-band-pills button').forEach(btn => {
         const g = btn.getAttribute('data-matrix-grp') || (btn.textContent.includes('Sub') ? 'LOW' : (btn.textContent.includes('Mud') ? 'MID' : (btn.textContent.includes('Honk') ? 'HIGH' : 'ALL')));
         btn.className = (g === group)
-          ? 'px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white'
-          : 'px-3.5 py-2 rounded-xl text-xs font-bold btn-subtle';
+          ? 'chip-btn is-on'
+          : 'chip-btn btn-subtle';
       });
       renderMatrix();
     }
@@ -974,14 +971,14 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       if (!container) return;
       const rows = MATRIX_ZONES.filter(z => matrixFilter === 'ALL' || z.group === matrixFilter);
       container.innerHTML = html`${rows.map(z => html`
-        <div class="dept-card space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-main">${z.zone}</h3>
-            <span class="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200 text-xs font-bold">${z.group} BAND</span>
+        <div class="dept-card stack-3">
+          <div class="row-between">
+            <h3 class="card-title text-main">${z.zone}</h3>
+            <span class="pill-sm chip-blue">${z.group} BAND</span>
           </div>
-          <div class="dept-subtle-box"><div class="text-xs font-bold uppercase text-emerald-600">Dominant Band Owner (Fundamental / Formant)</div><div class="text-sm font-semibold text-main mt-0.5">${z.owner}</div></div>
-          <div class="dept-subtle-box"><div class="text-xs font-bold uppercase text-rose-600">Masking Culprit &amp; Acoustic Overlap</div><div class="text-sm text-sec mt-0.5">${z.conflict}</div></div>
-          <div class="dept-subtle-box border-l-4 border-l-blue-600"><div class="text-xs font-bold uppercase text-blue-600">Complementary EQ &amp; Unmasking Fix (${CFG.consoleShort})</div><div class="text-sm text-sec mt-0.5">${z.fix}</div></div>
+          <div class="dept-subtle-box"><div class="label-caps tone-ok">Dominant Band Owner (Fundamental / Formant)</div><div class="body-strong text-main">${z.owner}</div></div>
+          <div class="dept-subtle-box"><div class="label-caps tone-danger">Masking Culprit &amp; Acoustic Overlap</div><div class="body-sm-kicked text-sec">${z.conflict}</div></div>
+          <div class="dept-subtle-box accent-left"><div class="label-caps tone-blue">Complementary EQ &amp; Unmasking Fix (${CFG.consoleShort})</div><div class="body-sm-kicked text-sec">${z.fix}</div></div>
         </div>
       `)}`;
     }
@@ -1011,13 +1008,13 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const outGrid = document.getElementById('snake-outputs-grid');
       if (outGrid && AUDIOLINK_OUTPUTS.length) {
         outGrid.innerHTML = html`${AUDIOLINK_OUTPUTS.map(o => html`
-          <div class="dept-subtle-box flex flex-col justify-between gap-1.5 border-l-4 border-l-blue-600">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="px-2.5 py-0.5 rounded bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0">OUT ${o.port}</span>
-              <span class="text-[11px] font-bold text-blue-600">${o.consoleOut}</span>
+          <div class="dept-subtle-box out-card accent-left">
+            <div class="bar-sm">
+              <span class="out-badge is-on">OUT ${o.port}</span>
+              <span class="micro-bold tone-blue">${o.consoleOut}</span>
             </div>
-            <div class="text-sm font-extrabold text-main mt-0.5">${o.name}</div>
-            <div class="text-xs text-sec">${o.role}</div>
+            <div class="heading-xs-kicked text-main">${o.name}</div>
+            <div class="caption text-sec">${o.role}</div>
           </div>
         `)}`;
       }
@@ -1027,13 +1024,13 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         conOutGrid.innerHTML = html`${CONSOLE_OUTPUTS.map(m => {
           const isOpen = m.status === 'OPEN';
           return html`
-            <div class="dept-subtle-box flex flex-col justify-between gap-1.5 ${isOpen ? 'opacity-80 border-amber-300' : 'border-l-4 border-l-emerald-600'}">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="px-2.5 py-0.5 rounded whitespace-nowrap shrink-0 ${isOpen ? 'bg-amber-100 text-amber-900' : 'bg-emerald-600 text-white'} text-xs font-extrabold">${m.mix}</span>
-                <span class="text-[11px] font-bold ${isOpen ? 'text-amber-700' : 'text-emerald-600'}">${m.snakeOut}</span>
+            <div class="dept-subtle-box out-card ${isOpen ? 'out-card--open' : 'accent-left-ok'}">
+              <div class="bar-sm">
+                <span class="out-badge ${isOpen ? 'out-badge--open' : 'out-badge--live'}">${m.mix}</span>
+                <span class="micro-bold ${isOpen ? 'tone-warn' : 'tone-ok'}">${m.snakeOut}</span>
               </div>
-              <div class="text-sm font-extrabold text-main mt-0.5">${m.name}</div>
-              <div class="text-xs text-sec">${m.note}</div>
+              <div class="heading-xs-kicked text-main">${m.name}</div>
+              <div class="caption text-sec">${m.note}</div>
             </div>
           `;
         })}`;
@@ -1139,10 +1136,10 @@ ${outLines.join('\n')}`;
       if (!grid) return;
       const cat = document.getElementById('strategy-cat-filter')?.value || 'ALL';
       const all = [...DEFAULT_STRATEGIES, ...customStrategies].filter(s => cat === 'ALL' || s.cat === cat);
-      grid.innerHTML = html`${all.map(s => html`<div class="dept-card space-y-2.5"><span class="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200 text-xs font-bold">${s.cat}</span><h4 class="text-base font-bold text-main">${s.title}</h4><p class="text-sm text-sec leading-relaxed">${s.body}</p></div>`)}`;
+      grid.innerHTML = html`${all.map(s => html`<div class="dept-card stack-2h"><span class="pill-sm chip-blue">${s.cat}</span><h4 class="item-title text-main">${s.title}</h4><p class="body-sm-relaxed text-sec">${s.body}</p></div>`)}`;
     }
-    function openStrategyModal() { const m = document.getElementById('modal-strategy'); m.classList.remove('hidden'); m.classList.add('flex'); }
-    function closeStrategyModal() { const m = document.getElementById('modal-strategy'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openStrategyModal() { const m = document.getElementById('modal-strategy'); m.hidden = false; }
+    function closeStrategyModal() { const m = document.getElementById('modal-strategy'); m.hidden = true; }
     function saveCustomStrategy() {
       const title = clipText(document.getElementById('strat-title').value.trim(), LIMITS.stratTitle);
       const body = clipText(document.getElementById('strat-body').value.trim(), LIMITS.stratBody);
@@ -1166,8 +1163,8 @@ ${outLines.join('\n')}`;
       const tbody = document.getElementById('gear-inventory-body');
       if (!tbody) return;
       tbody.innerHTML = html`${gearInventory.map((g, idx) => {
-        const pill = g.status === 'Healthy' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : (g.status === 'Needs Attention' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-rose-100 text-rose-800 border-rose-300');
-        return html`<tr><td class="text-xs font-bold text-blue-600">${g.id}</td><td class="font-bold text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec max-w-md">${g.note}</td><td><button data-action="toggle-gear-status" data-arg="${idx}" class="px-3 py-1.5 rounded-full border text-xs font-bold ${pill} transition">${g.status}</button></td></tr>`;
+        const pill = g.status === 'Healthy' ? 'state-ok' : (g.status === 'Needs Attention' ? 'state-warn' : 'state-danger');
+        return html`<tr><td class="caption-bold tone-blue">${g.id}</td><td class="emph text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec cell-wide">${g.note}</td><td><button data-action="toggle-gear-status" data-arg="${idx}" class="status-btn ${pill}">${g.status}</button></td></tr>`;
       })}`;
     }
 
@@ -1231,31 +1228,31 @@ ${outLines.join('\n')}`;
       document.querySelectorAll('[data-aud-btn]').forEach(btn => {
         const isAct = btn.getAttribute('data-aud-btn') === key;
         btn.className = isAct
-          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white'
-          : 'px-3 py-1.5 rounded-lg text-xs font-bold btn-subtle';
+          ? 'seg-btn is-on'
+          : 'seg-btn btn-subtle';
       });
 
       const container = document.getElementById('audition-rack-container');
       if (!container) return;
       container.innerHTML = html`
-        <div class="dept-subtle-box flex flex-wrap items-center justify-between gap-3">
+        <div class="dept-subtle-box bar">
           <div>
-            <div class="text-sm font-extrabold text-main">${p.title}</div>
-            <div class="text-xs text-sec mt-0.5">${p.subtitle}</div>
+            <div class="heading-xs text-main">${p.title}</div>
+            <div class="caption-kicked text-sec">${p.subtitle}</div>
           </div>
-          <div class="flex flex-wrap items-center gap-2 tabular">
-            <span class="blueprint-pill bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-200">Target: ${p.targetLufs}</span>
-            <span class="blueprint-pill bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-200">Ceiling: ${p.truePeak}</span>
+          <div class="cluster tabular">
+            <span class="blueprint-pill chip-blue">Target: ${p.targetLufs}</span>
+            <span class="blueprint-pill chip-ok">Ceiling: ${p.truePeak}</span>
           </div>
         </div>
-        <div class="space-y-2">
+        <div class="stack-2">
           ${p.slots.map(s => html`
-            <div class="dept-subtle-box flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="dept-subtle-box resp-bar-sm">
               <div>
-                <div class="text-xs font-extrabold text-blue-600">${s.slot}</div>
-                <div class="text-xs font-bold text-main mt-0.5">${s.setting}</div>
+                <div class="caption-heavy tone-blue">${s.slot}</div>
+                <div class="caption-bold-kicked text-main">${s.setting}</div>
               </div>
-              <div class="text-xs text-sec sm:text-right max-w-xs">${s.purpose}</div>
+              <div class="caption-narrow text-sec slot-purpose">${s.purpose}</div>
             </div>
           `)}
         </div>
@@ -1284,15 +1281,15 @@ ${outLines.join('\n')}`;
       const txtEl = document.getElementById('rec-checklist-progress-text');
       const barEl = document.getElementById('rec-checklist-progress-bar');
       if (txtEl) txtEl.textContent = `${done} / ${total} Recording & Editing Steps Completed (${pct}%)`;
-      if (barEl) barEl.style.width = pct + '%';
+      if (barEl) barEl.style.setProperty('--pct', pct + '%');
 
       container.innerHTML = html`${RECORDING_CHECKLIST.map(it => {
         const isDone = !!recCheckedItems[it.id];
         return html`
-          <label class="flex items-start gap-3 p-3 rounded-xl border ${isDone ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-700'} cursor-pointer transition">
-            <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-rec-check" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
-            <div class="text-xs sm:text-sm ${isDone ? 'line-through text-mut' : 'text-main'} leading-relaxed">
-              <span class="font-bold text-blue-600 block text-[11px] uppercase">${it.phase}</span>
+          <label class="check-item ${isDone ? 'check-item--done' : 'check-item--todo'}">
+            <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-rec-check" data-arg="${it.id}" class="check-box" />
+            <div class="body-fluid-relaxed ${isDone ? 'is-done-text text-mut' : 'text-main'}">
+              <span class="step-label tone-blue">${it.phase}</span>
               ${it.text}
             </div>
           </label>
@@ -1318,16 +1315,16 @@ ${outLines.join('\n')}`;
         <strong>Nothing was restored — fix ${errors.length} problem${errors.length === 1 ? '' : 's'} and try again:</strong>
         <ul>${errors.slice(0, MAX).map(e => html`<li>${e}</li>`)}</ul>
         ${errors.length > MAX ? html`<p>…and ${errors.length - MAX} more.</p>` : ''}
-        ${warnings.length ? html`<p class="mt-2">Also noted (would be ignored): ${warnings.slice(0, 5).join(' · ')}</p>` : ''}`;
+        ${warnings.length ? html`<p class="note-spaced">Also noted (would be ignored): ${warnings.slice(0, 5).join(' · ')}</p>` : ''}`;
       box.hidden = false;
     }
     function openImportModal() {
       const m = document.getElementById('modal-import');
       showImportErrors([], []);
-      m.classList.remove('hidden'); m.classList.add('flex');
+      m.hidden = false;
       document.getElementById('import-json-textarea')?.focus();
     }
-    function closeImportModal() { const m = document.getElementById('modal-import'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function closeImportModal() { const m = document.getElementById('modal-import'); m.hidden = true; }
     // All-or-nothing restore: validate the whole backup first; apply only if there are zero errors.
     function confirmImportJSON() {
       const result = validateBackup(document.getElementById('import-json-textarea').value, eventsList);
@@ -1361,13 +1358,13 @@ ${outLines.join('\n')}`;
         const b = document.getElementById('ch-grp-' + g);
         if (b) {
           b.className = (g === grp)
-            ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white'
-            : 'px-3 py-1.5 rounded-lg text-xs font-bold btn-subtle';
+            ? 'seg-btn is-on'
+            : 'seg-btn btn-subtle';
         }
       });
       document.querySelectorAll('#channel-selector-bar .ch-btn').forEach(btn => {
         const bGrp = btn.getAttribute('data-grp') || 'ALL';
-        btn.style.display = (grp === 'ALL' || bGrp === grp) ? 'inline-block' : 'none';
+        btn.hidden = !(grp === 'ALL' || bGrp === grp);
       });
     }
 
@@ -1468,23 +1465,23 @@ ${outLines.join('\n')}`;
         const chLabel = 'CH ' + String(item.ch).padStart(2, '0');
         if (isLockedOpen) {
           return html`
-            <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-disabled="true" title="${item.name}" class="patch-select-card border-amber-400 bg-amber-50 dark:bg-amber-950/40 opacity-80 cursor-not-allowed">
-              <span class="patch-select-card__head text-amber-800 dark:text-amber-300">
+            <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-disabled="true" title="${item.name}" class="patch-select-card patch-select-card--locked">
+              <span class="patch-select-card__head tone-warn-strong">
                 <span>${chLabel}</span><span class="patch-select-card__state">OPEN</span>
               </span>
-              <span class="patch-select-card__name text-amber-900 dark:text-amber-200">${item.name}</span>
+              <span class="patch-select-card__name tone-warn-strong">${item.name}</span>
             </button>
           `;
         }
         return html`
           <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-pressed="${isSelected ? 'true' : 'false'}" title="${item.name}" class="patch-select-card ${
             isSelected
-              ? 'border-blue-600 bg-blue-50/90 dark:bg-blue-950/50 text-main shadow-sm'
-              : 'border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/40 text-mut hover:border-blue-400'
+              ? 'patch-select-card--on text-main'
+              : 'patch-select-card--off text-mut'
           }">
             <span class="patch-select-card__head">
-              <span class="${isSelected ? 'text-blue-600' : 'text-mut'}">${chLabel}</span>
-              <span class="patch-select-card__state ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-mut'}">${isSelected ? 'ON' : 'OFF'}</span>
+              <span class="${isSelected ? 'tone-blue' : 'text-mut'}">${chLabel}</span>
+              <span class="patch-select-card__state ${isSelected ? 'is-on' : 'patch-select-card__state--off text-mut'}">${isSelected ? 'ON' : 'OFF'}</span>
             </span>
             <span class="patch-select-card__name ${isSelected ? 'text-main' : 'text-mut'}">${item.name}</span>
           </button>
@@ -1494,19 +1491,19 @@ ${outLines.join('\n')}`;
       tbody.innerHTML = html`${assignments.map(a => {
         const isSoft = String(a.mode).includes('Soft-Patch');
         const portBadge = typeof a.assignedPort === 'number'
-          ? html`<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs whitespace-nowrap ${isSoft ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200' : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200'}">Port ${String(a.assignedPort).padStart(2, '0')}</span>`
-          : html`<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs whitespace-nowrap bg-indigo-100 dark:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200">${a.assignedPort}</span>`;
+          ? html`<span class="port-badge ${isSoft ? 'port-badge--soft' : 'port-badge--direct'}">Port ${String(a.assignedPort).padStart(2, '0')}</span>`
+          : html`<span class="port-badge port-badge--named">${a.assignedPort}</span>`;
         return html`
           <tr>
-            <td class="font-extrabold text-blue-600 whitespace-nowrap">Ch ${String(a.ch).padStart(2, '0')}</td>
+            <td class="cell-port">Ch ${String(a.ch).padStart(2, '0')}</td>
             <td>
-              <div class="font-bold text-main">${a.name}</div>
-              <div class="text-xs text-mut">${a.mic}</div>
+              <div class="emph text-main">${a.name}</div>
+              <div class="caption text-mut">${a.mic}</div>
             </td>
             <td>${portBadge}</td>
-            <td class="text-xs font-semibold ${isSoft ? 'text-amber-600 font-bold' : 'text-sec'}">${a.mode}</td>
-            <td class="text-xs text-sec">HPF ${a.hpf} • Pol: ${a.pol} • Gate: ${a.gateKey}</td>
-            <td class="text-xs font-semibold text-main">${a.bus}</td>
+            <td class="caption-strong ${isSoft ? 'emph tone-warn' : 'text-sec'}">${a.mode}</td>
+            <td class="caption text-sec">HPF ${a.hpf} • Pol: ${a.pol} • Gate: ${a.gateKey}</td>
+            <td class="caption-strong text-main">${a.bus}</td>
           </tr>
         `;
       })}`;
@@ -1606,41 +1603,42 @@ ${outLines.join('\n')}`;
     function downloadServicePatchHTML() {
       const ev = getActiveEvent();
       const { assignments } = computeServicePatchAssignments();
-      const cell = 'padding:8px 12px;border:1px solid #cbd5e1;';
       const rowsHtml = html`${assignments.map(a => html`
         <tr>
-          <td style="${cell}font-weight:700;color:#1d4ed8;">Ch ${String(a.ch).padStart(2, '0')}</td>
-          <td style="${cell}"><strong>${a.name}</strong><br><small style="color:#64748b">${a.mic}</small></td>
-          <td style="${cell}font-weight:700;">${typeof a.assignedPort === 'number' ? 'Port ' + String(a.assignedPort).padStart(2, '0') : a.assignedPort}</td>
-          <td style="${cell}">${a.mode}</td>
-          <td style="${cell}">HPF ${a.hpf} | Pol ${a.pol} | ${a.gateKey}</td>
-          <td style="${cell}">${a.bus}</td>
+          <td class="ch">Ch ${String(a.ch).padStart(2, '0')}</td>
+          <td><strong>${a.name}</strong><br><small>${a.mic}</small></td>
+          <td class="b">${typeof a.assignedPort === 'number' ? 'Port ' + String(a.assignedPort).padStart(2, '0') : a.assignedPort}</td>
+          <td>${a.mode}</td>
+          <td>HPF ${a.hpf} | Pol ${a.pol} | ${a.gateKey}</td>
+          <td>${a.bus}</td>
         </tr>
       `)}`;
 
       const outRowsHtml = html`${CONSOLE_OUTPUTS.map(m => html`
         <tr>
-          <td style="${cell}font-weight:700;">${m.mix}</td>
-          <td style="${cell}font-weight:700;">${m.name}</td>
-          <td style="${cell}">${m.snakeOut}</td>
-          <td style="${cell}">${m.note}</td>
+          <td class="b">${m.mix}</td>
+          <td class="b">${m.name}</td>
+          <td>${m.snakeOut}</td>
+          <td>${m.note}</td>
         </tr>
       `)}`;
 
       const outputsSummary = html`${AUDIOLINK_OUTPUTS.map((o, i) => html`${i ? ', ' : ''}<strong>${o.port}</strong>=${o.name} (${o.consoleOut})`)}`;
 
       const docHtml = String(html`<!DOCTYPE html><html><head><meta charset="utf-8"><title>AGCM Patch Sheet — ${ev.name}</title>
-      <style>body{font-family:Inter,system-ui,sans-serif;padding:32px;color:#0f172a;max-width:1050px;margin:0 auto;}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px;}th{background:#f1f5f9;padding:10px 12px;border:1px solid #cbd5e1;text-align:left;text-transform:uppercase;font-size:11px;}.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:10px;margin-top:12px;font-size:13px;}</style></head>
+      <style>body{font-family:Inter,system-ui,sans-serif;padding:32px;color:#0f172a;max-width:1050px;margin:0 auto;}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px;}th{background:#f1f5f9;padding:10px 12px;border:1px solid #cbd5e1;text-align:left;text-transform:uppercase;font-size:11px;}td{padding:8px 12px;border:1px solid #cbd5e1;}td.b{font-weight:700;}td.ch{font-weight:700;color:#1d4ed8;}small{color:#64748b;}h1{margin:0;font-size:22px;}.meta{margin:4px 0 0;color:#475569;font-size:14px;}h2{margin-top:20px;font-size:16px;}h2.next{margin-top:24px;}.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:10px;margin-top:12px;font-size:13px;}</style></head>
       <body>
-        <h1 style="margin:0;font-size:22px;">AGCM - KNUST Technical Department — AudioLink &amp; Console Patch Sheet</h1>
-        <p style="margin:4px 0 0;color:#475569;font-size:14px;"><strong>Service:</strong> ${ev.name} &nbsp;|&nbsp; <strong>Venue:</strong> ${ev.venue} &nbsp;|&nbsp; <strong>Schedule:</strong> ${ev.time}</p>
+        <h1>AGCM - KNUST Technical Department — AudioLink &amp; Console Patch Sheet</h1>
+        <p class="meta"><strong>Service:</strong> ${ev.name} &nbsp;|&nbsp; <strong>Venue:</strong> ${ev.venue} &nbsp;|&nbsp; <strong>Schedule:</strong> ${ev.time}</p>
         <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken AudioLink Ports: <strong>${FAULTS.deadPortRanges}</strong> (Leave Console Ch ${FAULTS.openConsoleChRanges} Open; ${FAULTS.softPatchText}). Faulty: Console Fader ${FAULTS.brokenFaderCh}, ${FAULTS.brokenMix} (leave unassigned). AudioLink Outputs: ${outputsSummary}.</div>
-        <h2 style="margin-top:20px;font-size:16px;">1. Input Patch (AudioLink Ports 1–32 → Console Ch 1–32)</h2>
+        <h2>1. Input Patch (AudioLink Ports 1–32 → Console Ch 1–32)</h2>
         <table><thead><tr><th>Console Ch</th><th>Input Source &amp; Mic</th><th>Physical Port</th><th>Console Patch Mode</th><th>HPF / Polarity / Gate</th><th>Bus &amp; Monitor</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-        <h2 style="margin-top:24px;font-size:16px;">2. Output Patch (Console MIX 1–8 → AudioLink Returns A–H)</h2>
+        <h2 class="next">2. Output Patch (Console MIX 1–8 → AudioLink Returns A–H)</h2>
         <table><thead><tr><th>Console Output</th><th>Bus Name</th><th>AudioLink Output</th><th>Routing Note</th></tr></thead><tbody>${outRowsHtml}</tbody></table>
       </body></html>`);
       // Standalone file opened from a phone's Downloads folder: plain text only, no sprite icons or /assets links.
+      // Its embedded stylesheet is the only one in the codebase (allowlisted in scripts/check-html.mjs): the saved file
+      // is opened from disk with no CSP. Cells use classes, never inline style attributes.
       const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8;' });
       downloadBlob(blob, `AGCM_Patch_${ev.name.replace(/[^a-zA-Z0-9]+/g, '_')}.html`);
       showToast('Downloaded Printable Service Patch Sheet');
@@ -1656,7 +1654,7 @@ ${outLines.join('\n')}`;
         const title = document.getElementById('gallery-preview-title');
         if (img) {
           img.src = e.target.result;
-          img.className = 'w-full h-28 object-cover rounded-lg mb-3';
+          img.className = 'photo-preview';
         }
         if (title) title.textContent = file.name.replace(/\.[^/.]+$/, '');
         showToast('Loaded photo preview on Home page!');
@@ -1712,7 +1710,7 @@ ${outLines.join('\n')}`;
 
       const pct = Math.min(98, Math.max(18, Math.round(((lufs + 24) / 18) * 100)));
       const fill = document.getElementById('mast-meter-fill');
-      if (fill) fill.style.width = pct + '%';
+      if (fill) fill.style.setProperty('--pct', pct + '%');
 
       if (persist) {
         portalState.set('masteringState', { drive, comp, width, ceil });
@@ -1721,13 +1719,13 @@ ${outLines.join('\n')}`;
       if (verdict) {
         if (lufs > -10.5) {
           verdict.textContent = 'Hot / Competitive Loudness — watch for transient squashing on drums.';
-          verdict.className = 'text-amber-600 font-bold';
+          verdict.className = 'emph tone-warn';
         } else if (lufs >= -15.0) {
           verdict.textContent = 'Optimal Streaming & Broadcast Sweet Spot (-14 to -12 LUFS) with clean punch.';
-          verdict.className = 'text-emerald-600 font-bold';
+          verdict.className = 'emph tone-ok';
         } else {
           verdict.textContent = 'Wide Dynamic / Sermon Broadcast Headroom (-16 LUFS range).';
-          verdict.className = 'text-blue-600 font-bold';
+          verdict.className = 'emph tone-blue';
         }
       }
     }
@@ -1842,7 +1840,7 @@ ${outLines.join('\n')}`;
       const qdWrap = document.getElementById('calc-quick-distances');
       if (qdWrap && Array.isArray(CFG.quickDistances)) {
         qdWrap.innerHTML = html`${CFG.quickDistances.map(d =>
-          html`<button type="button" data-action="quick-distance" data-arg="${d.m}" class="px-3 py-1.5 rounded-lg btn-subtle text-xs font-semibold">${d.label}</button>`
+          html`<button type="button" data-action="quick-distance" data-arg="${d.m}" class="seg-btn-soft btn-subtle">${d.label}</button>`
         )}`;
       }
       // Patch preset labels carry live input counts (dead-port channels are excluded)

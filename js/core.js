@@ -69,6 +69,17 @@ export function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+/* ── Dynamic widths under CSP style-src 'self': markup carries data-pct="42.5" (never an inline style attribute),
+   and this copies it into the --pct custom property through the CSS object model, which CSP allows.
+   CSS turns --pct into a width or position (see .meter-fill / .meter-peak in css/portal.css). ── */
+export function applyStyleVars(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-pct]').forEach(el => {
+    const n = Number(el.dataset.pct);
+    if (Number.isFinite(n)) el.style.setProperty('--pct', n + '%');
+  });
+}
+
 // Vercel at "/" is the only host, so every page (including 404s at deep URLs) resolves from the site root.
 export const ROOT = '/';
 // Data files may give photo paths relative to the site root ("assets/people/x.webp"); make them absolute.
