@@ -1,5 +1,7 @@
-/* Constitutional role duties for the internal Audio Portal Handover tab (#handover). */
-window.ROLES = [
+/* Constitutional role duties (11 roles). The handover tab UI was removed in v1.3.0, but handover notes
+   saved before then are still kept in PortalState.handoverNotes and in JSON backups; js/portal/schema.js
+   uses these ids to validate them. Keep ids stable. */
+export const ROLES = [
   { id: "techhead", name: "Technical Heads", duties: [
     "Serve as overall heads of the AGCM-KNUST Technical Department",
     "Oversee all live sound reinforcement, multitrack recording, and crew deployment",

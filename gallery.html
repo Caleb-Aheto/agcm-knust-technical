@@ -36,25 +36,22 @@
   <link rel="manifest" href="/manifest.webmanifest">
 
   <link rel="stylesheet" href="/css/styles.css">
+  <!-- ES module graph (kept in sync by scripts/check-release.mjs): fetched in parallel, no import waterfall -->
+  <link rel="modulepreload" href="/js/core.js">
+  <link rel="modulepreload" href="/js/version.js">
+  <link rel="modulepreload" href="/data/modules.js">
+  <link rel="modulepreload" href="/js/layout.js">
+  <link rel="modulepreload" href="/js/site.js">
+  <link rel="modulepreload" href="/data/content/gallery.js">
+  <link rel="modulepreload" href="/js/pages/gallery.js">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<header class="topnav">
-  <div class="tn-brand">
-    <button type="button" class="logo-btn" id="logo" aria-label="View AGCM-KNUST Technical Department logo larger">
-      <picture><source srcset="/assets/logo-88.webp" type="image/webp"><img src="/assets/logo-88.png" width="44" height="38" alt="AGCM-KNUST Technical Department logo"></picture>
-    </button>
-    <a href="/" style="text-decoration:none">
-      <span class="brand-title">AGCM - KNUST</span>
-      <span class="brand-sub">Technical Department</span>
-    </a>
-  </div>
-  <nav class="tn-tabs" aria-label="Primary Navigation">
-      <a class="nav-pill" href="/"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-house"/></svg><span>Home</span></a>
-      <a class="nav-pill" href="/executives.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-users"/></svg><span>Executives</span></a>
-      <a class="nav-pill" href="/tools/foh-portal.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg><span>Audio Portal</span></a>
-  </nav>
-  <div class="tn-r"><div class="theme-switch" role="radiogroup" aria-label="Colour theme"><button type="button" class="theme-seg theme-seg-light" role="radio" aria-checked="false" data-theme-target="light" aria-label="Light theme"><svg class="ico theme-ico-sun" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sun"/></svg><span>Light</span></button><button type="button" class="theme-seg theme-seg-dark" role="radio" aria-checked="false" data-theme-target="dark" aria-label="Dark theme"><svg class="ico theme-ico-moon" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-moon"/></svg><span>Dark</span></button><button type="button" class="theme-seg theme-seg-booth" role="radio" aria-checked="false" data-theme-target="booth" aria-label="Booth theme (dim, low-glare for a dark FOH desk)" title="Booth: dim, low-glare for a dark FOH desk"><svg class="ico theme-ico-booth" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-contrast"/></svg><span>Booth</span></button></div></div>
+<header class="topnav" data-layout="header">
+  <noscript>
+    <div class="tn-brand"><a href="/" class="tn-home-link"><span class="brand-title">AGCM - KNUST</span><span class="brand-sub">Technical Department</span></a></div>
+    <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/executives.html"><span>Executives</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Audio Portal</span></a></nav>
+  </noscript>
 </header>
 
 <main id="main">
@@ -73,17 +70,15 @@
   <div class="gal-grid" id="gal-grid" aria-live="polite"></div>
 </main>
 
-<footer class="foot">
-  <span>AGCM - KNUST Technical Department • Live Sound, Multitrack Recording, Mastering &amp; Venue Operations</span>
-  <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a>
+<footer class="foot" data-layout="footer">
+  <noscript><span>AGCM - KNUST Technical Department</span> <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a></noscript>
 </footer>
 <div class="modal" id="lm" role="dialog" aria-modal="true" aria-label="Department Logo Preview" hidden>
   <img id="lm-img" src="/assets/logo-952.webp" width="476" height="408" alt="AGCM-KNUST Technical Department crest">
   <button type="button" class="modal-close" id="lm-close">Close (Esc)</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/data/gallery.js"></script>
-<script src="/js/app.js"></script>
+<script type="module" src="/js/pages/gallery.js"></script>
 </body>
 </html>
 

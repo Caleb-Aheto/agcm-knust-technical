@@ -36,25 +36,32 @@
 
   <link rel="stylesheet" href="/css/styles.css">
   <link rel="stylesheet" href="/css/portal.css">
+  <!-- ES module graph (kept in sync by scripts/check-release.mjs): fetched in parallel, no import waterfall -->
+  <link rel="modulepreload" href="/js/core.js">
+  <link rel="modulepreload" href="/js/version.js">
+  <link rel="modulepreload" href="/data/modules.js">
+  <link rel="modulepreload" href="/js/layout.js">
+  <link rel="modulepreload" href="/js/site.js">
+  <link rel="modulepreload" href="/data/site.js">
+  <link rel="modulepreload" href="/data/hardware.js">
+  <link rel="modulepreload" href="/data/content/defaults.js">
+  <link rel="modulepreload" href="/data/content/eq-guides.js">
+  <link rel="modulepreload" href="/data/content/checklists.js">
+  <link rel="modulepreload" href="/data/content/strategies.js">
+  <link rel="modulepreload" href="/data/content/sops.js">
+  <link rel="modulepreload" href="/data/content/roles.js">
+  <link rel="modulepreload" href="/js/portal/schema.js">
+  <link rel="modulepreload" href="/js/portal/migrate.js">
+  <link rel="modulepreload" href="/js/portal/state.js">
+  <link rel="modulepreload" href="/js/portal/main.js">
 </head>
 <body data-steady-nav>
 <a class="skip-link" href="#main">Skip to main content</a>
-<header class="topnav">
-  <div class="tn-brand">
-    <button type="button" class="logo-btn" id="logo" aria-label="View AGCM-KNUST Technical Department logo larger">
-      <picture><source srcset="/assets/logo-88.webp" type="image/webp"><img src="/assets/logo-88.png" width="44" height="38" alt="AGCM-KNUST Technical Department logo"></picture>
-    </button>
-    <a href="/" style="text-decoration:none">
-      <span class="brand-title">AGCM - KNUST</span>
-      <span class="brand-sub">Technical Department</span>
-    </a>
-  </div>
-  <nav class="tn-tabs" aria-label="Primary Navigation">
-      <a class="nav-pill" href="/"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-house"/></svg><span>Home</span></a>
-      <a class="nav-pill" href="/executives.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-users"/></svg><span>Executives</span></a>
-      <a class="nav-pill active" href="/tools/foh-portal.html" aria-current="page"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg><span>Audio Portal</span></a>
-  </nav>
-  <div class="tn-r"><div class="theme-switch" role="radiogroup" aria-label="Colour theme"><button type="button" class="theme-seg theme-seg-light" role="radio" aria-checked="false" data-theme-target="light" aria-label="Light theme"><svg class="ico theme-ico-sun" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sun"/></svg><span>Light</span></button><button type="button" class="theme-seg theme-seg-dark" role="radio" aria-checked="false" data-theme-target="dark" aria-label="Dark theme"><svg class="ico theme-ico-moon" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-moon"/></svg><span>Dark</span></button><button type="button" class="theme-seg theme-seg-booth" role="radio" aria-checked="false" data-theme-target="booth" aria-label="Booth theme (dim, low-glare for a dark FOH desk)" title="Booth: dim, low-glare for a dark FOH desk"><svg class="ico theme-ico-booth" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-contrast"/></svg><span>Booth</span></button></div></div>
+<header class="topnav" data-layout="header">
+  <noscript>
+    <div class="tn-brand"><a href="/" class="tn-home-link"><span class="brand-title">AGCM - KNUST</span><span class="brand-sub">Technical Department</span></a></div>
+    <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/executives.html"><span>Executives</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Audio Portal</span></a></nav>
+  </noscript>
 </header>
 
 <main id="main">
@@ -80,8 +87,8 @@
   <!-- MOBILE MODULE DRAWER BAR -->
   <div class="portal-mobile-bar">
     <div class="portal-mob-head">
-      <span class="kicker portal-mob-kicker" id="portal-mobile-kicker">Module 1 / 10</span>
-      <div id="portal-mobile-active-label" class="portal-mob-label"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span class="truncate">Service Planner</span></div>
+      <span class="kicker portal-mob-kicker" id="portal-mobile-kicker">Module</span>
+      <div id="portal-mobile-active-label" class="portal-mob-label"></div>
       <div class="portal-mob-nav-btns">
         <button type="button" id="btn-portal-prev" data-action="step-view" data-arg="-1" class="portal-mob-step-btn" aria-label="Previous portal module" title="Previous module"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chevron-left"/></svg></button>
         <button type="button" id="btn-portal-next" data-action="step-view" data-arg="1" class="portal-mob-step-btn" aria-label="Next portal module" title="Next module"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chevron-right"/></svg></button>
@@ -90,38 +97,16 @@
         </button>
       </div>
     </div>
-    <div id="portal-mobile-grid" class="portal-mobile-grid" hidden>
-        <button type="button" data-mob-tab="planner" data-action="switch-view-mob" data-arg="planner" class="nav-pill active"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span>Service Planner</span></button>
-        <button type="button" data-mob-tab="channels" data-action="switch-view-mob" data-arg="channels" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-horizontal"/></svg><span>Channels</span></button>
-        <button type="button" data-mob-tab="checklist" data-action="switch-view-mob" data-arg="checklist" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-list-checks"/></svg><span>Soundcheck</span></button>
-        <button type="button" data-mob-tab="patch" data-action="switch-view-mob" data-arg="patch" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-cable"/></svg><span>Patch</span></button>
-        <button type="button" data-mob-tab="mastering" data-action="switch-view-mob" data-arg="mastering" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-vertical"/></svg><span>Mixing &amp; Mastering</span></button>
-        <button type="button" data-mob-tab="recording" data-action="switch-view-mob" data-arg="recording" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic"/></svg><span>Recording &amp; Editing</span></button>
-        <button type="button" data-mob-tab="matrix" data-action="switch-view-mob" data-arg="matrix" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-waveform"/></svg><span>Frequency Masking</span></button>
-        <button type="button" data-mob-tab="forensics" data-action="switch-view-mob" data-arg="forensics" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chart-column"/></svg><span>Audio Reference</span></button>
-        <button type="button" data-mob-tab="calculators" data-action="switch-view-mob" data-arg="calculators" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-ruler"/></svg><span>Venue Calculators</span></button>
-        <button type="button" data-mob-tab="sop" data-action="switch-view-mob" data-arg="sop" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic-vocal"/></svg><span>Gear</span></button>
-    </div>
+    <div id="portal-mobile-grid" class="portal-mobile-grid" data-render="portal-mobile-grid" hidden><!-- rendered from data/modules.js --></div>
   </div>
 
   <!-- DESKTOP 2-COLUMN SHELL -->
   <div class="portal-shell">
     <aside class="portal-rail" aria-label="Audio Portal Modules">
       <div class="portal-rail-head">
-        <div class="kicker">10 Workspace Tools</div>
+        <div class="kicker" data-render="portal-module-count">10 Workspace Tools</div>
       </div>
-      <div class="portal-rail-tabs" role="tablist" aria-orientation="vertical" aria-label="Portal modules">
-        <button type="button" id="tab-btn-planner" role="tab" aria-selected="true" tabindex="0" aria-controls="view-planner" data-action="switch-view" data-arg="planner" class="nav-pill active"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span>Service Planner</span></button>
-        <button type="button" id="tab-btn-channels" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-channels" data-action="switch-view" data-arg="channels" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-horizontal"/></svg><span>Channels</span></button>
-        <button type="button" id="tab-btn-checklist" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-checklist" data-action="switch-view" data-arg="checklist" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-list-checks"/></svg><span>Soundcheck</span></button>
-        <button type="button" id="tab-btn-patch" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-patch" data-action="switch-view" data-arg="patch" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-cable"/></svg><span>Patch</span></button>
-        <button type="button" id="tab-btn-mastering" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-mastering" data-action="switch-view" data-arg="mastering" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-sliders-vertical"/></svg><span>Mixing &amp; Mastering</span></button>
-        <button type="button" id="tab-btn-recording" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-recording" data-action="switch-view" data-arg="recording" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic"/></svg><span>Recording &amp; Editing</span></button>
-        <button type="button" id="tab-btn-matrix" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-matrix" data-action="switch-view" data-arg="matrix" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-waveform"/></svg><span>Frequency Masking</span></button>
-        <button type="button" id="tab-btn-forensics" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-forensics" data-action="switch-view" data-arg="forensics" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chart-column"/></svg><span>Audio Reference</span></button>
-        <button type="button" id="tab-btn-calculators" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-calculators" data-action="switch-view" data-arg="calculators" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-ruler"/></svg><span>Venue Calculators</span></button>
-        <button type="button" id="tab-btn-sop" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-sop" data-action="switch-view" data-arg="sop" class="nav-pill"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic-vocal"/></svg><span>Gear</span></button>
-      </div>
+      <div class="portal-rail-tabs" role="tablist" aria-orientation="vertical" aria-label="Portal modules" data-render="portal-rail"><!-- rendered from data/modules.js --></div>
       <div class="portal-rail-foot">
         <button type="button" data-action="export-json" class="btn-subtle" style="justify-content:center;font-size:.75rem" title="Copy a full JSON backup to the clipboard"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Backup JSON</span></button>
         <button type="button" data-action="open-import-modal" class="btn-subtle" style="justify-content:center;font-size:.75rem"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-upload"/></svg><span>Restore JSON</span></button>
@@ -129,7 +114,7 @@
     </aside>
 
     <div id="portal-workspace-col" style="min-width:0">
-      <!-- Filled by js/portal.js just before printing; shown only in print -->
+      <!-- Filled by js/portal/main.js just before printing; shown only in print -->
       <div id="print-sheet-header" class="print-only print-sheet-header" aria-hidden="true"></div>
       <section id="view-mastering" role="tabpanel" aria-labelledby="tab-btn-mastering" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -893,7 +878,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <button id="chk-filter-all" data-action="checklist-filter" data-arg="ALL" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">All Steps</button>
             <button id="chk-filter-todo" data-action="checklist-filter" data-arg="TODO" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-subtle">Remaining</button>
-            <button id="chk-filter-sdu" data-action="checklist-filter" data-arg="SDU" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900">Critical Rig Checks</button>
+            <button id="chk-filter-critical" data-action="checklist-filter" data-arg="CRITICAL" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900">Critical Rig Checks</button>
             <button id="btn-reset-checklist" data-action="reset-checklist" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-100 text-rose-800">Reset Checks</button>
           </div>
         </div>
@@ -1480,19 +1465,15 @@
       </p>
     </div>
   </div>
-<footer class="foot">
-  <span>AGCM - KNUST Technical Department • Live Sound, Multitrack Recording, Mastering &amp; Venue Operations</span>
-  <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a>
+<footer class="foot" data-layout="footer">
+  <noscript><span>AGCM - KNUST Technical Department</span> <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a></noscript>
 </footer>
 <div class="modal" id="lm" role="dialog" aria-modal="true" aria-label="Department Logo Preview" hidden>
   <img id="lm-img" src="/assets/logo-952.webp" width="476" height="408" alt="AGCM-KNUST Technical Department crest">
   <button type="button" class="modal-close" id="lm-close">Close (Esc)</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/data/config.js"></script>
-<script src="/data/roles.js"></script>
-<script src="/js/app.js"></script>
-<script src="/js/portal.js"></script>
+<script type="module" src="/js/portal/main.js"></script>
 </body>
 </html>
 

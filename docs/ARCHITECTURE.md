@@ -35,7 +35,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 
 ### 2.2 Smart Stagebox Auto-Patch Allocator
 - Automatically maps stage inputs to healthy AudioLink stagebox ports and StudioLive 32SX faders.
-- **Fault-Bypass Rules** (single source of truth: `deadSnakePorts`, `brokenFaderCh` and `brokenMix` in `data/config.js`; everything else, including the snake grid, patch presets, patch sheets, the WhatsApp list and checklist text, is derived from those values):
+- **Fault-Bypass Rules** (single source of truth: `deadSnakePorts`, `brokenFaderCh` and `brokenMix` in `data/hardware.js`; everything else, including the snake grid, patch presets, patch sheets, the WhatsApp list and checklist text, is derived from those values):
   - **Dead AudioLink Ports:** `18, 19, 20, 21, 30, 31, 32` (ports 18–21 and 30–32)
   - **Broken Console Fader:** `Fader 18`
   - **Faulty Console Output:** `MIX 2`
@@ -50,7 +50,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 
 ## 3. Data Persistence & Backend Blueprint
 
-- **Field Mode (Current):** All configurations persist locally in `LocalStorage` so sound engineers can operate reliably inside campus halls with limited or no internet connectivity.
+- **Field Mode (Current):** All configurations persist locally in one versioned `LocalStorage` document (`agcm_portal_state`, see section 6) so sound engineers can operate reliably inside campus halls with limited or no internet connectivity.
 - **Backend Blueprint:** `backend/schema.sql` defines the normalized PostgreSQL tables (`venues`, `service_schedules`, `hardware_faults`, `channel_patches`) intended for a Java Spring Boot service layer.
 
 ---
@@ -58,13 +58,13 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 ## 4. Offline Shell, Themes & Print (Phase 2 Batch A)
 
 ### Service worker (`/sw.js`, scope `/`)
-- **Precache on install** (`PRECACHE` list, fetched with `cache: 'reload'`): all 5 pages including `/` and `/index.html`, both stylesheets, all `js/` and `data/` files, the manifest, the Inter font, logos and icons. If any entry fails, the new worker does not install and the previous one keeps working.
+- **Precache on install** (`PRECACHE` list, fetched with `cache: 'reload'`): every active page including `/` and `/index.html`, both stylesheets, every ES module each active page imports (checked by `scripts/check-release.mjs`), `js/theme-init.js`, the manifest, the Inter font, logos and icons. If any entry fails, the new worker does not install and the previous one keeps working.
 - **Network first** for pages, CSS, JS and data (navigation timeout 3.5 s, others 3 s). Successful responses refresh the cache; a timeout, network error or 5xx falls back to the saved copy. `/` and `/index.html` satisfy each other offline. Unknown pages offline get a small "You're offline" page linking to the portal.
 - **Slow-network ("lie-fi") guard:** after a timeout or network error, the worker answers from the saved copy at once for 30 s (`DEGRADED_WINDOW_MS`) instead of making every file wait for its own timeout behind stalled connections. The network request still runs in the background and refreshes the cache. A fast success ends the window.
 - **Cache first** for `/assets/*` (served `immutable` by `vercel.json`).
 - **Never handled:** non-GET requests, other origins (Spotify, Telegram), `/sw.js` itself, and any same-origin path that is not a page, `/assets/` or a `.css`/`.js`/`.webmanifest` file (for example robots.txt, sitemap.xml or future API routes).
-- **Updates:** `sw.js` is served `Cache-Control: no-cache` and registered with `updateViaCache: 'none'`, so browsers re-check it on each navigation (and `js/app.js` re-checks when a long-open tab becomes visible). New workers `skipWaiting()` and `clients.claim()`; this is safe because network-first never pins a page to an older release. `activate` deletes every `agcm-*` cache except the current `VERSION`.
-- **"Offline — showing saved copy" toast:** `js/app.js` attaches its message listener first, then asks the worker (`agcm-page-status?`) whether this page came from cache; the worker only ever answers, so the reply cannot race the listener. `navigator.onLine` and the `offline`/`online` events cover the rest.
+- **Updates:** `sw.js` is served `Cache-Control: no-cache` and registered with `updateViaCache: 'none'`, so browsers re-check it on each navigation (and `js/site.js` re-checks when a long-open tab becomes visible). New workers `skipWaiting()` and `clients.claim()`; this is safe because network-first never pins a page to an older release. `activate` deletes every `agcm-*` cache except the current `VERSION`.
+- **"Offline — showing saved copy" toast:** `js/site.js` attaches its message listener first, then asks the worker (`agcm-page-status?`) whether this page came from cache; the worker only ever answers, so the reply cannot race the listener. `navigator.onLine` and the `offline`/`online` events cover the rest.
 - **CSP:** cached responses keep the headers they were served with, so an older cached page keeps its own (older) CSP and stays consistent.
 
 **Kill switch** — deploy this as `sw.js` to remove the worker and all caches from every device on its next visit:
@@ -85,8 +85,8 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 - Booth component overrides use `html[data-theme][data-tone=booth]` so they outrank the equally specific `html[data-theme=dark]` rules that come later in the file.
 
 ### Print
-- `css/styles.css` holds the site-wide `@media print` base (A4, light tokens, no nav/footer/toasts). `css/portal.css` holds the patch and cue sheets, keyed on `<html data-print="patch|cues">`, which `printSheet()` in `js/portal.js` sets before `window.print()` and clears on `afterprint`.
-- `js/app.js` switches the live theme to Light on `beforeprint` and restores it on `afterprint`, because many dark-mode rules hard-code light text colours.
+- `css/styles.css` holds the site-wide `@media print` base (A4, light tokens, no nav/footer/toasts). `css/portal.css` holds the patch and cue sheets, keyed on `<html data-print="patch|cues">`, which `printSheet()` in `js/portal/main.js` sets before `window.print()` and clears on `afterprint`.
+- `js/site.js` switches the live theme to Light on `beforeprint` and restores it on `afterprint`, because many dark-mode rules hard-code light text colours.
 - While the privacy screen is on, the workspace is never printed.
 
 ## 5. Icons, Tabs & Gallery (Phase 2 Batch B)
@@ -94,8 +94,8 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 ### Icon sprite
 - `assets/icons/ui-v1.svg` holds 34 `<symbol id="i-NAME" viewBox="0 0 24 24">` copied from Lucide (ISC). The symbols carry no paint attributes; `.ico` in `css/styles.css` sets `fill: none; stroke: currentColor; stroke-width: 2`, which inherits into the `<use>` shadow tree, so one sprite works in every theme and in print.
 - Same-origin `<use href="/assets/icons/ui-v1.svg#…">` needs no CSP change. The sprite is precached by `sw.js`, so icons render offline.
-- `/assets/*` is `immutable`: a changed sprite must ship under a new filename (`ui-v2.svg`), with `ICON_SPRITE` in `js/app.js`, the HTML pages and `PRECACHE` updated and `VERSION` bumped.
-- `icon(name)` (in `js/app.js`) returns trusted markup through `rawHTML()` and only accepts `[a-z0-9-]` names. It is never used in the downloaded standalone patch sheet, which has to work without the site.
+- `/assets/*` is `immutable`: a changed sprite must ship under a new filename (`ui-v2.svg`), with `ICON_SPRITE` in `js/core.js`, the HTML pages and `PRECACHE` updated and `VERSION` bumped.
+- `icon(name)` (in `js/core.js`) returns trusted markup through `rawHTML()` and only accepts `[a-z0-9-]` names. It is never used in the downloaded standalone patch sheet, which has to work without the site.
 
 ### Portal module tabs
 - The desktop rail is a WAI-ARIA tablist (`aria-orientation="vertical"`), with automatic activation: ↑/↓ and ←/→ move and switch, Home/End jump to the ends, and roving `tabindex` makes Tab enter on the selected module. The 10 `<section>`s are `role="tabpanel"` labelled by their tab.
@@ -106,4 +106,56 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 - `vercel.json` `redirects` runs before static files, so `/gallery.html` answers 307 → `/`. With the service worker in place, a navigation `fetch` returns an opaque redirect that the browser follows; it is never cached. Offline, `/gallery.html` gets the worker's "You're offline" page.
 
 ### Downloads
-- `downloadBlob(blob, filename)` in `js/app.js` handles every file export and revokes the `blob:` URL 10 s later (revoking straight after `click()` can cancel the download in Safari and Firefox).
+- `downloadBlob(blob, filename)` in `js/core.js` handles every file export and revokes the `blob:` URL 10 s later (revoking straight after `click()` can cancel the download in Safari and Firefox).
+
+---
+
+## 6. ES Modules, Shared Layout & PortalState (Phase 3 Batch A)
+
+### Module layout (zero build)
+```text
+js/theme-init.js        classic, synchronous, in <head>: theme before first paint (only classic script)
+js/version.js           APP_VERSION (sw.js VERSION must be 'agcm-v' + APP_VERSION)
+js/core.js              $, store, html/rawHTML/escapeHTML, icon, downloadBlob, toast, attachReveal
+js/layout.js            header + footer template, NAV_LINKS, active link
+js/site.js              renderLayout() first, then theme switch, lightbox, nav auto-hide, SW registration
+js/pages/{home,executives,gallery}.js   page entries (each imports site.js)
+js/portal/main.js       portal entry (imports site.js first)
+js/portal/schema.js     validators shared by saved state and JSON backups
+js/portal/migrate.js    one-time move from the pre-v1.9 keys
+js/portal/state.js      PortalState
+data/modules.js         portal module registry (home cards, rail, mobile bar)
+data/site.js            site identity + privacy screen
+data/hardware.js        rig, snake map, outputs; derives healthy ports and fault text once
+data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles, executives, gallery
+```
+- Each page has one `<script type="module" src="…">` and a `<link rel="modulepreload">` for every module in its static import graph, so the graph downloads in parallel (no import waterfall). Modules are deferred and run before `DOMContentLoaded`, in strict mode, with no globals. Only static, relative imports are used: no bare specifiers, query strings or `import()`.
+- **CSP:** module scripts are ordinary same-origin scripts under `script-src 'self'`; no policy change was needed. Module requests are CORS-mode same-origin requests, which the service worker handles like any other `.js`.
+- **Data before render:** `data/hardware.js` derives the healthy ports, fault ranges and formatted lists once when it is first imported; every content file imports the result, so checklist text, presets and patch sheets always match `deadSnakePorts`.
+
+### Shared header and footer
+- Pages ship `<header class="topnav" data-layout="header">` and `<footer class="foot" data-layout="footer">` shells holding only a `<noscript>` fallback. `renderLayout()` fills them once and marks them `data-rendered`.
+- **No layout shift:** `.topnav` reserves its `min-height` (56 px desktop, 107 px for the two-row mobile header, 149 px under 360 px). It is a minimum, not a fixed height, so the nav pills never clip. The portal's rail and mobile label reserve their height with `:empty` until they are rendered. The `<noscript>` content is shown only under `@media (scripting: none)`.
+- The portal keeps its steady top bar through `<body data-steady-nav>`, which `js/site.js` reads; the layout code does not touch it.
+
+### PortalState (`agcm_portal_state`)
+- One JSON document: `{ stateVersion: 1, schemaVersion: 1, app, appVersion, savedAt, …sections }`. The sections are exactly the backup sections (`eventsList`, `activeEventId`, `checkedItems`, `recCheckedItems`, `customStrategies`, `gearInventory`, `selectedServiceChannels`, `channelEqOverrides`, `masteringState`, `calcState`, `recCalcState`, `handoverNotes`) plus `prefs` (view, channel, EQ ghost, filters, before/after key, Audition preset). An export is the same document with `exportedAt`.
+- **Validation:** `schema.js` has one validator per section. Loading uses lenient mode (invalid fields are dropped and reported; the original document is kept once in `agcm_sanitize_backup_v1`). Import uses strict mode (any error rejects the whole backup). A bad preference only ever produces a warning.
+- **Saves:** `update(patch)` re-reads the stored document, replaces only the patched sections, skips the write when nothing changed, and verifies the write by reading it back. If storage is full or blocked, the portal keeps working from memory.
+- **Other tabs:** a `storage` event on `agcm_portal_state` reloads the state and re-renders. While a text field has focus, the refresh waits until it loses focus, so typing is never overwritten.
+- **Not in PortalState:** `agcm_theme` (read by `theme-init.js` before any module runs) and `agcm_portal_auth_v1` (privacy-screen unlock: never exported or restored).
+
+### Migration (`migrate.js`, runs on every portal load)
+1. If `agcm_portal_state` is valid, use it. Old keys found next to it (a tab still on v1.8) are appended to `agcm_legacy_backup_v1` and removed, never merged.
+2. Otherwise, if old keys exist: append their **raw** values to `agcm_legacy_backup_v1` → build the document (old key names map to sections; `agcm_note_*` wins over `note-*`; the checklist filter `SDU` becomes `CRITICAL`) → write it and read it back → only then remove the old keys. Any failed step removes nothing (and removes a half-written document), so the move is retried on the next load.
+3. An unreadable `agcm_portal_state` is copied into the backup before it is rebuilt.
+- The backup keeps up to 20 entries, never drops the first, and skips an entry identical to the last. Running the migration twice is a no-op.
+- Old JSON backups (no `schemaVersion`, or `schemaVersion: 1` from v1.8) restore through Import JSON; `schemaVersion` above 1 is rejected.
+
+### Service worker and modules
+- Every module of every active page is precached; one missing file would break the whole graph offline. `scripts/check-release.mjs` fails if any is missing, if a page's `modulepreload` list differs from its graph, if `VERSION` does not equal `'agcm-v' + APP_VERSION`, or if a module sits at a path that `agcm-v1.8.0` or earlier cached as a classic script (`OLD_CLASSIC_PATHS`). Archived pages (`ARCHIVED_PAGES`, now `/gallery.html`) are exempt from the precache rule only.
+- **Mixed caches:** all modules have new paths, so a v1.8.0 worker can never answer a module import with a stale classic file. On lie-fi an old worker may still serve its own saved v1.8.0 page with its own saved classic scripts, which is consistent; the next good load picks up v1.9.0, and any old keys that copy writes are handled by step 1 of the migration.
+
+### Testing
+- `node scripts/check-release.mjs` and `node scripts/test-state.mjs` (Node's built-in test runner; a fake localStorage with quota, failure and read-back faults).
+- Browser checks need a local server that applies `vercel.json` headers (CSP, `no-cache` on `sw.js`) so the service worker and CSP behave as in production. Keep such a server outside the repository.
