@@ -16,7 +16,7 @@
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
 // Must equal 'agcm-v' + APP_VERSION in js/version.js (a classic worker cannot import it); scripts/check-release.mjs enforces this.
-const VERSION = 'agcm-v1.9.0';
+const VERSION = 'agcm-v1.10.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -190,8 +190,8 @@ const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | AGCM - KNUST Technical Department</title>
 <link rel="stylesheet" href="/css/styles.css"></head><body><main id="main"><div class="dept-card">
 <h1 class="page-title">You're offline</h1>
-<p class="text-sec" style="margin-top:8px">This page hasn't been saved on this device yet. The saved pages still work:</p>
-<p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="/tools/foh-portal.html">Open the Audio Portal</a> <a class="btn-subtle" href="/">Home</a></p>
+<p class="text-sec offline-note">This page hasn't been saved on this device yet. The saved pages still work:</p>
+<p class="offline-actions"><a class="btn" href="/tools/foh-portal.html">Open the Audio Portal</a> <a class="btn-subtle" href="/">Home</a></p>
 </div></main></body></html>`;
 
 async function handleNavigation(event) {

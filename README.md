@@ -73,7 +73,7 @@ After adding, removing or renaming a file under `js/` or `data/`, run the releas
 
 - **Vercel is the only host.** All pages use root-relative paths (`/css/...`, `/js/...`, `/assets/...`), so the custom 404 page renders correctly at any depth. Pages will not work if opened straight from disk (browsers refuse ES modules from `file://`) — test locally through a server, e.g. `python -m http.server 8000` and open `http://localhost:8000/`. That server does not apply `vercel.json` (CSP, the gallery redirect, `no-cache` on `sw.js`), so check those on a Vercel preview deployment.
 - **Content-Security-Policy** (in `vercel.json`): `script-src 'self'` with no inline scripts or `on*=` handler attributes anywhere — add new behaviour in `js/` files, never inline. Fonts are self-hosted (`font-src 'self'`), the service worker and manifest are same-origin (`worker-src 'self'`, `manifest-src 'self'`), and the only third party is the Spotify embed (`frame-src https://open.spotify.com`). `img-src` allows `data:` for the generated gallery placeholders and the portal's local photo preview.
-- **Temporary exception:** `style-src` still includes `'unsafe-inline'` because the portal uses inline `style=` attributes. It will be removed in **Phase 3e** once those move into CSS classes. (JSON cannot hold comments, so this note lives here and in `CHANGELOG.md`.)
+- **Styles are same-origin only** (`style-src 'self'`, no `'unsafe-inline'`): no `style="…"` attributes, `<style>` blocks or `setAttribute('style', …)` in any page, template or script — use a class in `css/styles.css` or `css/portal.css`. Values that really are computed at runtime (meter levels, progress bars) are written through the CSS object model, which CSP allows: put `data-pct="42"` on the element and call `applyStyleVars(container)` from `js/core.js`, or `el.style.setProperty('--pct', pct + '%')`. The one embedded stylesheet is in the **Download Patch Sheet** file, which is saved to the device and opened from disk, never served. `scripts/check-html.mjs` fails the build on any of these.
 - **Asset caching:** `/assets/*` is served `immutable` for one year. When replacing an image, save it under a **new file name** and update the references; overwriting an existing file leaves returning visitors on the old copy.
 - New third-party embeds (YouTube, forms, analytics) need a matching CSP entry in `vercel.json`, or the browser will block them.
 
@@ -122,12 +122,19 @@ After adding, removing or renaming a file under `js/` or `data/`, run the releas
 
 ## Release Checks & Tests
 
-Run these before every release (Node 18+, no install needed):
+Run these before every release (Node 24, as in CI; Node 22.22+ also works. No install needed: `npx` fetches the pinned validator):
 
 ```bash
 node scripts/check-release.mjs   # versions match, every active page's module graph is precached, modulepreload lists match
 node scripts/test-state.mjs      # PortalState: migration, multi-tab saves, backup restore
+node scripts/check-data.mjs      # dead ports, broken fader, faulty mix and open channels agree across data/hardware.js, docs/ARCHITECTURE.md, backend/schema.sql
+node scripts/check-html.mjs      # local links/assets/icons exist, ids and ARIA references resolve, CSP lint (no inline styles/scripts)
+npx --yes html-validate@11.25.0 "*.html" "tools/*.html"   # HTML validity (rules in .htmlvalidate.json)
 ```
+
+`.htmlvalidate.json` uses the recommended preset with two style settings: `doctype-style` enforces the lowercase `<!doctype html>` every page uses, and `void-style` is off because the pages mix `<meta>` and `<input ... />`; both spellings are valid HTML and parse identically, so the rule would only force churn. Everything else (button types, ARIA use, nesting, duplicate attributes…) is enforced; the one inline exception (`#snake-grid` keeps `role="list"`) carries its reason in a comment.
+
+GitHub Actions runs the same checks, plus `node --check` on every `.js`/`.mjs` file, on every pull request and on every push to `main` (`.github/workflows/ci.yml`). Neither `.github/` nor `.htmlvalidate.json` is deployed (see `.vercelignore`).
 
 ## Deploying Updates
 

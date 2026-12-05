@@ -72,7 +72,7 @@ if (galGrid) {
               : `<div class="gal-placeholder-art">
                    <span class="gal-icon" aria-hidden="true">${icon(it.icon)}</span>
                    <div class="gal-eq-bars" aria-hidden="true">
-                     <i style="height:45%"></i><i style="height:80%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:70%"></i><i style="height:90%"></i><i style="height:50%"></i>
+                     <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
                    </div>
                    <span class="gal-venue-pill">${venueEsc}</span>
                  </div>`}

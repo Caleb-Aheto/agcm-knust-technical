@@ -7,7 +7,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 ```text
 +-------------------------------------------------------+
 |              Client SPA (index.html)                  |
-|  HTML5  |  Tailwind CSS  |  ES6 JavaScript Canvas     |
+|  HTML5  |  Semantic CSS   |  ES6 JavaScript Canvas     |
 +---------------------------+---------------------------+
                             |
               Offline-First Persistence

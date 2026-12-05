@@ -1,0 +1,63 @@
+# Guardrails for the zero-build site. Runs in well under a minute: no install step, the only download is
+# the pinned html-validate (cached between runs). Not deployed: .github/ is in .vercelignore.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HTML_VALIDATE_VERSION: 11.25.0
+
+jobs:
+  checks:
+    name: Syntax, release, state, data, links/CSP, HTML
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Node 24 parses the ES-module .js files without a package.json (module syntax detection) and
+      # satisfies html-validate's engine range.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Cache npx download of html-validate
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-html-validate-${{ env.HTML_VALIDATE_VERSION }}-${{ runner.os }}
+
+      - name: Syntax check every script (node --check)
+        run: |
+          status=0
+          while IFS= read -r f; do
+            node --check "$f" || { echo "::error file=$f::node --check failed"; status=1; }
+          done < <(git ls-files '*.js' '*.mjs')
+          exit $status
+
+      - name: Release check (versions, precache, module graph)
+        run: node scripts/check-release.mjs
+
+      - name: PortalState tests
+        run: node scripts/test-state.mjs
+
+      - name: Hardware-fault consistency (hardware.js / ARCHITECTURE.md / schema.sql)
+        run: node scripts/check-data.mjs
+
+      - name: Links, icons, ids and CSP lint (pages, scripts, sw.js)
+        run: node scripts/check-html.mjs
+
+      - name: HTML validity (html-validate, pinned)
+        run: npx --yes "html-validate@${HTML_VALIDATE_VERSION}" "*.html" "tools/*.html"
