@@ -33,6 +33,10 @@
   flex-direction: column;
   gap: 4px;
 }
+/* The rail, the mobile grid and the mobile label are rendered from data/modules.js (js/portal/main.js).
+   Until then they hold only an HTML comment, which :empty still matches: reserve the filled size
+   (10 pills × 38px + 9 gaps = 416px; one label line) so rendering shifts nothing. */
+.portal-rail-tabs:empty { min-height: 416px; }
 .portal-rail-tabs .nav-pill {
   width: 100%;
   justify-content: flex-start;
@@ -773,6 +777,7 @@ html[data-tone=booth] .dark\:bg-slate-800 { background-color: var(--bg-elevated)
 
 /* ── Icons (Phase 2 Batch B): sizing for the shared sprite inside portal controls ── */
 .portal-mob-label { display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 800; font-size: .92rem; }
+.portal-mob-label:empty { min-height: 23.5px; }
 /* Kicker and step buttons share the first row; the module name gets the full width of the second,
    so even "Recording & Editing" fits at 360px. */
 .portal-mob-head {

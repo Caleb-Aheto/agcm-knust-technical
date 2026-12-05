@@ -216,6 +216,13 @@ main {
   transition: transform .32s var(--ease), background-color .25s;
 }
 .topnav.hide { transform: translateY(-100%); }
+/* The header is a shell that js/layout.js fills (one template for every page). min-height — never a
+   fixed height, so pills or the brand can still wrap — reserves the space the filled bar takes, so filling
+   it shifts nothing below: 56px on one row (≥900px, above), 107px on two rows (360–899px) and 149px on
+   three rows (<360px), set in the media queries below. Without JavaScript the <noscript> links show.
+   Only then: with scripting on, Chrome keeps <noscript> content as raw text, which "display" would reveal. */
+@media (scripting: none) { .topnav > noscript { display: contents; } }
+.tn-home-link { text-decoration: none; }
 .topnav:focus-within { transform: translateY(0) !important; }
 
 .tn-brand {
@@ -716,12 +723,14 @@ html[data-theme=dark] .ex-port-badge { background: rgba(99, 102, 241, .18); bord
   color: var(--text-muted);
 }
 .foot a { color: var(--blue-ink); font-weight: 700; text-decoration: none; }
+.foot-r { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.foot-ver { font-variant-numeric: tabular-nums; }
 
 .js .rv    { opacity: 0; transform: translateY(14px); }
 .js .rv.in { opacity: 1; transform: none; transition: opacity .5s var(--ease-spring) var(--d, 0s), transform .5s var(--ease-spring) var(--d, 0s); }
 
 @media (max-width: 899px) {
-  .topnav { flex-wrap: wrap; padding: 10px 18px; gap: 8px; }
+  .topnav { flex-wrap: wrap; padding: 10px 18px; gap: 8px; min-height: 107px; }
   .tn-tabs { order: 3; width: 100%; margin-left: 0; justify-content: flex-start; }
   .tn-r { margin-left: auto; }
   main { padding: 26px 18px 56px; gap: 22px; }
@@ -743,6 +752,7 @@ html[data-theme=dark] .ex-port-badge { background: rgba(99, 102, 241, .18); bord
 }
 @media (max-width: 359px) {
   .nav-pill { padding: 7px 7px; }
+  .topnav { min-height: 149px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

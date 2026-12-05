@@ -10,10 +10,13 @@
      must ship under a new filename.
    • Other sites (Spotify embed, Telegram, etc.), non-GET requests and error responses are never cached.
 
-   Release checklist: bump VERSION when PRECACHE changes (adds/removes/renames) or to purge old caches.
+   Release checklist: bump APP_VERSION (js/version.js) and VERSION here together when PRECACHE changes
+   (adds/removes/renames) or to purge old caches, then run `node scripts/check-release.mjs`.
+   ES modules: never reuse a path an older worker cached as a classic script (check-release enforces it).
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
-const VERSION = 'agcm-v1.8.0';
+// Must equal 'agcm-v' + APP_VERSION in js/version.js (a classic worker cannot import it); scripts/check-release.mjs enforces this.
+const VERSION = 'agcm-v1.9.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -27,11 +30,27 @@ const PRECACHE = [
   '/css/styles.css',
   '/css/portal.css',
   '/js/theme-init.js',
-  '/js/app.js',
-  '/js/portal.js',
-  '/data/config.js',
-  '/data/executives.js',
-  '/data/roles.js',
+  // ES modules: every file of every active page's import graph (one missing file breaks the whole page offline).
+  '/js/version.js',
+  '/js/core.js',
+  '/js/layout.js',
+  '/js/site.js',
+  '/js/pages/home.js',
+  '/js/pages/executives.js',
+  '/js/portal/main.js',
+  '/js/portal/schema.js',
+  '/js/portal/migrate.js',
+  '/js/portal/state.js',
+  '/data/modules.js',
+  '/data/site.js',
+  '/data/hardware.js',
+  '/data/content/defaults.js',
+  '/data/content/eq-guides.js',
+  '/data/content/checklists.js',
+  '/data/content/strategies.js',
+  '/data/content/sops.js',
+  '/data/content/roles.js',
+  '/data/content/executives.js',
   '/manifest.webmanifest',
   '/assets/fonts/inter-var-latin-v4.woff2',
   '/assets/favicon.png',
@@ -145,7 +164,7 @@ async function cacheFirst(event) {
 }
 
 /* ── "Was this page served from the saved copy?" ──
-   Pages ask (js/app.js) after attaching their listener; the worker only ever answers, never pushes,
+   Pages ask (js/site.js) after attaching their listener; the worker only ever answers, never pushes,
    so the reply cannot be lost to a race. Entries expire after a minute. */
 const savedCopyServed = new Map();
 const pageKey = href => { const u = new URL(href); return u.origin + u.pathname; };

@@ -1,11 +1,11 @@
 /* =========================================================
    AGCM - KNUST Technical Department Executives (15 Officers)
-   Single source of truth for executives.html.
+   Single source of truth for executives.html (rendered by js/pages/executives.js).
    Update `EXEC_YEAR`, `name`, `portfolio`, `group`, or `photo` ("assets/people/name.webp").
    ========================================================= */
-window.EXEC_YEAR = "2025 / 2026 Academic Year";
+export const EXEC_YEAR = "2025 / 2026 Academic Year";
 
-window.EXECS = [
+export const EXECS = [
   { id: 1,  group: "Technical Heads",                 name: "Hosea A. Awinsaki",                portfolio: "Technical Head",                photo: "" },
   { id: 2,  group: "Technical Heads",                 name: "Kwarteng Kelvin Owusu Kwame",      portfolio: "Vice Technical Head",           photo: "" },
   { id: 3,  group: "Console & Live Mixing Team",      name: "Caleb Aheto",                      portfolio: "Console Head",                  photo: "" },

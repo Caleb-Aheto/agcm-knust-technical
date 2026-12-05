@@ -6,7 +6,7 @@
    Themes: 'light' | 'dark' | 'booth'. Booth is the dim FOH-desk variant and is rendered as
    data-theme="dark" + data-tone="booth", so every html[data-theme=dark] rule still applies.
    With no saved choice the page follows prefers-color-scheme (light or dark; Booth is never automatic).
-   window.agcmApplyTheme is the single place that writes these attributes; js/app.js reuses it. */
+   window.agcmApplyTheme is the single place that writes these attributes; js/site.js reuses it. */
 (function () {
   var root = document.documentElement;
   var THEME_COLORS = { light: '#3730a3', dark: '#070913', booth: '#000000' };

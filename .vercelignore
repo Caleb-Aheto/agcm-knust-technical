@@ -15,3 +15,6 @@ docs/
 .gitignore
 .gitattributes
 .vercelignore
+
+# Developer-only release checks and tests (Node), never served
+scripts/

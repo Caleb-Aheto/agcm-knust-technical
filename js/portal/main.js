@@ -1,376 +1,135 @@
-const _memStore = {};
-function safeGetItem(k) {
-  try { const v = window.localStorage.getItem(k); return v !== null ? v : (_memStore[k] || null); } catch (e) { return _memStore[k] || null; }
-}
-function safeSetItem(k, v) {
-  _memStore[k] = String(v); try { window.localStorage.setItem(k, String(v)); } catch (e) {}
-}
+/* =========================================================
+   AGCM - KNUST Audio Portal  |  js/portal/main.js  (ES module entry for tools/foh-portal.html)
+   All saved data goes through PortalState (js/portal/state.js): one versioned document,
+   "agcm_portal_state", in the same validated shape as a JSON backup (js/portal/schema.js).
+   The module rail, the mobile module bar and the mobile module grid are rendered from
+   data/modules.js, the same registry as the home-page module cards.
+   ========================================================= */
+import '../site.js'; // shared header/footer, theme, toast, offline indicator — runs first
+import { html, rawHTML, icon, downloadBlob, toast, store } from '../core.js';
+import { APP_VERSION } from '../version.js';
+import { PORTAL_MODULES, PORTAL_MODULE_IDS, portalModule } from '../../data/modules.js';
+import { SITE } from '../../data/site.js';
+import {
+  RIG, FAULTS, SNAKE_MAP, AUDIOLINK_OUTPUTS, CONSOLE_OUTPUTS, ALL_32_INPUTS, HEALTHY_SNAKE_PORTS,
+  isPatchableChannel, formatRanges
+} from '../../data/hardware.js';
+import { DEFAULT_EVENTS, DEFAULT_GEAR, DEFAULT_CREW_ROLES } from '../../data/content/defaults.js';
+import { CHANNELS, BEFORE_AFTER_DATA, MATRIX_ZONES } from '../../data/content/eq-guides.js';
+import { CHECKLIST_PHASES, RECORDING_CHECKLIST } from '../../data/content/checklists.js';
+import { DEFAULT_STRATEGIES, AUDITION_RACK_PRESETS } from '../../data/content/strategies.js';
+import { DEPT_DOCS } from '../../data/content/sops.js';
+import { LIMITS, STRATEGY_CATS, BACKUP_SCHEMA_VERSION, clipText, validateBackup } from './schema.js';
+import { PortalState } from './state.js';
 
-const CFG = window.PORTAL_CONFIG || {};
-const PDATA = window.PORTAL_DATA || {};
-const DEFAULT_EVENTS = PDATA.DEFAULT_EVENTS || [];
-const CHANNELS = PDATA.CHANNELS || {};
-const BEFORE_AFTER_DATA = PDATA.BEFORE_AFTER_DATA || {};
-const CHECKLIST_PHASES = PDATA.CHECKLIST_PHASES || [];
-const MATRIX_ZONES = PDATA.MATRIX_ZONES || [];
-const SNAKE_MAP = PDATA.SNAKE_MAP || {};
-// html``, rawHTML(), icon() and downloadBlob() are globals from js/app.js, which loads first.
-// icon() is for the live page only, never the downloaded standalone sheet.
-const AUDIOLINK_OUTPUTS = PDATA.AUDIOLINK_OUTPUTS || [];
-const CONSOLE_OUTPUTS = PDATA.CONSOLE_OUTPUTS || [];
-const DEFAULT_STRATEGIES = PDATA.DEFAULT_STRATEGIES || [];
-const DEFAULT_GEAR = PDATA.DEFAULT_GEAR || [];
-const ALL_32_INPUTS = PDATA.ALL_32_INPUTS || [];
-const HEALTHY_SNAKE_PORTS = PDATA.HEALTHY_SNAKE_PORTS || [];
-const RECORDING_CHECKLIST = PDATA.RECORDING_CHECKLIST || [];
-const AUDITION_RACK_PRESETS = PDATA.AUDITION_RACK_PRESETS || {};
-const DEPT_DOCS = PDATA.DEPT_DOCS || {};
-// Hardware faults are derived in data/config.js from CFG.deadSnakePorts (single source of truth).
-const FAULTS = CFG.faults || {
-  deadPorts: [], deadPortRanges: 'none', healthyPorts: HEALTHY_SNAKE_PORTS, activePorts: [], sparePorts: [],
-  sparePortRanges: 'none', openConsoleChannels: [], openConsoleChRanges: 'none', directPatchText: '',
-  softPatches: [], softPatchText: 'no soft patches', brokenFaderCh: CFG.brokenFaderCh, brokenMix: CFG.brokenMix
-};
-const formatRanges = CFG.formatRanges || (nums => nums.join(', '));
-// A channel can be patched unless it is an open console slot with no healthy port behind it.
-function isPatchableChannel(ch) {
-  const item = ALL_32_INPUTS.find(x => x.ch === ch);
-  return !!item && !(item.openSlot && !item.prefPort);
-}
-
-    function safeParseJSON(raw, fallback) {
-      if (!raw) return fallback;
-      try { const v = JSON.parse(raw); return v !== null && v !== undefined ? v : fallback; } catch (e) { return fallback; }
-    }
+// Rig + site settings in one read-only view (hardware faults are derived in data/hardware.js).
+const CFG = Object.freeze({ ...SITE, ...RIG, defaultCrewRoles: DEFAULT_CREW_ROLES });
+const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared seed data
 
     // =========================================================================
-    // PORTAL STATE SCHEMA & VALIDATION
-    // One set of validators serves two modes:
-    //  • Import (strict): any error rejects the whole backup; nothing is applied.
-    //  • Startup (lenient): invalid fields/items are dropped, valid data is kept.
-    // Validators push to ctx.errors (bad data) or ctx.warnings (safely ignored data)
-    // and return the cleaned value, or undefined when the value cannot be kept.
+    // SAVED STATE (PortalState). The first load on a device moves the pre-v1.9 keys into the
+    // document; see js/portal/migrate.js. Invalid saved fields are dropped, valid data is kept.
     // =========================================================================
-    const BACKUP_SCHEMA_VERSION = 1;
-    const BACKUP_APP_ID = 'agcm-knust-audio-portal';
-    const BACKUP_MAX_CHARS = 1000000;
-    const LIMITS = {
-      eventId: 64, eventName: 120, eventField: 120, eventNotes: 2000, maxEvents: 50,
-      crewRole: 80, crewPerson: 80, maxCrew: 30,
-      cueTime: 40, cueSeg: 120, cueLead: 120, cueText: 300, maxCues: 100,
-      stratTitle: 120, stratBody: 2000, maxStrats: 100,
-      gearId: 40, gearName: 120, gearRole: 200, gearNote: 500, maxGear: 200,
-      noteText: 20000, noteTime: 40
-    };
-    const CUE_STATUSES = ['Upcoming', 'LIVE NOW', 'Done'];
-    const GEAR_STATUSES = ['Healthy', 'Needs Attention', 'Faulty / Bypassed'];
-    const STRATEGY_CATS = [...new Set(['VOCALS', 'LOWEND', 'ROUTING', ...DEFAULT_STRATEGIES.map(s => s.cat)])];
-    const SAFE_ID_RE = /^[A-Za-z0-9_.-]+$/;
-    const CHECKLIST_IDS = new Set(CHECKLIST_PHASES.flatMap(p => (p.items || []).map(it => it.id)));
-    const REC_CHECKLIST_IDS = new Set(RECORDING_CHECKLIST.map(it => it.id));
-    const ROLE_IDS = new Set((window.ROLES || []).map(r => r.id));
+    let browserStorage = null;
+    try { browserStorage = window.localStorage; } catch (e) { /* blocked: the portal runs from memory */ }
+    const portalState = new PortalState(browserStorage, { appVersion: APP_VERSION, defaultEvents: DEFAULT_EVENTS });
+    const stateReport = portalState.load();
+    if (stateReport.issues.length) console.warn('[AGCM portal] Cleaned saved state on load:', stateReport.issues);
+    if (stateReport.migrated) console.info(`[AGCM portal] Moved ${stateReport.removedKeys.length} saved keys into "agcm_portal_state" (raw copy kept in "agcm_legacy_backup_v1").`);
+    if (stateReport.staleKeys.length) console.warn('[AGCM portal] Old-version keys found after migration were backed up to "agcm_legacy_backup_v1":', stateReport.staleKeys);
+    if (!stateReport.persisted) console.warn('[AGCM portal] Browser storage is full or blocked: changes are kept in memory for this visit only.');
 
-    const newValidationCtx = (lenient = false) => ({ errors: [], warnings: [], lenient });
-    const clipText = (v, max) => String(v ?? '').slice(0, max);
-    const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-    function vStr(v, path, ctx, max, { required = false, def = '' } = {}) {
-      if (v === undefined || v === null) {
-        if (required) { ctx.errors.push(`${path} is missing`); return undefined; }
-        return def;
-      }
-      if (typeof v !== 'string') { ctx.errors.push(`${path} must be text`); return required ? undefined : def; }
-      if (required && !v.trim()) { ctx.errors.push(`${path} must not be empty`); return undefined; }
-      if (v.length > max) { ctx.errors.push(`${path} is longer than ${max} characters`); return required ? undefined : def; }
-      return v;
-    }
-    function vId(v, path, ctx, max) {
-      const s = vStr(v, path, ctx, max, { required: true });
-      if (s === undefined) return undefined;
-      if (!SAFE_ID_RE.test(s)) { ctx.errors.push(`${path} may only use letters, numbers, "-", "_" and "."`); return undefined; }
-      return s;
-    }
-    function vEnum(v, path, ctx, allowed, def) {
-      if (v === undefined || v === null) return def;
-      if (!allowed.includes(v)) { ctx.errors.push(`${path} must be one of: ${allowed.join(', ')}`); return def; }
-      return v;
-    }
-    function vNum(v, path, ctx, min, max) {
-      if (typeof v !== 'number' || !Number.isFinite(v)) { ctx.errors.push(`${path} must be a number`); return undefined; }
-      if (v < min - 1e-9 || v > max + 1e-9) { ctx.errors.push(`${path} must be between ${min} and ${max}`); return undefined; }
-      return v;
-    }
-    function vArray(v, path, ctx, max, itemFn) {
-      if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
-      if (v.length > max) ctx.errors.push(`${path} has ${v.length} entries (max ${max}); extra entries ignored`);
-      const out = [];
-      v.slice(0, max).forEach((item, i) => {
-        const clean = itemFn(item, `${path}[${i}]`, ctx);
-        if (clean !== undefined) out.push(clean);
-      });
-      return out;
-    }
-
-    function vCrew(c, path, ctx) {
-      if (!isPlainObject(c)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const role = vStr(c.role, `${path}.role`, ctx, LIMITS.crewRole, { required: true });
-      if (role === undefined) return undefined;
-      return { role, person: vStr(c.person, `${path}.person`, ctx, LIMITS.crewPerson) };
-    }
-    function vCue(c, path, ctx) {
-      if (!isPlainObject(c)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      let seg = vStr(c.seg, `${path}.seg`, ctx, LIMITS.cueSeg, { required: true });
-      if (seg === undefined && ctx.lenient) seg = typeof c.seg === 'string' && c.seg.trim() ? clipText(c.seg, LIMITS.cueSeg) : 'Untitled cue';
-      if (seg === undefined) return undefined;
-      return {
-        time: vStr(c.time, `${path}.time`, ctx, LIMITS.cueTime),
-        seg,
-        lead: vStr(c.lead, `${path}.lead`, ctx, LIMITS.cueLead),
-        audio: vStr(c.audio, `${path}.audio`, ctx, LIMITS.cueText),
-        media: vStr(c.media, `${path}.media`, ctx, LIMITS.cueText),
-        status: vEnum(c.status, `${path}.status`, ctx, CUE_STATUSES, 'Upcoming')
-      };
-    }
-    function vEvent(e, path, ctx) {
-      if (!isPlainObject(e)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const id = vId(e.id, `${path}.id`, ctx, LIMITS.eventId);
-      let name = vStr(e.name, `${path}.name`, ctx, LIMITS.eventName, { required: true });
-      // Lenient (startup): keep a plan whose title is blank/too long instead of dropping its cues and crew.
-      if (name === undefined && ctx.lenient && id !== undefined) name = typeof e.name === 'string' && e.name.trim() ? clipText(e.name, LIMITS.eventName) : 'Untitled plan';
-      if (id === undefined || name === undefined) return undefined;
-      const crew = e.crew === undefined ? [] : vArray(e.crew, `${path}.crew`, ctx, LIMITS.maxCrew, vCrew);
-      const cues = e.cues === undefined ? [] : vArray(e.cues, `${path}.cues`, ctx, LIMITS.maxCues, vCue);
-      return {
-        id, name,
-        type: vStr(e.type, `${path}.type`, ctx, LIMITS.eventField),
-        venue: vStr(e.venue, `${path}.venue`, ctx, LIMITS.eventField),
-        time: vStr(e.time, `${path}.time`, ctx, LIMITS.eventField),
-        notes: vStr(e.notes, `${path}.notes`, ctx, LIMITS.eventNotes),
-        crew: crew || [],
-        cues: cues || []
-      };
-    }
-    function vEventsList(v, path, ctx) {
-      const list = vArray(v, path, ctx, LIMITS.maxEvents, vEvent);
-      if (list === undefined) return undefined;
-      const seen = new Set();
-      const unique = list.filter(e => {
-        if (seen.has(e.id)) { ctx.errors.push(`${path} has a duplicate plan id "${e.id}"`); return false; }
-        seen.add(e.id);
-        return true;
-      });
-      if (!unique.length) { ctx.errors.push(`${path} must contain at least one valid service plan`); return undefined; }
-      return unique;
-    }
-    function vBoolMap(v, path, ctx, validIds) {
-      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const out = {};
-      Object.entries(v).forEach(([k, val]) => {
-        if (!validIds.has(k)) { ctx.warnings.push(`${path}: ignored unknown checklist item "${k}"`); return; }
-        if (typeof val !== 'boolean') { ctx.errors.push(`${path}.${k} must be true or false`); return; }
-        out[k] = val;
-      });
-      return out;
-    }
-    function vStrategy(s, path, ctx) {
-      if (!isPlainObject(s)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const id = vId(s.id, `${path}.id`, ctx, LIMITS.eventId);
-      const title = vStr(s.title, `${path}.title`, ctx, LIMITS.stratTitle, { required: true });
-      const body = vStr(s.body, `${path}.body`, ctx, LIMITS.stratBody, { required: true });
-      const cat = STRATEGY_CATS.includes(s.cat) ? s.cat : undefined;
-      if (cat === undefined) ctx.errors.push(`${path}.cat must be one of: ${STRATEGY_CATS.join(', ')}`);
-      if ([id, title, body, cat].includes(undefined)) return undefined;
-      return { id, cat, title, body };
-    }
-    function vGear(g, path, ctx) {
-      if (!isPlainObject(g)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const id = vStr(g.id, `${path}.id`, ctx, LIMITS.gearId, { required: true });
-      const name = vStr(g.name, `${path}.name`, ctx, LIMITS.gearName, { required: true });
-      if (id === undefined || name === undefined) return undefined;
-      return {
-        id, name,
-        role: vStr(g.role, `${path}.role`, ctx, LIMITS.gearRole),
-        note: vStr(g.note, `${path}.note`, ctx, LIMITS.gearNote),
-        status: vEnum(g.status, `${path}.status`, ctx, GEAR_STATUSES, 'Healthy')
-      };
-    }
-    function vChannelSelection(v, path, ctx) {
-      if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
-      const out = [];
-      v.slice(0, 64).forEach((ch, i) => {
-        if (!Number.isInteger(ch) || ch < 1 || ch > 32) { ctx.errors.push(`${path}[${i}] must be a channel number from 1 to 32`); return; }
-        if (!isPatchableChannel(ch)) { ctx.warnings.push(`${path}: dropped Ch ${ch} (open slot — its AudioLink port is broken)`); return; }
-        if (!out.includes(ch)) out.push(ch);
-      });
-      return out.sort((a, b) => a - b);
-    }
-    function vNumList(v, path, ctx, min, max) {
-      if (!Array.isArray(v) || v.length !== 4) { ctx.errors.push(`${path} must be a list of 4 numbers`); return undefined; }
-      const out = v.map((n, i) => vNum(n, `${path}[${i}]`, ctx, min, max));
-      return out.includes(undefined) ? undefined : out;
-    }
-    function vEqOverrides(v, path, ctx) {
-      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const out = {};
-      Object.entries(v).forEach(([chId, ov]) => {
-        const p = `${path}.${chId}`;
-        if (!CHANNELS[chId]) { ctx.warnings.push(`${path}: ignored unknown channel "${chId}"`); return; }
-        if (!isPlainObject(ov)) { ctx.errors.push(`${p} must be an object`); return; }
-        const hpf = vNum(ov.hpf, `${p}.hpf`, ctx, 20, 400);
-        const gains = vNumList(ov.gains, `${p}.gains`, ctx, -15, 15);
-        const freqs = vNumList(ov.freqs, `${p}.freqs`, ctx, 20, 20000);
-        const qs = vNumList(ov.qs, `${p}.qs`, ctx, 0.3, 10);
-        if ([hpf, gains, freqs, qs].includes(undefined)) return;
-        out[chId] = { hpf, gains, freqs, qs };
-      });
-      return out;
-    }
-    function vNumberFields(v, path, ctx, ranges) {
-      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const out = {};
-      Object.entries(ranges).forEach(([k, [min, max]]) => {
-        if (v[k] === undefined || v[k] === null) return; // NaN inputs serialize as null
-        const n = vNum(v[k], `${path}.${k}`, ctx, min, max);
-        if (n !== undefined) out[k] = n;
-      });
-      return out;
-    }
-    const vMasteringState = (v, path, ctx) => vNumberFields(v, path, ctx, { drive: [-6, 12], comp: [1, 6], width: [80, 150], ceil: [-3, -0.1] });
-    const vCalcState = (v, path, ctx) => vNumberFields(v, path, ctx, { dist: [0, 10000], temp: [-50, 70], xover: [1, 40000], bpm: [40, 220] });
-    function vHandoverNotes(v, path, ctx) {
-      if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
-      const out = {};
-      Object.entries(v).forEach(([roleId, obj]) => {
-        const p = `${path}.${roleId}`;
-        if (!ROLE_IDS.has(roleId)) { ctx.warnings.push(`${path}: ignored unknown role "${roleId}"`); return; }
-        if (!isPlainObject(obj)) { ctx.errors.push(`${p} must be an object`); return; }
-        const text = vStr(obj.text, `${p}.text`, ctx, LIMITS.noteText, { required: true });
-        if (text === undefined) return;
-        out[roleId] = { text, savedAt: vStr(obj.savedAt, `${p}.savedAt`, ctx, LIMITS.noteTime) };
-      });
-      return out;
-    }
-
-    // Backup sections → validators (also the import/export contract for a future backend).
-    const BACKUP_SECTIONS = {
-      eventsList: vEventsList,
-      checkedItems: (v, p, c) => vBoolMap(v, p, c, CHECKLIST_IDS),
-      recCheckedItems: (v, p, c) => vBoolMap(v, p, c, REC_CHECKLIST_IDS),
-      customStrategies: (v, p, c) => vArray(v, p, c, LIMITS.maxStrats, vStrategy),
-      gearInventory: (v, p, c) => vArray(v, p, c, LIMITS.maxGear, vGear),
-      selectedServiceChannels: vChannelSelection,
-      channelEqOverrides: vEqOverrides,
-      masteringState: vMasteringState,
-      calcState: vCalcState,
-      handoverNotes: vHandoverNotes
-    };
-
-    // Strict validation of a pasted backup. Returns { ok, value, errors, warnings, legacy }.
-    function validateBackup(text) {
-      const ctx = newValidationCtx();
-      const fail = msg => ({ ok: false, value: null, errors: [msg], warnings: [], legacy: false });
-      if (typeof text !== 'string' || !text.trim()) return fail('Paste a backup first.');
-      if (text.length > BACKUP_MAX_CHARS) return fail(`Backup is too large (${text.length.toLocaleString()} characters; max ${BACKUP_MAX_CHARS.toLocaleString()}).`);
-      let data;
-      try { data = JSON.parse(text); } catch (e) { return fail('This is not valid JSON. Paste the whole backup exactly as exported.'); }
-      if (!isPlainObject(data)) return fail('The backup must be a JSON object ({ ... }).');
-
-      let legacy = false;
-      if (data.schemaVersion === undefined) {
-        legacy = true;
-        ctx.warnings.push('Legacy backup (no schemaVersion) — imported as version 0. Re-export to upgrade it.');
-      } else if (!Number.isInteger(data.schemaVersion) || data.schemaVersion < 1) {
-        ctx.errors.push('schemaVersion must be a whole number of 1 or more.');
-      } else if (data.schemaVersion > BACKUP_SCHEMA_VERSION) {
-        return fail(`This backup was made by a newer portal (schema v${data.schemaVersion}; this portal reads up to v${BACKUP_SCHEMA_VERSION}). Update the portal first.`);
-      }
-      if (data.app !== undefined && data.app !== BACKUP_APP_ID) ctx.warnings.push(`Backup "app" is "${String(data.app).slice(0, 40)}", not ${BACKUP_APP_ID}.`);
-
-      const known = new Set([...Object.keys(BACKUP_SECTIONS), 'activeEventId', 'schemaVersion', 'app', 'exportedAt']);
-      Object.keys(data).forEach(k => { if (!known.has(k)) ctx.warnings.push(`Ignored unknown section "${k.slice(0, 40)}".`); });
-
-      const value = {};
-      Object.entries(BACKUP_SECTIONS).forEach(([key, fn]) => {
-        if (data[key] === undefined || data[key] === null) return; // null = "nothing saved" in older exports
-        const clean = fn(data[key], key, ctx);
-        if (clean !== undefined) value[key] = clean;
-      });
-      if (!Object.keys(BACKUP_SECTIONS).some(k => data[k] !== undefined && data[k] !== null)) ctx.errors.push('No portal data found in this backup.');
-
-      if (data.activeEventId !== undefined) {
-        const events = value.eventsList || eventsList;
-        if (typeof data.activeEventId === 'string' && events.some(e => e.id === data.activeEventId)) value.activeEventId = data.activeEventId;
-        else ctx.warnings.push('activeEventId did not match a plan — the first plan will be selected.');
-      }
-      return { ok: ctx.errors.length === 0, value, errors: ctx.errors, warnings: ctx.warnings, legacy };
-    }
-
-    // Lenient load of one saved localStorage section: keeps valid data, drops invalid
-    // fields/items, and rewrites the key only when something was cleaned. The original
-    // value is kept once under agcm_sanitize_backup_v1 so nothing is lost silently.
-    function loadSanitized(key, section, fallback) {
-      const raw = safeGetItem(key);
-      if (!raw) return fallback;
-      const parsed = safeParseJSON(raw, undefined);
-      const ctx = newValidationCtx(true);
-      const clean = parsed === undefined ? undefined : BACKUP_SECTIONS[section](parsed, section, ctx);
-      const changed = clean === undefined || ctx.errors.length > 0 || JSON.stringify(clean) !== JSON.stringify(parsed);
-      if (changed) {
-        const bak = safeParseJSON(safeGetItem('agcm_sanitize_backup_v1'), {});
-        if (isPlainObject(bak) && !bak[key]) {
-          bak[key] = raw.slice(0, BACKUP_MAX_CHARS);
-          safeSetItem('agcm_sanitize_backup_v1', JSON.stringify(bak));
-        }
-        console.warn(`[AGCM portal] Cleaned saved "${key}" on load:`, ctx.errors.concat(ctx.warnings));
-        if (clean === undefined) return fallback;
-        safeSetItem(key, JSON.stringify(clean));
-      }
-      return clean;
-    }
-
+    const PORTAL_TAB_ORDER = PORTAL_MODULE_IDS;
     let currentView = (location.hash && document.getElementById('view-' + location.hash.slice(1)))
       ? location.hash.slice(1)
-      : (safeGetItem('agcm_portal_view_v1') || 'planner');
-    let currentChannelId = safeGetItem('sdu_active_ch') || 'lv';
-    let showProblemGhost = safeGetItem('agcm_eq_ghost_v1') !== 'false';
-    let checklistFilter = safeGetItem('agcm_chk_filter_v1') || 'ALL';
-    let matrixFilter = safeGetItem('agcm_matrix_filter_v1') || 'ALL';
-    let activeBeforeAfterKey = safeGetItem('agcm_ba_key_v1') || 'lv';
-    // Saved state is sanitized on load (lenient mode): bad fields/items are dropped,
-    // everything valid is kept. Defaults are used only when nothing valid remains.
-    let channelEqOverrides = loadSanitized('agcm_eq_overrides_v1', 'channelEqOverrides', {});
-    let eventsList = loadSanitized('agcm_events_v4', 'eventsList', null) || DEFAULT_EVENTS;
-    let activeEventId = safeGetItem('agcm_active_ev_v4');
-    if (!eventsList.some(e => e.id === activeEventId)) {
-      activeEventId = eventsList[0] ? eventsList[0].id : '';
-      if (activeEventId) safeSetItem('agcm_active_ev_v4', activeEventId);
+      : portalState.getPref('view', 'planner');
+    let currentChannelId = portalState.getPref('activeChannel', 'lv');
+    let showProblemGhost = portalState.getPref('eqGhost', true);
+    let checklistFilter = portalState.getPref('checklistFilter', 'ALL');
+    let matrixFilter = portalState.getPref('matrixFilter', 'ALL');
+    let activeBeforeAfterKey = portalState.getPref('beforeAfterKey', 'lv');
+    let activeAuditionPreset = portalState.getPref('auditionPreset', 'sermon');
+    let channelEqOverrides, eventsList, activeEventId, checkedItems, recCheckedItems, customStrategies, gearInventory, selectedServiceChannels;
+    // (Re)read every data section from PortalState. Defaults are used only when nothing valid is saved;
+    // they are not written back, so devices that never edited them keep receiving updated defaults.
+    function readSavedState() {
+      channelEqOverrides = portalState.get('channelEqOverrides', {});
+      eventsList = portalState.get('eventsList') || fresh(DEFAULT_EVENTS);
+      activeEventId = portalState.get('activeEventId');
+      if (!eventsList.some(e => e.id === activeEventId)) activeEventId = eventsList[0] ? eventsList[0].id : '';
+      checkedItems = portalState.get('checkedItems', {});
+      recCheckedItems = portalState.get('recCheckedItems', {});
+      customStrategies = portalState.get('customStrategies', []);
+      gearInventory = portalState.get('gearInventory');
+      if (!gearInventory || !gearInventory.length) gearInventory = fresh(DEFAULT_GEAR);
+      selectedServiceChannels = portalState.get('selectedServiceChannels')
+        || ALL_32_INPUTS.filter(x => x.defaultOn && isPatchableChannel(x.ch)).map(x => x.ch);
     }
-    let checkedItems = loadSanitized('sdu_checked_v35', 'checkedItems', {});
-    let recCheckedItems = loadSanitized('agcm_rec_checked_v1', 'recCheckedItems', {});
-    let activeAuditionPreset = safeGetItem('agcm_audition_preset_v1') || 'sermon';
-    let customStrategies = loadSanitized('sdu_custom_strats_v35', 'customStrategies', []);
-    let gearInventory = loadSanitized('sdu_gear_v35', 'gearInventory', null);
-    if (!gearInventory || !gearInventory.length) gearInventory = DEFAULT_GEAR;
+    readSavedState();
     let tapTimes = [];
 
-    function showToast(msg) {
-      if (typeof window.toast === 'function') window.toast(msg);
+    const showToast = msg => toast(msg);
+
+    /* Module rail (WAI-ARIA tablist), mobile module grid and mobile bar label, from data/modules.js. */
+    function renderModuleNav() {
+      const rail = document.querySelector('[data-render="portal-rail"]');
+      if (rail) {
+        rail.innerHTML = String(html`${PORTAL_MODULES.map((m, i) => html`<button type="button" id="tab-btn-${m.id}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}" tabindex="${i === 0 ? '0' : '-1'}" aria-controls="view-${m.id}" data-action="switch-view" data-arg="${m.id}" class="nav-pill${i === 0 ? ' active' : ''}">${icon(m.icon)}<span>${m.label}</span></button>`)}`);
+      }
+      const grid = document.querySelector('[data-render="portal-mobile-grid"]');
+      if (grid) {
+        grid.innerHTML = String(html`${PORTAL_MODULES.map((m, i) => html`<button type="button" data-mob-tab="${m.id}" data-action="switch-view-mob" data-arg="${m.id}" class="nav-pill${i === 0 ? ' active' : ''}">${icon(m.icon)}<span>${m.label}</span></button>`)}`);
+      }
+      const railKicker = document.querySelector('[data-render="portal-module-count"]');
+      if (railKicker) railKicker.textContent = `${PORTAL_MODULES.length} Workspace Tools`;
+    }
+    renderModuleNav();
+
+    // Preferences other than the current module (a restore or another tab never yanks the visible module).
+    function readSavedPrefs() {
+      currentChannelId = portalState.getPref('activeChannel', currentChannelId);
+      showProblemGhost = portalState.getPref('eqGhost', showProblemGhost);
+      checklistFilter = portalState.getPref('checklistFilter', checklistFilter);
+      matrixFilter = portalState.getPref('matrixFilter', matrixFilter);
+      activeBeforeAfterKey = portalState.getPref('beforeAfterKey', activeBeforeAfterKey);
+      activeAuditionPreset = portalState.getPref('auditionPreset', activeAuditionPreset);
     }
 
-    const PORTAL_TAB_ORDER = ['planner', 'channels', 'checklist', 'patch', 'mastering', 'recording', 'matrix', 'forensics', 'calculators', 'sop'];
-    // [sprite icon, label] — the same icons as the rail and the mobile module grid.
-    const PORTAL_TAB_LABELS = {
-      planner: ['calendar', 'Service Planner'],
-      channels: ['sliders-horizontal', 'Channels'],
-      checklist: ['list-checks', 'Soundcheck'],
-      patch: ['cable', 'Patch'],
-      mastering: ['sliders-vertical', 'Mixing & Mastering'],
-      recording: ['mic', 'Recording & Editing'],
-      matrix: ['audio-waveform', 'Frequency Masking'],
-      forensics: ['chart-column', 'Audio Reference'],
-      calculators: ['ruler', 'Venue Calculators'],
-      sop: ['mic-vocal', 'Gear']
-    };
+    // Re-render everything that shows saved data (after a restore, or when another tab saved).
+    // The setters these call skip unchanged writes, so tabs never ping-pong 'storage' events.
+    function rerenderSavedState() {
+      renderPlanner();
+      setChecklistFilter(checklistFilter);
+      renderRecordingChecklist();
+      renderStrategies();
+      renderGearInventory();
+      renderServicePatchBuilder();
+      selectChannel(currentChannelId);
+      filterMatrix(matrixFilter);
+      renderBeforeAfterChart(activeBeforeAfterKey);
+      renderAuditionRackPreset(activeAuditionPreset);
+      restoreMasteringSim();
+      restoreCalcState();
+      restoreRecordingCalc();
+    }
+
+    /* Another tab saved: reload the document and re-render. While a text field here has focus, wait
+       until it loses focus, so typing is never interrupted mid-word. */
+    let pendingExternalRender = false;
+    function applyExternalChange() {
+      const a = document.activeElement;
+      if (a && a.matches && a.matches('input[type="text"], input:not([type]), textarea, select')) {
+        if (!pendingExternalRender) {
+          pendingExternalRender = true;
+          a.addEventListener('blur', () => { pendingExternalRender = false; applyExternalChange(); }, { once: true });
+        }
+        return;
+      }
+      readSavedState();
+      readSavedPrefs();
+      rerenderSavedState();
+    }
+    portalState.onExternalChange(applyExternalChange);
 
     function switchView(viewName, direction = 0) {
       document.documentElement.removeAttribute('data-print');
@@ -379,7 +138,7 @@ function isPatchableChannel(ch) {
       const nextIdx = PORTAL_TAB_ORDER.indexOf(viewName);
       const dir = direction !== 0 ? direction : (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx ? (nextIdx > prevIdx ? 1 : -1) : 0);
       currentView = viewName;
-      safeSetItem('agcm_portal_view_v1', viewName);
+      portalState.setPref('view', viewName);
       try { if (location.hash !== '#' + viewName) history.replaceState(null, '', '#' + viewName); } catch (e) {}
 
       PORTAL_TAB_ORDER.forEach(v => {
@@ -412,8 +171,8 @@ function isPatchableChannel(ch) {
         if (on) mb.setAttribute('aria-current', 'true'); else mb.removeAttribute('aria-current');
       });
       const mobLbl = document.getElementById('portal-mobile-active-label');
-      const lbl = PORTAL_TAB_LABELS[viewName];
-      if (mobLbl && lbl) mobLbl.innerHTML = html`${icon(lbl[0])}<span class="truncate">${lbl[1]}</span>`;
+      const mod = portalModule(viewName);
+      if (mobLbl && mod) mobLbl.innerHTML = html`${icon(mod.icon)}<span class="truncate">${mod.label}</span>`;
       const mobKicker = document.getElementById('portal-mobile-kicker');
       const tabIdx = PORTAL_TAB_ORDER.indexOf(viewName);
       if (mobKicker && tabIdx !== -1) mobKicker.textContent = `Module ${tabIdx + 1} / ${PORTAL_TAB_ORDER.length}`;
@@ -471,8 +230,7 @@ function isPatchableChannel(ch) {
     }
 
     function saveEvents() {
-      safeSetItem('agcm_events_v4', JSON.stringify(eventsList));
-      safeSetItem('agcm_active_ev_v4', activeEventId);
+      portalState.update({ eventsList, activeEventId });
     }
 
     function renderPlanner() {
@@ -648,7 +406,7 @@ function isPatchableChannel(ch) {
 
     function renderBeforeAfterChart(key) {
       activeBeforeAfterKey = BEFORE_AFTER_DATA[key] ? key : 'lv';
-      safeSetItem('agcm_ba_key_v1', activeBeforeAfterKey);
+      portalState.setPref('beforeAfterKey', activeBeforeAfterKey);
       const data = BEFORE_AFTER_DATA[activeBeforeAfterKey] || BEFORE_AFTER_DATA.lv;
       const btnLv = document.getElementById('btn-ba-lv');
       const btnKick = document.getElementById('btn-ba-kick');
@@ -754,7 +512,7 @@ function isPatchableChannel(ch) {
     function selectChannel(id) {
       if (!CHANNELS[id]) return;
       currentChannelId = id;
-      safeSetItem('sdu_active_ch', id);
+      portalState.setPref('activeChannel', id);
       const ch = CHANNELS[id];
       const ov = channelEqOverrides[id] || null;
       document.querySelectorAll('#channel-selector-bar .ch-btn').forEach(btn => btn.classList.toggle('active', btn.id === id));
@@ -801,20 +559,20 @@ function isPatchableChannel(ch) {
         syncBandLabelsAndSliders(i, f, g, q);
       }
       channelEqOverrides[currentChannelId] = { hpf, gains, freqs, qs };
-      safeSetItem('agcm_eq_overrides_v1', JSON.stringify(channelEqOverrides));
+      portalState.set('channelEqOverrides', channelEqOverrides);
       drawEQCurve();
     }
 
     function resetCurrentChannelEQ() {
       delete channelEqOverrides[currentChannelId];
-      safeSetItem('agcm_eq_overrides_v1', JSON.stringify(channelEqOverrides));
+      portalState.set('channelEqOverrides', channelEqOverrides);
       selectChannel(currentChannelId);
       showToast('Restored preset for ' + CHANNELS[currentChannelId].shortName);
     }
 
     function toggleProblemGhost() {
       showProblemGhost = !showProblemGhost;
-      safeSetItem('agcm_eq_ghost_v1', String(showProblemGhost));
+      portalState.setPref('eqGhost', showProblemGhost);
       const btn = document.getElementById('btn-toggle-problem-Ghost');
       if (btn) btn.textContent = 'Show Raw Problem Peak: ' + (showProblemGhost ? 'ON' : 'OFF');
       drawEQCurve();
@@ -1154,19 +912,19 @@ function isPatchableChannel(ch) {
 
     function setChecklistFilter(f) {
       checklistFilter = f;
-      safeSetItem('agcm_chk_filter_v1', f);
-      const map = { ALL: 'chk-filter-all', TODO: 'chk-filter-todo', SDU: 'chk-filter-sdu' };
+      portalState.setPref('checklistFilter', f);
+      const map = { ALL: 'chk-filter-all', TODO: 'chk-filter-todo', CRITICAL: 'chk-filter-critical' };
       Object.entries(map).forEach(([k, id]) => {
         const b = document.getElementById(id);
         if (!b) return;
         if (k === f) b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white';
-        else if (k === 'SDU') b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900';
+        else if (k === 'CRITICAL') b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900';
         else b.className = 'px-3.5 py-2 rounded-xl text-xs font-bold btn-subtle';
       });
       renderChecklist();
     }
-    function toggleCheckItem(id) { checkedItems[id] = !checkedItems[id]; safeSetItem('sdu_checked_v35', JSON.stringify(checkedItems)); renderChecklist(); }
-    function resetChecklist() { checkedItems = {}; safeSetItem('sdu_checked_v35', '{}'); renderChecklist(); showToast('Soundcheck checklist reset'); }
+    function toggleCheckItem(id) { checkedItems[id] = !checkedItems[id]; portalState.set('checkedItems', checkedItems); renderChecklist(); }
+    function resetChecklist() { checkedItems = {}; portalState.set('checkedItems', checkedItems); renderChecklist(); showToast('Soundcheck checklist reset'); }
 
     function renderChecklist() {
       const container = document.getElementById('checklist-phases-container');
@@ -1177,7 +935,7 @@ function isPatchableChannel(ch) {
       document.getElementById('checklist-progress-text').textContent = `${done} / ${total} Steps Completed (${pct}%)`;
       document.getElementById('checklist-progress-bar').style.width = pct + '%';
       container.innerHTML = html`${CHECKLIST_PHASES.map(p => {
-        const items = p.items.filter(it => !(checklistFilter === 'TODO' && checkedItems[it.id]) && !(checklistFilter === 'SDU' && !it.sdu));
+        const items = p.items.filter(it => !(checklistFilter === 'TODO' && checkedItems[it.id]) && !(checklistFilter === 'CRITICAL' && !it.critical));
         return html`
           <div class="dept-card space-y-4">
             <h3 class="text-base font-bold text-main border-b border-slate-200 dark:border-slate-800 pb-3">${p.phase}</h3>
@@ -1189,7 +947,7 @@ function isPatchableChannel(ch) {
                     <input type="checkbox" ${isDone ? rawHTML('checked') : ''} data-change-action="toggle-check-item" data-arg="${it.id}" class="mt-1 w-4 h-4 accent-blue-600 rounded" />
                     <div class="text-sm ${isDone ? 'line-through text-mut' : 'text-main'} leading-relaxed">
                       ${it.text}
-                      ${it.sdu ? html`<span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">CRITICAL</span>` : ''}
+                      ${it.critical ? html`<span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">CRITICAL</span>` : ''}
                     </div>
                   </label>
                 `;
@@ -1202,7 +960,7 @@ function isPatchableChannel(ch) {
 
     function filterMatrix(group) {
       matrixFilter = group;
-      safeSetItem('agcm_matrix_filter_v1', group);
+      portalState.setPref('matrixFilter', group);
       document.querySelectorAll('#matrix-band-pills button').forEach(btn => {
         const g = btn.getAttribute('data-matrix-grp') || (btn.textContent.includes('Sub') ? 'LOW' : (btn.textContent.includes('Mud') ? 'MID' : (btn.textContent.includes('Honk') ? 'HIGH' : 'ALL')));
         btn.className = (g === group)
@@ -1283,7 +1041,7 @@ function isPatchableChannel(ch) {
     }
 
     function copyCrewPatchWhatsApp() {
-      // Built from SNAKE_MAP / ALL_32_INPUTS / outputs so it always matches data/config.js.
+      // Built from SNAKE_MAP / ALL_32_INPUTS / outputs so it always matches data/hardware.js.
       const inputLines = [];
       let deadRun = [];
       const flushDead = () => {
@@ -1324,11 +1082,11 @@ ${outLines.join('\n')}`;
         xover: parseFloat(document.getElementById('calc-xover')?.value || 90),
         bpm: parseFloat(document.getElementById('calc-bpm')?.value || 76)
       };
-      safeSetItem('agcm_calc_v1', JSON.stringify(state));
+      portalState.set('calcState', JSON.parse(JSON.stringify(state))); // NaN → null, as in a backup
     }
 
     function restoreCalcState() {
-      const saved = safeParseJSON(safeGetItem('agcm_calc_v1'), null);
+      const saved = portalState.get('calcState', null);
       if (saved) {
         if (typeof saved.dist === 'number' && document.getElementById('calc-dist')) document.getElementById('calc-dist').value = saved.dist;
         if (typeof saved.temp === 'number' && document.getElementById('calc-temp')) document.getElementById('calc-temp').value = saved.temp;
@@ -1393,14 +1151,14 @@ ${outLines.join('\n')}`;
       if (!title || !body) return;
       if (customStrategies.length >= LIMITS.maxStrats) { showToast(`Limit reached: ${LIMITS.maxStrats} custom strategies.`); return; }
       customStrategies.push({ id: 'cust_' + Date.now(), cat, title, body });
-      safeSetItem('sdu_custom_strats_v35', JSON.stringify(customStrategies));
+      portalState.set('customStrategies', customStrategies);
       closeStrategyModal(); renderStrategies(); showToast('Added strategy to Vault!');
     }
 
     function toggleGearStatus(idx) {
       const states = ['Healthy', 'Needs Attention', 'Faulty / Bypassed'];
       gearInventory[idx].status = states[(states.indexOf(gearInventory[idx].status) + 1) % states.length];
-      safeSetItem('sdu_gear_v35', JSON.stringify(gearInventory));
+      portalState.set('gearInventory', gearInventory);
       renderGearInventory();
       showToast(`${gearInventory[idx].id} status updated`);
     }
@@ -1413,15 +1171,6 @@ ${outLines.join('\n')}`;
       })}`;
     }
 
-    function collectHandoverNotes() {
-      const notes = {};
-      (window.ROLES || []).forEach(r => {
-        const v = safeGetItem('agcm_note_' + r.id);
-        const t = safeGetItem('agcm_note_time_' + r.id);
-        if (v) notes[r.id] = { text: v, savedAt: t || '' };
-      });
-      return notes;
-    }
 
 
     // =========================================================================
@@ -1457,12 +1206,12 @@ ${outLines.join('\n')}`;
       if (outMp3Tg) outMp3Tg.textContent = mp3TelegramMb.toFixed(1) + ' MB';
 
       if (persist) {
-        safeSetItem('agcm_rec_calc_v1', JSON.stringify({ tracks, mins, sr, bits }));
+        portalState.set('recCalcState', { tracks, mins, sr, bits });
       }
     }
 
     function restoreRecordingCalc() {
-      const saved = safeParseJSON(safeGetItem('agcm_rec_calc_v1'), null);
+      const saved = portalState.get('recCalcState', null);
       if (saved) {
         if (saved.tracks && document.getElementById('rec-tracks')) document.getElementById('rec-tracks').value = saved.tracks;
         if (saved.mins && document.getElementById('rec-mins')) document.getElementById('rec-mins').value = saved.mins;
@@ -1475,7 +1224,7 @@ ${outLines.join('\n')}`;
     function renderAuditionRackPreset(presetKey) {
       const key = AUDITION_RACK_PRESETS[presetKey] ? presetKey : 'sermon';
       activeAuditionPreset = key;
-      safeSetItem('agcm_audition_preset_v1', key);
+      portalState.setPref('auditionPreset', key);
       const p = AUDITION_RACK_PRESETS[key];
       if (!p) return;
 
@@ -1515,13 +1264,13 @@ ${outLines.join('\n')}`;
 
     function toggleRecCheckItem(id) {
       recCheckedItems[id] = !recCheckedItems[id];
-      safeSetItem('agcm_rec_checked_v1', JSON.stringify(recCheckedItems));
+      portalState.set('recCheckedItems', recCheckedItems);
       renderRecordingChecklist();
     }
 
     function resetRecordingChecklist() {
       recCheckedItems = {};
-      safeSetItem('agcm_rec_checked_v1', '{}');
+      portalState.set('recCheckedItems', recCheckedItems);
       renderRecordingChecklist();
       showToast('Recording & Editing checklist reset');
     }
@@ -1552,22 +1301,10 @@ ${outLines.join('\n')}`;
     }
 
     function exportStateJSON() {
-      const payload = {
-        schemaVersion: BACKUP_SCHEMA_VERSION,
-        app: BACKUP_APP_ID,
-        exportedAt: new Date().toISOString(),
-        eventsList,
-        activeEventId,
-        checkedItems,
-        recCheckedItems,
-        customStrategies,
-        gearInventory,
-        selectedServiceChannels,
-        channelEqOverrides,
-        masteringState: safeParseJSON(safeGetItem('agcm_mastering_v1'), null),
-        calcState: safeParseJSON(safeGetItem('agcm_calc_v1'), null),
-        handoverNotes: collectHandoverNotes()
-      };
+      const payload = portalState.exportDocument({
+        eventsList, activeEventId, checkedItems, recCheckedItems, customStrategies,
+        gearInventory, selectedServiceChannels, channelEqOverrides
+      });
       const jsonStr = JSON.stringify(payload, null, 2);
       navigator.clipboard?.writeText(jsonStr);
       showToast('Copied full Vault JSON state to clipboard!');
@@ -1593,59 +1330,31 @@ ${outLines.join('\n')}`;
     function closeImportModal() { const m = document.getElementById('modal-import'); m.classList.add('hidden'); m.classList.remove('flex'); }
     // All-or-nothing restore: validate the whole backup first; apply only if there are zero errors.
     function confirmImportJSON() {
-      const result = validateBackup(document.getElementById('import-json-textarea').value);
+      const result = validateBackup(document.getElementById('import-json-textarea').value, eventsList);
       if (!result.ok) {
         showImportErrors(result.errors, result.warnings);
         showToast(`Backup rejected — ${result.errors.length} problem${result.errors.length === 1 ? '' : 's'} found. Nothing was changed.`);
         return;
       }
-      const v = result.value;
-      if (v.eventsList) {
-        eventsList = v.eventsList;
-        activeEventId = v.activeEventId || eventsList[0].id;
-        saveEvents();
-      } else if (v.activeEventId) {
-        activeEventId = v.activeEventId;
-        saveEvents();
-      }
-      if (v.checkedItems) { checkedItems = v.checkedItems; safeSetItem('sdu_checked_v35', JSON.stringify(checkedItems)); }
-      if (v.recCheckedItems) { recCheckedItems = v.recCheckedItems; safeSetItem('agcm_rec_checked_v1', JSON.stringify(recCheckedItems)); }
-      if (v.customStrategies) { customStrategies = v.customStrategies; safeSetItem('sdu_custom_strats_v35', JSON.stringify(customStrategies)); }
-      if (v.gearInventory) { gearInventory = v.gearInventory.length ? v.gearInventory : DEFAULT_GEAR; safeSetItem('sdu_gear_v35', JSON.stringify(gearInventory)); }
-      if (v.selectedServiceChannels) { selectedServiceChannels = v.selectedServiceChannels; safeSetItem('agcm_sel_ch_v6', JSON.stringify(selectedServiceChannels)); }
-      if (v.channelEqOverrides) { channelEqOverrides = v.channelEqOverrides; safeSetItem('agcm_eq_overrides_v1', JSON.stringify(channelEqOverrides)); }
-      if (v.masteringState) safeSetItem('agcm_mastering_v1', JSON.stringify(v.masteringState));
-      if (v.calcState) safeSetItem('agcm_calc_v1', JSON.stringify(v.calcState));
-      if (v.handoverNotes) {
-        Object.entries(v.handoverNotes).forEach(([roleId, obj]) => {
-          safeSetItem('agcm_note_' + roleId, obj.text);
-          if (obj.savedAt) safeSetItem('agcm_note_time_' + roleId, obj.savedAt);
-        });
-      }
-
-      renderPlanner();
-      renderChecklist();
-      renderRecordingChecklist();
-      renderStrategies();
-      renderGearInventory();
-      renderServicePatchBuilder();
-      selectChannel(currentChannelId);
-      restoreMasteringSim();
-      restoreCalcState();
-      if (typeof window.refreshHandoverRoleView === 'function') window.refreshHandoverRoleView();
+      const v = { ...result.value };
+      // An empty gear list means "use the built-in gear log" (as before v1.9): remove the saved section.
+      if (v.gearInventory && !v.gearInventory.length) v.gearInventory = undefined;
+      const stored = portalState.applyBackup(v); // one write: never half-applied
+      readSavedState();
+      if (v.prefs) readSavedPrefs();
+      rerenderSavedState();
 
       document.getElementById('import-json-textarea').value = '';
       closeImportModal();
       const notes = result.warnings.length ? ` (${result.warnings.length} note${result.warnings.length === 1 ? '' : 's'} — see console)` : '';
       if (result.warnings.length) console.warn('[AGCM portal] Backup import notes:', result.warnings);
-      showToast(result.legacy
+      const where = stored ? '' : ' Browser storage is full or blocked, so it is kept for this visit only.';
+      showToast((result.legacy
         ? `Restored legacy backup${notes}. Export a fresh backup to upgrade it to schema v${BACKUP_SCHEMA_VERSION}.`
-        : `Validated & restored Department Vault state${notes}`);
+        : `Validated & restored Department Vault state${notes}`) + where);
     }
 
 
-    let selectedServiceChannels = loadSanitized('agcm_sel_ch_v6', 'selectedServiceChannels', null)
-      || ALL_32_INPUTS.filter(x => x.defaultOn && isPatchableChannel(x.ch)).map(x => x.ch);
 
     function filterChannelButtons(grp) {
       ['ALL', 'DRUMS', 'BAND', 'VOCALS', 'SPEECH'].forEach(g => {
@@ -1711,12 +1420,12 @@ ${outLines.join('\n')}`;
         selectedServiceChannels.push(chNum);
         selectedServiceChannels.sort((a, b) => a - b);
       }
-      safeSetItem('agcm_sel_ch_v6', JSON.stringify(selectedServiceChannels));
+      portalState.set('selectedServiceChannels', selectedServiceChannels);
       renderServicePatchBuilder();
     }
 
     // Event patch presets. Channels are listed by intent; any channel whose port is
-    // dead in data/config.js is filtered out automatically (see isPatchableChannel).
+    // dead in data/hardware.js is filtered out automatically (see isPatchableChannel).
     const PATCH_PRESETS = {
       full_sunday:     { label: 'Full Master Patch',        chans: 'defaults' },
       midweek_compact: { label: 'Midweek / Dining Hall',     chans: [1, 3, 5, 8, 9, 10, 11, 12, 16, 17, 22, 23, 24, 25, 26, 27, 32] },
@@ -1735,7 +1444,7 @@ ${outLines.join('\n')}`;
       const p = PATCH_PRESETS[preset];
       if (!p) return;
       selectedServiceChannels = presetChannels(p);
-      safeSetItem('agcm_sel_ch_v6', JSON.stringify(selectedServiceChannels));
+      portalState.set('selectedServiceChannels', selectedServiceChannels);
       renderServicePatchBuilder();
       showToast(`Applied ${p.label} preset (${selectedServiceChannels.length} inputs)`);
     }
@@ -1964,7 +1673,7 @@ ${outLines.join('\n')}`;
     }
 
     function restoreMasteringSim() {
-      const saved = safeParseJSON(safeGetItem('agcm_mastering_v1'), null);
+      const saved = portalState.get('masteringState', null);
       if (saved) {
         const driveEl = document.getElementById('slider-mast-drive');
         const compEl = document.getElementById('slider-mast-comp');
@@ -2006,7 +1715,7 @@ ${outLines.join('\n')}`;
       if (fill) fill.style.width = pct + '%';
 
       if (persist) {
-        safeSetItem('agcm_mastering_v1', JSON.stringify({ drive, comp, width, ceil }));
+        portalState.set('masteringState', { drive, comp, width, ceil });
       }
       const verdict = document.getElementById('mast-profile-verdict');
       if (verdict) {
@@ -2047,7 +1756,8 @@ ${outLines.join('\n')}`;
     // Hides the workspace on shared booth devices. It is NOT access control:
     // the hash and all portal data ship to every visitor in public files.
     // =========================================================================
-    const GATE_STORAGE_KEY = 'agcm_portal_auth_v1';
+    const GATE_STORAGE_KEY = 'agcm_portal_auth_v1'; // deliberately NOT in PortalState: never exported or restored
+    let gateMemory = ''; // keeps an unlock for this visit when storage is blocked
 
     async function sha256Hex(str) {
       const clean = String(str || '').trim().toLowerCase();
@@ -2060,7 +1770,7 @@ ${outLines.join('\n')}`;
       const gateCfg = CFG.accessGate || {};
       if (gateCfg.enabled === false) return true;
       try {
-        const raw = safeGetItem(GATE_STORAGE_KEY);
+        const raw = store.get(GATE_STORAGE_KEY) || gateMemory;
         if (!raw) return false;
         const parsed = JSON.parse(raw);
         if (!parsed || parsed.hash !== gateCfg.passcodeHash) return false;
@@ -2099,7 +1809,8 @@ ${outLines.join('\n')}`;
       }
       if (digest === gateCfg.passcodeHash) {
         const ttl = gateCfg.sessionTtlMs || (12 * 60 * 60 * 1000);
-        safeSetItem(GATE_STORAGE_KEY, JSON.stringify({ hash: digest, exp: Date.now() + ttl }));
+        gateMemory = JSON.stringify({ hash: digest, exp: Date.now() + ttl });
+        store.set(GATE_STORAGE_KEY, gateMemory);
         if (inp) inp.value = '';
         if (err) err.textContent = '';
         syncPortalGateUI();
@@ -2111,8 +1822,8 @@ ${outLines.join('\n')}`;
     }
 
     function lockPortalGate() {
-      safeSetItem(GATE_STORAGE_KEY, '');
-      try { window.localStorage.removeItem(GATE_STORAGE_KEY); } catch (e) {}
+      gateMemory = '';
+      store.remove(GATE_STORAGE_KEY);
       syncPortalGateUI();
       showToast('Privacy screen on for this device');
     }
@@ -2210,7 +1921,6 @@ ${outLines.join('\n')}`;
           case 'filter-channels': filterChannelButtons(arg); break;
           case 'select-channel': selectChannel(arg); break;
           case 'load-channel-editor':
-            safeSetItem('sdu_active_ch', arg);
             selectChannel(arg);
             switchView('channels');
             break;
