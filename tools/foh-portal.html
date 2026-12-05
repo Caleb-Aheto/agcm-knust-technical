@@ -25,16 +25,14 @@
   <meta name="twitter:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
 
   <link rel="icon" href="/assets/favicon.png">
-  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
 
   <!-- Prevent theme flicker & .rv scroll-reveal flash before first paint (external for CSP script-src 'self') -->
   <script src="/js/theme-init.js"></script>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-  <link id="gfont-css" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
+  <!-- Self-hosted Inter (works offline). crossorigin is required on font preloads or the font is fetched twice. -->
+  <link rel="preload" href="/assets/fonts/inter-var-latin-v4.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="manifest" href="/manifest.webmanifest">
 
   <link rel="stylesheet" href="/css/styles.css">
   <link rel="stylesheet" href="/css/portal.css">
@@ -57,12 +55,12 @@
       <a class="nav-pill" href="/gallery.html"><span aria-hidden="true">🖼️</span><span>Gallery</span></a>
       <a class="nav-pill active" href="/tools/foh-portal.html" aria-current="page"><span aria-hidden="true">🎚️</span><span>Audio Portal</span></a>
   </nav>
-  <div class="tn-r"><button type="button" class="theme-switch theme-btn" role="switch" aria-checked="false" aria-label="Toggle Light or Dark mode"><span class="theme-seg theme-seg-light" data-theme-target="light"><svg class="theme-ico-sun" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Light</span></span><span class="theme-seg theme-seg-dark" data-theme-target="dark"><svg class="theme-ico-moon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Dark</span></span></button></div>
+  <div class="tn-r"><div class="theme-switch" role="radiogroup" aria-label="Colour theme"><button type="button" class="theme-seg theme-seg-light" role="radio" aria-checked="false" data-theme-target="light" aria-label="Light theme"><svg class="theme-ico-sun" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Light</span></button><button type="button" class="theme-seg theme-seg-dark" role="radio" aria-checked="false" data-theme-target="dark" aria-label="Dark theme"><svg class="theme-ico-moon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Dark</span></button><button type="button" class="theme-seg theme-seg-booth" role="radio" aria-checked="false" data-theme-target="booth" aria-label="Booth theme (dim, low-glare for a dark FOH desk)" title="Booth: dim, low-glare for a dark FOH desk"><svg class="theme-ico-booth" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span>Booth</span></button></div></div>
 </header>
 
 <main id="main">
   <!-- PAGE H1 BANNER -->
-  <div class="dept-card" style="padding:20px 26px">
+  <div class="dept-card portal-banner" style="padding:20px 26px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
       <div>
         <div class="pills" style="margin-bottom:6px">
@@ -74,6 +72,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" data-action="copy-run-sheet" class="btn-subtle"><span aria-hidden="true">📲</span><span>Copy Roster for WhatsApp</span></button>
         <button type="button" data-action="download-patch-html" class="btn"><span aria-hidden="true">⬇</span><span>Download Patch Sheet</span></button>
+        <button type="button" data-action="print-sheet" data-arg="auto" class="btn-subtle" title="Print the patch sheet, the service cue sheet, or the module you are on"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><span>Print / Save PDF</span></button>
         <button type="button" id="btn-lock-portal" data-action="lock-portal" class="btn-subtle" title="Turn the privacy screen back on for this device"><span aria-hidden="true">🔒</span><span>Hide</span></button>
       </div>
     </div>
@@ -133,6 +132,8 @@
     </aside>
 
     <div id="portal-workspace-col" style="min-width:0">
+      <!-- Filled by js/portal.js just before printing; shown only in print -->
+      <div id="print-sheet-header" class="print-only print-sheet-header" aria-hidden="true"></div>
       <section id="view-mastering" class="space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -530,11 +531,16 @@
           <div class="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 class="text-lg font-bold text-main">Live Order of Service &amp; Technical Cue Sheet</h3>
-              <p class="text-sm text-sec mt-0.5">Click any status pill during the event to advance cues: <strong>Upcoming → LIVE NOW → Done</strong>.</p>
+              <p class="text-sm text-sec mt-0.5 cue-sheet-hint">Click any status pill during the event to advance cues: <strong>Upcoming → LIVE NOW → Done</strong>.</p>
             </div>
-            <button data-action="open-add-cue-modal" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">
-              + Add Cue / Segment
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-action="print-sheet" data-arg="cues" class="px-4 py-2 rounded-xl btn-subtle text-xs font-bold inline-flex items-center gap-2">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><span>Print / Save PDF</span>
+              </button>
+              <button data-action="open-add-cue-modal" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">
+                + Add Cue / Segment
+              </button>
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse spacious-table">
@@ -1044,12 +1050,15 @@
               <button type="button" data-action="download-patch-csv" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
                 Download Patch CSV (.csv)
               </button>
+              <button type="button" data-action="print-sheet" data-arg="patch" class="px-4 py-2.5 rounded-xl btn-subtle text-xs font-bold inline-flex items-center gap-2">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><span>Print / Save PDF</span>
+              </button>
             </div>
           </div>
 
           <!-- Preset Templates & Stats Bar -->
           <div class="flex flex-wrap items-center justify-between gap-3 dept-subtle-box">
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 no-print">
               <span class="text-xs font-bold uppercase text-mut mr-1">Event Patch Presets:</span>
               <button type="button" data-action="patch-preset" data-arg="full_sunday" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold">Full Master Patch (24 Inputs)</button>
               <button type="button" data-action="patch-preset" data-arg="midweek_compact" class="px-3 py-1.5 rounded-lg btn-subtle text-xs font-bold">Midweek / Dining Hall (17 Inputs)</button>
