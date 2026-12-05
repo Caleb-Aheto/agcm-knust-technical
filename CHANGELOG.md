@@ -2,6 +2,19 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/executives.js`, `data/gallery.js`, and `data/roles.js`.
 
+## [Unreleased] — Phase 2 Batch B (Visual Craft, Accessibility & Polish)
+
+- **One icon set instead of emojis:** Every UI emoji (navigation, theme switch, portal rail, mobile module bar and grid, home-page pillars and modules, buttons, close buttons, broken-port markers, gallery placeholders) is now a stroke icon from one shared sprite, `assets/icons/ui-v1.svg` (34 Lucide icons, ISC License). Icons follow the text colour in Light, Dark and Booth, are hidden from screen readers, and work offline. The CSP is unchanged. The downloaded patch sheet, CSV and data text now say plain "BROKEN"; only the WhatsApp copy text keeps emojis. The portal's "Backup JSON" button shows a clipboard icon, because it copies to the clipboard.
+- **Keyboard-friendly module rail:** The portal's module rail now works like proper tabs: arrow keys (up/down or left/right), Home and End switch modules, and Tab lands on the selected module. Each module is labelled as its tab's panel. The mobile module grid marks the current module.
+- **Gallery filters are toggle buttons:** They are announced as pressed/not pressed instead of as tabs, and keyboard focus stays on the filter you pressed.
+- **Gallery hidden until real photos exist:** The Gallery link is gone from the nav, the home page and `sitemap.xml`. `/gallery.html` redirects (temporarily) to the home page, so old links never 404. The page and its data stay in the repo, ready to return.
+- **Close buttons named:** The portal's dialog close buttons are now labelled "Close dialog" for screen readers.
+- **Downloads release memory:** Every export (patch CSV, printable patch sheet, SOP documents, handover notes) goes through one helper that frees its temporary `blob:` URL after the download starts.
+- **Steady top bar in the portal:** The top bar no longer slides away while you scroll the Audio Portal; it still auto-hides on the other pages.
+- **Mobile module bar fits:** The label reads "Module 9 / 10" instead of "Active Module (9 / 10)", so it no longer wraps or squeezes the module name.
+- **Installed app colour:** The manifest's `theme_color` is now the dark neutral `#070913`, so Android's system bar in the installed app no longer stays indigo in Dark and Booth.
+- **Service worker `agcm-v1.8.0`:** Precaches the icon sprite and no longer precaches the archived gallery page and data.
+
 ## [Unreleased] — Phase 2 Batch A (FOH Field Kit & Console Usability)
 
 - **Dark-mode contrast fixed:** The dark accent was `#6366f1`, which failed WCAG AA both under white button text (4.47:1, hover 2.98:1) and as text on dark cards (3.6–4.1:1). The accent is now two tokens: `--blue` for fills (`#4f46e5`, 6.3:1 with white; hover `#4338ca`) and `--blue-ink` for accent text, links and focus rings (`#a5b4fc`, 6.8–9.1:1). Kickers, pills, group labels, avatars, footer links and the portal's `.text-blue-*` use `--blue-ink`.

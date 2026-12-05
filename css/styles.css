@@ -254,6 +254,23 @@ html[data-theme=dark] .logo-btn { background: rgba(255,255,255,.94); padding: 4p
 }
 .tn-tabs::-webkit-scrollbar { display: none; }
 
+/* ── Icons: <svg class="ico"><use href="/assets/icons/ui-v1.svg#i-NAME"/></svg> (Lucide, ISC) ──
+   Stroke settings live here, not in the sprite, so every icon follows currentColor in Light, Dark and Booth. */
+.ico {
+  display: inline-block;
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.ico-lg { width: 1.4em; height: 1.4em; stroke-width: 1.75; }
+
 .nav-pill {
   display: inline-flex;
   align-items: center;
@@ -485,9 +502,11 @@ html[data-theme=dark] .kicker.ind  { color: var(--blue-ink); }
   align-items: center;
   justify-content: center;
   font-size: 1.45rem;
+  color: var(--blue-ink);
   background: var(--bg-subtle);
   border: 1px solid var(--border-light);
 }
+.module-icon .ico { width: 24px; height: 24px; stroke-width: 1.75; }
 .module h3 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.25; }
 .module p  { color: var(--text-secondary); line-height: 1.62; font-size: .875rem; }
 
@@ -638,7 +657,8 @@ html[data-theme=dark] .ex-port-badge { background: rgba(99, 102, 241, .18); bord
 .gal-card.has-photo:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover); }
 .gal-thumb { height: 185px; background: linear-gradient(135deg, rgba(55, 48, 163, .08), rgba(180, 83, 9, .07)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-bottom: 1px solid var(--border-light); position: relative; overflow: hidden; }
 .gal-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.gal-thumb .gal-icon { font-size: 2.3rem; }
+.gal-thumb .gal-icon { font-size: 2.3rem; color: var(--blue-ink); line-height: 1; }
+.gal-thumb .gal-icon .ico { width: 44px; height: 44px; stroke-width: 1.5; }
 .gal-thumb .gal-tag { position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 980px; font-size: .69rem; font-weight: 700; background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-light); }
 .gal-body { padding: 20px; display: grid; gap: 6px; flex: 1; }
 .gal-body h3 { font-size: 1.02rem; font-weight: 800; letter-spacing: -.01em; }
@@ -712,10 +732,17 @@ html[data-theme=dark] .ex-port-badge { background: rgba(99, 102, 241, .18); bord
 @media (max-width: 480px) {
   .modules, .gal-grid, .two, .four { grid-template-columns: 1fr; }
   .brand-title { font-size: .8rem; }
+  /* Three nav pills (Home, Executives, Audio Portal) on one row down to 360px wide, no clipping or sideways scroll. */
+  .topnav { padding: 10px 14px; }
+  .tn-tabs { gap: 2px; justify-content: space-between; }
+  .nav-pill { padding: 7px 10px; gap: 5px; }
   main { padding: 18px 14px 44px; gap: 18px; }
   .dept-hero { padding: 24px 18px 20px; border-radius: 20px; }
   .dept-card { padding: 22px; border-radius: 18px; }
   .module    { padding: 22px 20px; border-radius: 18px; }
+}
+@media (max-width: 359px) {
+  .nav-pill { padding: 7px 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -761,6 +788,9 @@ html[data-theme=dark] .ex-port-badge { background: rgba(99, 102, 241, .18); bord
   max-width: min(88vw, 520px);
 }
 .modal-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -920,6 +950,7 @@ html[data-tone=booth] .theme-switch {
   transition: background-color .22s var(--ease-spring), color .22s var(--ease), box-shadow .22s var(--ease);
 }
 .theme-seg svg { flex: none; }
+.theme-seg .ico { width: 15px; height: 15px; vertical-align: 0; }
 .theme-seg:focus-visible { outline-offset: 1px; border-radius: 999px; }
 .theme-seg:hover { color: #0f172a; }
 html[data-theme=dark] .theme-seg { color: #a1a1aa; } /* 7.6:1 on #12141d */
@@ -1018,7 +1049,9 @@ html[data-theme=dark] .pillar-card.p-edit .pillar-badge { color: #d8b4fe; }
 .pillar-ico {
   font-size: 1.35rem;
   line-height: 1;
+  color: var(--text-secondary);
 }
+.pillar-ico .ico { width: 26px; height: 26px; stroke-width: 1.75; }
 .pillar-title {
   font-size: 1.15rem;
   font-weight: 800;

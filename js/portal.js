@@ -14,6 +14,8 @@ const BEFORE_AFTER_DATA = PDATA.BEFORE_AFTER_DATA || {};
 const CHECKLIST_PHASES = PDATA.CHECKLIST_PHASES || [];
 const MATRIX_ZONES = PDATA.MATRIX_ZONES || [];
 const SNAKE_MAP = PDATA.SNAKE_MAP || {};
+// html``, rawHTML(), icon() and downloadBlob() are globals from js/app.js, which loads first.
+// icon() is for the live page only, never the downloaded standalone sheet.
 const AUDIOLINK_OUTPUTS = PDATA.AUDIOLINK_OUTPUTS || [];
 const CONSOLE_OUTPUTS = PDATA.CONSOLE_OUTPUTS || [];
 const DEFAULT_STRATEGIES = PDATA.DEFAULT_STRATEGIES || [];
@@ -356,17 +358,18 @@ function isPatchableChannel(ch) {
     }
 
     const PORTAL_TAB_ORDER = ['planner', 'channels', 'checklist', 'patch', 'mastering', 'recording', 'matrix', 'forensics', 'calculators', 'sop'];
+    // [sprite icon, label] — the same icons as the rail and the mobile module grid.
     const PORTAL_TAB_LABELS = {
-      planner: '📅 Service Planner',
-      channels: '🎛️ Channels',
-      checklist: '✅ Soundcheck',
-      patch: '🔌 Patch',
-      mastering: '🎚️ Mixing & Mastering',
-      recording: '🎙️ Recording & Editing',
-      matrix: '🌊 Frequency Masking',
-      forensics: '📊 Audio Reference',
-      calculators: '📐 Venue Calculators',
-      sop: '🎤 Gear'
+      planner: ['calendar', 'Service Planner'],
+      channels: ['sliders-horizontal', 'Channels'],
+      checklist: ['list-checks', 'Soundcheck'],
+      patch: ['cable', 'Patch'],
+      mastering: ['sliders-vertical', 'Mixing & Mastering'],
+      recording: ['mic', 'Recording & Editing'],
+      matrix: ['audio-waveform', 'Frequency Masking'],
+      forensics: ['chart-column', 'Audio Reference'],
+      calculators: ['ruler', 'Venue Calculators'],
+      sop: ['mic-vocal', 'Gear']
     };
 
     function switchView(viewName, direction = 0) {
@@ -399,17 +402,21 @@ function isPatchableChannel(ch) {
         if (btn) {
           btn.classList.toggle('active', v === viewName);
           btn.setAttribute('aria-selected', v === viewName ? 'true' : 'false');
+          btn.tabIndex = v === viewName ? 0 : -1; // roving tabindex: Tab enters the rail on the selected tab
         }
       });
 
       document.querySelectorAll('[data-mob-tab]').forEach(mb => {
-        mb.classList.toggle('active', mb.getAttribute('data-mob-tab') === viewName);
+        const on = mb.getAttribute('data-mob-tab') === viewName;
+        mb.classList.toggle('active', on);
+        if (on) mb.setAttribute('aria-current', 'true'); else mb.removeAttribute('aria-current');
       });
       const mobLbl = document.getElementById('portal-mobile-active-label');
-      if (mobLbl && PORTAL_TAB_LABELS[viewName]) mobLbl.textContent = PORTAL_TAB_LABELS[viewName];
+      const lbl = PORTAL_TAB_LABELS[viewName];
+      if (mobLbl && lbl) mobLbl.innerHTML = html`${icon(lbl[0])}<span class="truncate">${lbl[1]}</span>`;
       const mobKicker = document.getElementById('portal-mobile-kicker');
       const tabIdx = PORTAL_TAB_ORDER.indexOf(viewName);
-      if (mobKicker && tabIdx !== -1) mobKicker.textContent = `Active Module (${tabIdx + 1} / ${PORTAL_TAB_ORDER.length})`;
+      if (mobKicker && tabIdx !== -1) mobKicker.textContent = `Module ${tabIdx + 1} / ${PORTAL_TAB_ORDER.length}`;
 
       if (viewName === 'channels') setTimeout(drawEQCurve, 30);
     }
@@ -420,6 +427,30 @@ function isPatchableChannel(ch) {
       closeMobilePortalGrid();
       switchView(PORTAL_TAB_ORDER[nextIdx], delta);
     }
+
+    /* Module rail = WAI-ARIA tabs with automatic activation: arrow keys (either axis), Home and End
+       move focus and switch the view at once (switching is instant). */
+    function initRailKeyboard() {
+      const rail = document.querySelector('.portal-rail-tabs');
+      if (!rail) return;
+      rail.addEventListener('keydown', e => {
+        const tab = e.target.closest('[role="tab"]');
+        if (!tab || e.altKey || e.ctrlKey || e.metaKey) return;
+        const tabs = [...rail.querySelectorAll('[role="tab"]')];
+        const i = tabs.indexOf(tab);
+        const n = tabs.length;
+        let j = null;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') j = (i + 1) % n;
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') j = (i - 1 + n) % n;
+        else if (e.key === 'Home') j = 0;
+        else if (e.key === 'End') j = n - 1;
+        if (j === null) return;
+        e.preventDefault();
+        switchView(tabs[j].getAttribute('data-arg'), j > i ? 1 : -1);
+        tabs[j].focus();
+      });
+    }
+    initRailKeyboard();
 
     function toggleMobilePortalGrid() {
       const g = document.getElementById('portal-mobile-grid');
@@ -1212,7 +1243,7 @@ function isPatchableChannel(ch) {
             <div class="port-card port-card--${variant}" role="listitem" aria-label="${portLabel}: ${isDead ? 'broken, do not use' : `${info.label}, ${info.ch}`}">
               <span class="port-card__port">${portLabel}</span>
               <span class="port-card__badge">${badgeText}</span>
-              <span class="port-card__label">${info.label}</span>
+              <span class="port-card__label">${isDead ? icon('circle-x') : ''}${info.label}</span>
             </div>
           `);
         }
@@ -1809,10 +1840,7 @@ ${outLines.join('\n')}`;
       };
       const csvContent = rows.map(r => r.map(csvCell).join(',')).join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `AGCM_Patch_${ev.name.replace(/[^a-zA-Z0-9]+/g, '_')}.csv`;
-      a.click();
+      downloadBlob(blob, `AGCM_Patch_${ev.name.replace(/[^a-zA-Z0-9]+/g, '_')}.csv`);
       showToast('Downloaded Service Patch CSV');
     }
 
@@ -1903,11 +1931,9 @@ ${outLines.join('\n')}`;
         <h2 style="margin-top:24px;font-size:16px;">2. Output Patch (Console MIX 1–8 → AudioLink Returns A–H)</h2>
         <table><thead><tr><th>Console Output</th><th>Bus Name</th><th>AudioLink Output</th><th>Routing Note</th></tr></thead><tbody>${outRowsHtml}</tbody></table>
       </body></html>`);
+      // Standalone file opened from a phone's Downloads folder: plain text only, no sprite icons or /assets links.
       const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `AGCM_Patch_${ev.name.replace(/[^a-zA-Z0-9]+/g, '_')}.html`;
-      a.click();
+      downloadBlob(blob, `AGCM_Patch_${ev.name.replace(/[^a-zA-Z0-9]+/g, '_')}.html`);
       showToast('Downloaded Printable Service Patch Sheet');
     }
 
@@ -1933,10 +1959,7 @@ ${outLines.join('\n')}`;
       const d = DEPT_DOCS[docKey];
       if (!d) return;
       const blob = new Blob([d.content], { type: 'text/markdown;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = d.fname;
-      a.click();
+      downloadBlob(blob, d.fname);
       showToast('Downloaded ' + d.fname);
     }
 

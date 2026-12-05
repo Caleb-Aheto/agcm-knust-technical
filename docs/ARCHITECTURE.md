@@ -88,3 +88,22 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 - `css/styles.css` holds the site-wide `@media print` base (A4, light tokens, no nav/footer/toasts). `css/portal.css` holds the patch and cue sheets, keyed on `<html data-print="patch|cues">`, which `printSheet()` in `js/portal.js` sets before `window.print()` and clears on `afterprint`.
 - `js/app.js` switches the live theme to Light on `beforeprint` and restores it on `afterprint`, because many dark-mode rules hard-code light text colours.
 - While the privacy screen is on, the workspace is never printed.
+
+## 5. Icons, Tabs & Gallery (Phase 2 Batch B)
+
+### Icon sprite
+- `assets/icons/ui-v1.svg` holds 34 `<symbol id="i-NAME" viewBox="0 0 24 24">` copied from Lucide (ISC). The symbols carry no paint attributes; `.ico` in `css/styles.css` sets `fill: none; stroke: currentColor; stroke-width: 2`, which inherits into the `<use>` shadow tree, so one sprite works in every theme and in print.
+- Same-origin `<use href="/assets/icons/ui-v1.svg#…">` needs no CSP change. The sprite is precached by `sw.js`, so icons render offline.
+- `/assets/*` is `immutable`: a changed sprite must ship under a new filename (`ui-v2.svg`), with `ICON_SPRITE` in `js/app.js`, the HTML pages and `PRECACHE` updated and `VERSION` bumped.
+- `icon(name)` (in `js/app.js`) returns trusted markup through `rawHTML()` and only accepts `[a-z0-9-]` names. It is never used in the downloaded standalone patch sheet, which has to work without the site.
+
+### Portal module tabs
+- The desktop rail is a WAI-ARIA tablist (`aria-orientation="vertical"`), with automatic activation: ↑/↓ and ←/→ move and switch, Home/End jump to the ends, and roving `tabindex` makes Tab enter on the selected module. The 10 `<section>`s are `role="tabpanel"` labelled by their tab.
+- The mobile module grid is a menu of buttons, not tabs; the active one carries `aria-current="true"`.
+- Gallery category filters are toggle buttons (`aria-pressed`) in a labelled `role="group"`.
+
+### Gallery (archived)
+- `vercel.json` `redirects` runs before static files, so `/gallery.html` answers 307 → `/`. With the service worker in place, a navigation `fetch` returns an opaque redirect that the browser follows; it is never cached. Offline, `/gallery.html` gets the worker's "You're offline" page.
+
+### Downloads
+- `downloadBlob(blob, filename)` in `js/app.js` handles every file export and revokes the `blob:` URL 10 s later (revoking straight after `click()` can cancel the download in Safari and Firefox).
