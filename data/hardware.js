@@ -4,7 +4,7 @@
    Edit ONLY deadSnakePorts (plus brokenFaderCh / brokenMix) when the rig changes: healthy ports,
    SNAKE_MAP fault entries, open console channels, presets, patch sheets, WhatsApp lists and the
    checklist / SOP / gear text in data/content/ are all derived from it.
-   Keep backend/schema.sql's hardware_faults seed in sync.
+   Keep docs/database-schema-blueprint.sql's hardware_faults seed in sync.
    The fault data is derived once, when this module is first evaluated.
    ========================================================= */
 
@@ -28,7 +28,7 @@ const C = {
   // Edit ONLY this list (plus brokenFaderCh / brokenMix above) when the rig changes.
   // healthySnakePorts, SNAKE_MAP fault entries, open console channels, presets,
   // patch sheets, WhatsApp lists and checklist text are all derived from it below.
-  // Keep backend/schema.sql's hardware_faults seed in sync.
+  // Keep docs/database-schema-blueprint.sql's hardware_faults seed in sync.
   deadSnakePorts: [18, 19, 20, 21, 30, 31, 32],
   healthySnakePorts: [], // derived — do not edit
 

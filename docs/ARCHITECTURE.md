@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-The **AGCM - KNUST Technical Department Portal** is designed as an offline-first single-page web application (`index.html`) paired with a relational backend blueprint (`backend/schema.sql`) for future multi-engineer synchronization.
+The **AGCM - KNUST Technical Department Portal** is designed as an offline-first single-page web application (`index.html`) paired with a relational database blueprint (`docs/database-schema-blueprint.sql`) for future multi-engineer synchronization.
 
 ```text
 +-------------------------------------------------------+
@@ -21,7 +21,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
                             v
 +-------------------------------------------------------+
 |        Java Spring Boot REST API + PostgreSQL         |
-|                (backend/schema.sql)                   |
+|      (docs/database-schema-blueprint.sql)             |
 +-------------------------------------------------------+
 ```
 
@@ -40,7 +40,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
   - **Broken Console Fader:** `Fader 18`
   - **Faulty Console Output:** `MIX 2`
   - With the current list, Port 29 (Playback) is soft-patched to Ch 32, Port 28 is a spare, and console Ch 18–21 and 29–31 stay open.
-  - `backend/schema.sql` seeds the same list; update both together when the rig changes.
+  - `docs/database-schema-blueprint.sql` seeds the same list; update both together when the rig changes.
 
 ### 2.3 KNUST Great Hall DX2496 Acoustic Calculators
 - Uses the KNUST Great Hall dimensions (**48.1m x 28.0m**) to calculate speaker delay times, delay-tower alignment, and DX2496 crossover/EQ parameters.
@@ -51,7 +51,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 ## 3. Data Persistence & Backend Blueprint
 
 - **Field Mode (Current):** All configurations persist locally in one versioned `LocalStorage` document (`agcm_portal_state`, see section 6) so sound engineers can operate reliably inside campus halls with limited or no internet connectivity.
-- **Backend Blueprint:** `backend/schema.sql` defines the normalized PostgreSQL tables (`venues`, `service_schedules`, `hardware_faults`, `channel_patches`) intended for a Java Spring Boot service layer.
+- **Database Blueprint:** `docs/database-schema-blueprint.sql` (moved from `backend/schema.sql` in v1.11.0; not deployed, not read by the site) defines the normalized PostgreSQL tables (`venues`, `service_schedules`, `hardware_faults`, `channel_patches`) intended for a Java Spring Boot service layer.
 
 ---
 
@@ -100,10 +100,8 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 ### Portal module tabs
 - The desktop rail is a WAI-ARIA tablist (`aria-orientation="vertical"`), with automatic activation: ↑/↓ and ←/→ move and switch, Home/End jump to the ends, and roving `tabindex` makes Tab enter on the selected module. The 10 `<section>`s are `role="tabpanel"` labelled by their tab.
 - The mobile module grid is a menu of buttons, not tabs; the active one carries `aria-current="true"`.
-- Gallery category filters are toggle buttons (`aria-pressed`) in a labelled `role="group"`.
-
-### Gallery (archived)
-- `vercel.json` `redirects` runs before static files, so `/gallery.html` answers 307 → `/`. With the service worker in place, a navigation `fetch` returns an opaque redirect that the browser follows; it is never cached. Offline, `/gallery.html` gets the worker's "You're offline" page.
+### Removed pages (v1.11.0)
+- `gallery.html` and `executives.html` were deleted. `vercel.json` `redirects` runs before static files, so `/gallery.html` answers 307 → `/` and `/executives.html` answers 307 → `/#leadership`. With the service worker in place, a navigation `fetch` returns an opaque redirect that the browser follows; it is never cached. Offline, either path gets the worker's "You're offline" page.
 
 ### Downloads
 - `downloadBlob(blob, filename)` in `js/core.js` handles every file export and revokes the `blob:` URL 10 s later (revoking straight after `click()` can cancel the download in Safari and Firefox).
@@ -119,15 +117,15 @@ js/version.js           APP_VERSION (sw.js VERSION must be 'agcm-v' + APP_VERSIO
 js/core.js              $, store, html/rawHTML/escapeHTML, icon, downloadBlob, toast, attachReveal
 js/layout.js            header + footer template, NAV_LINKS, active link
 js/site.js              renderLayout() first, then theme switch, lightbox, nav auto-hide, SW registration
-js/pages/{home,executives,gallery}.js   page entries (each imports site.js)
+js/pages/home.js        home page entry (imports site.js): showcase figures, setup request, leadership
 js/portal/main.js       portal entry (imports site.js first)
 js/portal/schema.js     validators shared by saved state and JSON backups
 js/portal/migrate.js    one-time move from the pre-v1.9 keys
 js/portal/state.js      PortalState
 data/modules.js         portal module registry (home cards, rail, mobile bar)
-data/site.js            site identity + privacy screen
+data/site.js            site identity, contact email + privacy screen (imported by js/layout.js)
 data/hardware.js        rig, snake map, outputs; derives healthy ports and fault text once
-data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles, executives, gallery
+data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles, leadership
 ```
 - Each page has one `<script type="module" src="…">` and a `<link rel="modulepreload">` for every module in its static import graph, so the graph downloads in parallel (no import waterfall). Modules are deferred and run before `DOMContentLoaded`, in strict mode, with no globals. Only static, relative imports are used: no bare specifiers, query strings or `import()`.
 - **CSP:** module scripts are ordinary same-origin scripts under `script-src 'self'`; no policy change was needed. Module requests are CORS-mode same-origin requests, which the service worker handles like any other `.js`.
@@ -153,7 +151,7 @@ data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles
 - Old JSON backups (no `schemaVersion`, or `schemaVersion: 1` from v1.8) restore through Import JSON; `schemaVersion` above 1 is rejected.
 
 ### Service worker and modules
-- Every module of every active page is precached; one missing file would break the whole graph offline. `scripts/check-release.mjs` fails if any is missing, if a page's `modulepreload` list differs from its graph, if `VERSION` does not equal `'agcm-v' + APP_VERSION`, or if a module sits at a path that `agcm-v1.8.0` or earlier cached as a classic script (`OLD_CLASSIC_PATHS`). Archived pages (`ARCHIVED_PAGES`, now `/gallery.html`) are exempt from the precache rule only.
+- Every module of every active page is precached; one missing file would break the whole graph offline. `scripts/check-release.mjs` fails if any is missing, if a page's `modulepreload` list differs from its graph, if `VERSION` does not equal `'agcm-v' + APP_VERSION`, or if a module sits at a path that `agcm-v1.8.0` or earlier cached as a classic script (`OLD_CLASSIC_PATHS`). Archived pages (`ARCHIVED_PAGES`, empty since v1.11.0) are exempt from the precache rule only.
 - **Mixed caches:** all modules have new paths, so a v1.8.0 worker can never answer a module import with a stale classic file. On lie-fi an old worker may still serve its own saved v1.8.0 page with its own saved classic scripts, which is consistent; the next good load picks up v1.9.0, and any old keys that copy writes are handled by step 1 of the migration.
 
 ### Testing

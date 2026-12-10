@@ -1,6 +1,18 @@
 # Changelog — AGCM KNUST Technical Department Website
 
-All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/executives.js`, `data/content/gallery.js`, and `data/content/roles.js` (`data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
+All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
+
+## [Unreleased] — Refactor Batch 1 (Two-Part Site: Public Page + Crew Portal) — v1.11.0
+
+- **One public page:** `index.html` now carries everything a visitor needs: hero, What We Do, a new **Sound Reinforcement & Recording showcase** (`#showcase`: console inputs, output mixes, stage snake and venue count, plus the venue list, all read from `data/hardware.js`, never the fault list; the Dunamis Pod player moved here), a new **Event Setup Request** form (`#request`), weekly services, a compact **Leadership & Contact** section (`#leadership`) and one **Crew Portal** link in place of the 10 module cards.
+- **Event Setup Request:** name, contact, group, event, date, time, venue (from the rig's venue list or "Other"), setup type, expected inputs and notes. `js/pages/home.js` validates the required fields and opens the visitor's email app with a pre-filled message (or copies it for WhatsApp). The form never submits (CSP `form-action 'self'` blocks `mailto:` posts, and a plain submit would put personal details into a URL); its fieldset stays disabled without JavaScript.
+- **Leadership:** only the Technical Heads and Console Heads are shown, from the new `data/content/leadership.js`. The Contact Leadership button opens an email to the department.
+- **Removed `executives.html`** with `js/pages/executives.js` and `data/content/executives.js`, and the archived **gallery** (`gallery.html`, `js/pages/gallery.js`, `data/content/gallery.js`) with its styles. `vercel.json` redirects `/executives.html` → `/#leadership` (`/gallery.html` → `/` stays), so old shared links still work. `ARCHIVED_PAGES` is now empty.
+- **Two-link navigation:** Home and Crew Portal (header, every `<noscript>` nav, the 404 page and the service worker's offline page).
+- **One contact address:** `SITE.contactEmail` and `SITE.setupRequestSubject` in `data/site.js` feed the footer (`js/layout.js` now imports `data/site.js`, so every page preloads it), the leadership contact and setup requests. `scripts/check-html.mjs` gains check 6: no other served script spells out the address, and every `mailto:` in a page matches it.
+- **Database blueprint moved:** `backend/schema.sql` → `docs/database-schema-blueprint.sql` (still not deployed, not read by the site); `scripts/check-data.mjs`, `data/hardware.js`, `.vercelignore` and the docs point at the new path.
+- **Sitemap** lists only `/`.
+- **Release:** `APP_VERSION` `1.11.0`, service worker `agcm-v1.11.0` (`PRECACHE` drops the executives page and modules and adds `/data/content/leadership.js`).
 
 ## [Unreleased] — Phase 3 Batch B (Semantic CSS, Strict CSP & CI) — v1.10.0
 

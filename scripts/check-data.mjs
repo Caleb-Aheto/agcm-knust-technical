@@ -8,7 +8,7 @@
       entry or a preferred port that disagrees with deadSnakePorts).
    2. docs/ARCHITECTURE.md's Fault-Bypass Rules disagree with it: dead AudioLink ports, the broken
       fader, the faulty mix, soft patches, spare ports and the console channels left open.
-   3. backend/schema.sql's hardware_faults seed disagrees with it: one 'Port N' DEAD row per dead
+   3. docs/database-schema-blueprint.sql's hardware_faults seed disagrees with it: one 'Port N' DEAD row per dead
       port, one 'Fader N' BROKEN row and one MIX FAULTY row.
    ========================================================= */
 import fs from 'node:fs';
@@ -77,9 +77,9 @@ notes.push(`data/hardware.js: dead ports ${FAULTS.deadPortRanges}, broken fader 
   if (!errors.some(e => e.startsWith(FILE))) notes.push(`${FILE}: fault-bypass rules match`);
 }
 
-// ── 3. backend/schema.sql ──
+// ── 3. docs/database-schema-blueprint.sql (PostgreSQL blueprint, not used by the site) ──
 {
-  const FILE = 'backend/schema.sql';
+  const FILE = 'docs/database-schema-blueprint.sql';
   const sql = read(FILE);
   const block = sql.match(/INSERT INTO hardware_faults[^;]*;/);
   if (!block) errors.push(`${FILE}: no INSERT INTO hardware_faults seed found`);
@@ -104,4 +104,4 @@ if (errors.length) {
   console.error(`\ncheck-data: ${errors.length} problem(s).`);
   process.exit(1);
 }
-console.log(`\ncheck-data: OK — ${dead.length} dead ports, fader ${fader}, ${mix} agree across data/hardware.js, docs/ARCHITECTURE.md and backend/schema.sql.`);
+console.log(`\ncheck-data: OK — ${dead.length} dead ports, fader ${fader}, ${mix} agree across data/hardware.js, docs/ARCHITECTURE.md and docs/database-schema-blueprint.sql.`);

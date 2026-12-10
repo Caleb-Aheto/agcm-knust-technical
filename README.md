@@ -9,11 +9,10 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
 
 ## Project Structure
 
-- `index.html` — Public homepage (hero CTAs, core audio pillars, weekly service schedule, Spotify player, and the 10 Department Module cards).
-- `executives.html` — Public executive roster grouped by team (`data/content/executives.js`).
-- `gallery.html` — Setup and crew gallery with swipeable lightbox (`data/content/gallery.js`). **Hidden for now:** `vercel.json` redirects `/gallery.html` to `/` until real photos are shot. See **Gallery (archived)** below.
+- `index.html` — The public site, one page: hero, core audio pillars (What We Do), the sound-reinforcement & recording showcase (`#showcase`, rig figures and venues from `data/hardware.js`, Spotify player), the event setup request form (`#request`), weekly services, Leadership & Contact (`#leadership`, `data/content/leadership.js`) and a single Crew Portal link.
+- `404.html` is the only other public page. `executives.html` and `gallery.html` were removed in v1.11.0; `vercel.json` redirects `/executives.html` to `/#leadership` and `/gallery.html` to `/` so old shared links still land somewhere useful.
 - `404.html` — Custom 404 page (`noindex, nofollow`).
-- `tools/foh-portal.html` — Internal 10-module audio engineering workspace (`noindex, nofollow`). The modules, their order, icons and labels come from `data/modules.js`, which also builds the home page's module cards and the portal's desktop rail and mobile module bar:
+- `tools/foh-portal.html` — The Crew Portal: internal 10-module audio engineering workspace (`noindex, nofollow`). The modules, their order, icons and labels come from `data/modules.js`, which builds the portal's desktop rail and mobile module bar:
   1. `#planner` — Service Planner
   2. `#channels` — Channels (32-input Fat Channel & full 4-band Parametric EQ with Gain, Freq & Q)
   3. `#checklist` — Soundcheck
@@ -30,26 +29,26 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
   - `js/core.js` — Shared helpers: escaping `html` template, `icon()`, `store` (safe localStorage), `downloadBlob()`, `toast()`.
   - `js/layout.js` — The shared header (brand, nav, theme switch) and footer, rendered from one template on every page.
   - `js/site.js` — Site-wide behaviour: theme control, lightbox, nav auto-hide, offline toast and service-worker registration.
-  - `js/pages/` — One entry module per public page (`home.js`, `executives.js`, `gallery.js`). `404.html` loads `js/site.js` directly.
+  - `js/pages/home.js` — The home page: showcase figures, the setup-request form (it composes an email; the form never submits) and Leadership & Contact. `404.html` loads `js/site.js` directly.
   - `js/portal/` — The Audio Portal: `main.js` (the workspace), `state.js` (`PortalState`), `schema.js` (validation shared by saved state and JSON backups) and `migrate.js` (the one-time move from the old storage keys).
 - `js/theme-init.js` — Tiny synchronous `<head>` script on every page that applies the saved theme (or the device's light/dark preference on a first visit) before first paint. It is the only classic (non-module) script, kept external so the CSP needs no `'unsafe-inline'` scripts.
-- `data/` — Editable content as ES modules: `hardware.js` (rig and faults), `site.js` (site identity and privacy screen), `modules.js` (portal module registry) and `content/` (SOPs, strategies, checklists, EQ guides, default plans and gear, roles, executives, gallery).
-- `scripts/` — Developer-only Node checks (`check-release.mjs`, `test-state.mjs`). Not deployed.
-- `sw.js` & `manifest.webmanifest` — Offline support and "Add to Home Screen" install (opens the Audio Portal). See **Offline & Install** below.
+- `data/` — Editable content as ES modules: `hardware.js` (rig and faults), `site.js` (site identity and privacy screen), `modules.js` (portal module registry) and `content/` (SOPs, strategies, checklists, EQ guides, default plans and gear, roles, leadership).
+- `scripts/` — Developer-only Node checks (`check-release.mjs`, `test-state.mjs`, `check-data.mjs`, `check-html.mjs`). Not deployed.
+- `docs/` — `ARCHITECTURE.md` and `database-schema-blueprint.sql` (a PostgreSQL blueprint for a possible future sync service; nothing in the site uses it). Not deployed.
+- `sw.js` & `manifest.webmanifest` — Offline support and "Add to Home Screen" install (opens the Crew Portal). See **Offline & Install** below.
 - `assets/` — `logo-88` / `logo-224` (WebP + PNG fallback) for the nav and home crest, `logo-952.webp` for the lightbox, `og-image.png` (1200×630) for social previews, plus favicons. `assets/icons/` holds the install icons (192, 512 and a maskable 512) made from `logo.png`, the original master, plus `ui-v1.svg`, the UI icon sprite (Lucide, ISC; see **Icons** below). `assets/fonts/` holds the self-hosted Inter variable font (Latin subset) and its SIL Open Font License.
-- `vercel.json` — Security headers (including the Content-Security-Policy) and caching. `.vercelignore` keeps `backend/`, `docs/`, `scripts/` and Markdown files out of the deployment.
+- `vercel.json` — Security headers (including the Content-Security-Policy) and caching. `.vercelignore` keeps `docs/`, `scripts/`, SQL and Markdown files out of the deployment.
 
 ## Editing Data Files (No Code Changes Needed)
 
 Every data file is an ES module: keep the `export const …` line and edit the values inside it.
 
 1. **Console, Venues & Faults (`data/hardware.js`)**: console model, primary venue, campus venues, snake map and outputs. `deadSnakePorts` (plus `brokenFaderCh` and `brokenMix`) is the **single source of truth** for broken hardware: healthy ports, the snake grid, open console channels, patch presets, patch sheets, WhatsApp lists and checklist text are all derived from it.
-2. **Site Identity & Privacy Screen (`data/site.js`)**: the site URL, department name and the privacy-screen settings (`accessGate`).
-3. **Portal Modules (`data/modules.js`)**: label, title, icon, colour and description of each of the 10 modules. Order here is the order everywhere (home cards, rail, mobile bar, arrow keys). Each `id` must match a `<section id="view-…">` in `tools/foh-portal.html`.
+2. **Site Identity, Contact & Privacy Screen (`data/site.js`)**: the site URL, department name, `contactEmail` (the only place the department address is written in code: footer, Leadership contact and setup requests all read it), the setup-request email subject, and the privacy-screen settings (`accessGate`). The pages' `<noscript>` fallbacks repeat the address as plain text; `scripts/check-html.mjs` fails if they drift.
+3. **Portal Modules (`data/modules.js`)**: label, title, icon, colour and description of each of the 10 modules. Order here is the order everywhere (rail, mobile bar, arrow keys). Each `id` must match a `<section id="view-…">` in `tools/foh-portal.html`.
 4. **Portal Content (`data/content/`)**: `sops.js` (department documents), `strategies.js` (mixing strategies and Audition presets), `checklists.js` (soundcheck and recording checklists), `eq-guides.js` (channel EQ guides, before/after data, frequency zones), `defaults.js` (default crew roles, plans and gear log).
-5. **Executive Roster (`data/content/executives.js`)**: update `EXEC_YEAR` or edit `name`, `portfolio`, `group`, and `photo` (`"assets/people/name.webp"`) in `EXECS`. Empty `photo: ""` automatically renders an Indigo/Gold initials avatar.
-6. **Gallery (`data/content/gallery.js`)**: add image paths to `photo` (`"assets/photos/setup.webp"`) in `GALLERY_ITEMS`. `icon` is a sprite symbol name (for example `"mic"`). The page is currently hidden; see **Gallery (archived)**.
-7. **Role Handover Duties (`data/content/roles.js`)**: update constitutional duties per office. Handover notes are still saved per device and included in portal backups; a portal handover view is planned for a later phase.
+5. **Leadership (`data/content/leadership.js`)**: the core heads shown on the home page (Technical Heads and Console Heads). Update `LEADERSHIP_YEAR` or edit `name`, `portfolio`, `group` and `photo` (`"assets/people/name.webp"`) in `LEADERS`. Empty `photo: ""` renders an Indigo/Gold initials avatar.
+6. **Role Handover Duties (`data/content/roles.js`)**: update constitutional duties per office. Handover notes are still saved per device and included in portal backups; a portal handover view is planned for a later phase.
 
 After adding, removing or renaming a file under `js/` or `data/`, run the release check (see **Release Checks & Tests**).
 
@@ -67,19 +66,19 @@ After adding, removing or renaming a file under `js/` or `data/`, run the releas
   - Python: `python3 -c "import hashlib,getpass; print(hashlib.sha256(getpass.getpass().strip().lower().encode()).hexdigest())"`
 - **Renaming the GitHub Repo & Vercel Domain**:
   1. Rename the repository in GitHub (**Settings → General → Repository name**, e.g. `agcm-knust-tech`) and update the project domain in Vercel (**Settings → Domains**, e.g. `agcm-knust-tech.vercel.app`).
-  2. Replace `https://agcm-knust-technical.vercel.app` with your new domain across `index.html`, `executives.html`, `gallery.html`, `tools/foh-portal.html`, `sitemap.xml`, `robots.txt`, `data/site.js`, and `README.md`.
+  2. Replace `https://agcm-knust-technical.vercel.app` with your new domain across `index.html`, `404.html`, `tools/foh-portal.html`, `sitemap.xml`, `robots.txt`, `data/site.js`, and `README.md`.
 
 ## Hosting, Paths & Security Headers
 
-- **Vercel is the only host.** All pages use root-relative paths (`/css/...`, `/js/...`, `/assets/...`), so the custom 404 page renders correctly at any depth. Pages will not work if opened straight from disk (browsers refuse ES modules from `file://`) — test locally through a server, e.g. `python -m http.server 8000` and open `http://localhost:8000/`. That server does not apply `vercel.json` (CSP, the gallery redirect, `no-cache` on `sw.js`), so check those on a Vercel preview deployment.
-- **Content-Security-Policy** (in `vercel.json`): `script-src 'self'` with no inline scripts or `on*=` handler attributes anywhere — add new behaviour in `js/` files, never inline. Fonts are self-hosted (`font-src 'self'`), the service worker and manifest are same-origin (`worker-src 'self'`, `manifest-src 'self'`), and the only third party is the Spotify embed (`frame-src https://open.spotify.com`). `img-src` allows `data:` for the generated gallery placeholders and the portal's local photo preview.
+- **Vercel is the only host.** All pages use root-relative paths (`/css/...`, `/js/...`, `/assets/...`), so the custom 404 page renders correctly at any depth. Pages will not work if opened straight from disk (browsers refuse ES modules from `file://`) — test locally through a server, e.g. `python -m http.server 8000` and open `http://localhost:8000/`. That server does not apply `vercel.json` (CSP, the executives/gallery redirects, `no-cache` on `sw.js`), so check those on a Vercel preview deployment.
+- **Content-Security-Policy** (in `vercel.json`): `script-src 'self'` with no inline scripts or `on*=` handler attributes anywhere — add new behaviour in `js/` files, never inline. Fonts are self-hosted (`font-src 'self'`), the service worker and manifest are same-origin (`worker-src 'self'`, `manifest-src 'self'`), and the only third party is the Spotify embed (`frame-src https://open.spotify.com`). `img-src` allows `data:` for the portal's local photo preview.
 - **Styles are same-origin only** (`style-src 'self'`, no `'unsafe-inline'`): no `style="…"` attributes, `<style>` blocks or `setAttribute('style', …)` in any page, template or script — use a class in `css/styles.css` or `css/portal.css`. Values that really are computed at runtime (meter levels, progress bars) are written through the CSS object model, which CSP allows: put `data-pct="42"` on the element and call `applyStyleVars(container)` from `js/core.js`, or `el.style.setProperty('--pct', pct + '%')`. The one embedded stylesheet is in the **Download Patch Sheet** file, which is saved to the device and opened from disk, never served. `scripts/check-html.mjs` fails the build on any of these.
 - **Asset caching:** `/assets/*` is served `immutable` for one year. When replacing an image, save it under a **new file name** and update the references; overwriting an existing file leaves returning visitors on the old copy.
 - New third-party embeds (YouTube, forms, analytics) need a matching CSP entry in `vercel.json`, or the browser will block them.
 
 ## Offline & Install (Service Worker)
 
-- **What works offline:** every page, the Audio Portal, every ES module each page imports, the CSS, the font, logos and icons are saved on first visit. Plans, patches and notes were already stored in the browser (localStorage) and are never touched by the service worker.
+- **What works offline:** every page, the Crew Portal, every ES module each page imports, the CSS, the font, logos and icons are saved on first visit. Plans, patches and notes were already stored in the browser (localStorage) and are never touched by the service worker.
 - **Always fresh when online:** pages, CSS, JS and data are fetched from the network first (3–3.5 s timeout) and only fall back to the saved copy when the network fails, times out or returns a server error. On a connected-but-dead network, one timeout switches to saved copies for 30 s so the portal stays quick. A toast says "Offline — showing saved copy" when that happens. Files in `/assets/` are cache-first because they are immutable.
 - **Releasing:** no step is needed for normal content changes. When you add, remove or rename a file in `PRECACHE` (any new module counts), or want to purge old caches, bump `APP_VERSION` in `js/version.js` **and** `VERSION` in `sw.js` to match, then run `node scripts/check-release.mjs`. A missing precache file makes the new worker fail to install, and a missing module breaks a whole page offline.
 - **Never reuse an old script path for a module:** workers up to `agcm-v1.8.0` cached `/js/app.js`, `/js/portal.js`, `/data/config.js`, `/data/roles.js`, `/data/executives.js` and `/data/gallery.js` as classic scripts. On weak Wi-Fi an old worker could answer a module import at one of those paths with the stale classic file, so new modules always get new paths (`check-release` enforces this).
@@ -100,10 +99,15 @@ After adding, removing or renaming a file under `js/` or `data/`, run the releas
 - The downloaded standalone patch sheet never uses sprite icons: it must work when opened from a phone's Downloads folder.
 - WhatsApp copy text keeps its emojis (📍 ⏰ ❌): it is a chat message, not page UI.
 
-## Gallery (archived)
+## Event Setup Requests
 
-- No real photos exist yet, so the Gallery is out of the nav, the home page and `sitemap.xml`, and `vercel.json` sends `/gallery.html` to `/` with a temporary (307) redirect. `gallery.html`, `js/pages/gallery.js` and `data/content/gallery.js` stay in the repo, working. `scripts/check-release.mjs` lists it in `ARCHIVED_PAGES`, so it is exempt from the precache check (its modules must still exist).
-- **To bring it back:** remove the redirect from `vercel.json`, add the Gallery link to `NAV_LINKS` in `js/layout.js` (and the pages' `<noscript>` navs) and its `sitemap.xml` entry, remove it from `ARCHIVED_PAGES`, add `/gallery.html`, `/js/pages/gallery.js` and `/data/content/gallery.js` to `PRECACHE`, bump `APP_VERSION` and `VERSION`, and run `node scripts/check-release.mjs`.
+- The `#request` form on the home page never submits: CSP `form-action 'self'` would block a form posting to `mailto:`, and a plain submit would put the visitor's details into a URL. `js/pages/home.js` checks the required fields, then opens the visitor's email app with a pre-filled message to `SITE.contactEmail` (or copies the same text for WhatsApp). The fieldset is disabled until that script runs, and a `<noscript>` line gives the address instead.
+- Venue options come from `venues` in `data/hardware.js`, plus "Other venue".
+
+## Removed Pages (v1.11.0)
+
+- `executives.html` (full 15-officer roster) and the archived `gallery.html` were deleted with their modules and data; both are in git history. `vercel.json` keeps temporary (307) redirects for old links: `/executives.html` → `/#leadership`, `/gallery.html` → `/`.
+- Never reuse `/data/executives.js` or `/data/gallery.js` for a module (see `OLD_CLASSIC_PATHS`).
 
 ## Saved Portal Data (PortalState)
 
@@ -127,8 +131,8 @@ Run these before every release (Node 24, as in CI; Node 22.22+ also works. No in
 ```bash
 node scripts/check-release.mjs   # versions match, every active page's module graph is precached, modulepreload lists match
 node scripts/test-state.mjs      # PortalState: migration, multi-tab saves, backup restore
-node scripts/check-data.mjs      # dead ports, broken fader, faulty mix and open channels agree across data/hardware.js, docs/ARCHITECTURE.md, backend/schema.sql
-node scripts/check-html.mjs      # local links/assets/icons exist, ids and ARIA references resolve, CSP lint (no inline styles/scripts)
+node scripts/check-data.mjs      # dead ports, broken fader, faulty mix and open channels agree across data/hardware.js, docs/ARCHITECTURE.md, docs/database-schema-blueprint.sql
+node scripts/check-html.mjs      # local links/assets/icons exist, ids and ARIA references resolve, CSP lint (no inline styles/scripts), one contact email
 npx --yes html-validate@11.25.0 "*.html" "tools/*.html"   # HTML validity (rules in .htmlvalidate.json)
 ```
 

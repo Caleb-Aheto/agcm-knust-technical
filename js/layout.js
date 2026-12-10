@@ -10,11 +10,13 @@
 import { html, icon } from './core.js';
 import { APP_VERSION } from './version.js';
 import { PORTAL_PATH } from '../data/modules.js';
+import { SITE } from '../data/site.js';
 
+// Two-part site: the public department page and the crew's portal. Leadership and the setup
+// request are sections of the home page (/#leadership, /#request), not separate pages.
 export const NAV_LINKS = Object.freeze([
   { href: '/', slug: 'index', icon: 'house', label: 'Home' },
-  { href: '/executives.html', slug: 'executives', icon: 'users', label: 'Executives' },
-  { href: PORTAL_PATH, slug: 'foh-portal', icon: 'audio-lines', label: 'Audio Portal' }
+  { href: PORTAL_PATH, slug: 'foh-portal', icon: 'audio-lines', label: 'Crew Portal' }
 ]);
 
 const THEME_SEGMENTS = [
@@ -24,10 +26,10 @@ const THEME_SEGMENTS = [
     aria: 'Booth theme (dim, low-glare for a dark FOH desk)', title: 'Booth: dim, low-glare for a dark FOH desk' }
 ];
 
-export const CONTACT_EMAIL = 'agcmtechnicaldepartment2021@gmail.com';
+export const CONTACT_EMAIL = SITE.contactEmail;
 
 /* Which primary link is current? Supports .html and clean URLs. A 404 at any other path matches none
-   (so a 404 under /tools/ does not light up "Audio Portal"). */
+   (so a 404 under /tools/ does not light up "Crew Portal"). */
 export function activeSlug(pathname) {
   if (/\/tools\/foh-portal(\.html)?$/.test(pathname)) return 'foh-portal';
   const last = pathname.replace(/\/$/, '').split('/').pop() || 'index';

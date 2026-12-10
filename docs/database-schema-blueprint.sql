@@ -1,5 +1,6 @@
 -- AGCM - KNUST Technical Department Portal
 -- PostgreSQL Backend Blueprint for Java Spring Boot
+-- Blueprint only: nothing in the site reads this file (moved from backend/schema.sql in v1.11.0). Not deployed (.vercelignore).
 
 CREATE TABLE venues (
     id SERIAL PRIMARY KEY,
