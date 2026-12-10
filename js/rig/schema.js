@@ -17,7 +17,7 @@
      pa        { dsp { short, full, subHpfHz, crossoverHz, slope }, amp { model, channels, wattsPerChannel, inputTrimDb }, tops { model, aesWatts } }
      recording { app, interface, sampleRateHz, altSampleRateHz?, bitDepth, tapPoint, targetRmsDbfs, maxPeakDbfs, minFreeDiskGb }
      venues    { primary, midweek, list[], quickDistances[{ label, m }] }
-     crewRoles [{ role, person }]
+     crewRoles [{ id (slug: the roleId crew assignments are keyed by), role, person }]
    ========================================================= */
 export const RIG_SCHEMA = 'agcm-rig';
 export const RIG_SCHEMA_VERSION = 1;
@@ -226,9 +226,13 @@ export function validateRig(rig) {
   }
 
   // crew roles
-  if (list(rig.crewRoles, 'crewRoles')) rig.crewRoles.forEach((r, i) => {
-    if (!isObj(r) || !isStr(r.role) || typeof r.person !== 'string') err(`crewRoles[${i}]`, 'must be { role, person }');
-  });
+  if (list(rig.crewRoles, 'crewRoles')) {
+    rig.crewRoles.forEach((r, i) => {
+      if (!isObj(r) || !isStr(r.role) || typeof r.person !== 'string') { err(`crewRoles[${i}]`, 'must be { id, role, person }'); return; }
+      if (typeof r.id !== 'string' || !SLUG_RE.test(r.id)) err(`crewRoles[${i}].id`, 'must be a lowercase slug');
+    });
+    unique(rig.crewRoles.map(r => r?.id), 'crewRoles', 'id');
+  }
 
   return errors;
 }

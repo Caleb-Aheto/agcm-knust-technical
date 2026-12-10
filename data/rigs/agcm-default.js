@@ -362,11 +362,12 @@ export const AGCM_DEFAULT_RIG = {
     ]
   },
 
+  // id is the stable roleId that service-plan crew assignments are keyed by (keep ids stable).
   crewRoles: [
-    { role: 'FOH Console Engineer', person: 'Assigned FOH Console Lead' },
-    { role: 'Monitor / Stage Engineer', person: 'Assign Tech' },
-    { role: 'Stage / Mic Runner', person: 'Assign Runner' },
-    { role: 'Recording & Mastering Lead', person: 'Assign Tech' },
-    { role: 'Setup & Conveyance Lead', person: 'Assign Crew' }
+    { id: 'foh-engineer',     role: 'FOH Console Engineer',       person: 'Assigned FOH Console Lead' },
+    { id: 'monitor-engineer', role: 'Monitor / Stage Engineer',   person: 'Assign Tech' },
+    { id: 'mic-runner',       role: 'Stage / Mic Runner',         person: 'Assign Runner' },
+    { id: 'recording-lead',   role: 'Recording & Mastering Lead', person: 'Assign Tech' },
+    { id: 'setup-lead',       role: 'Setup & Conveyance Lead',    person: 'Assign Crew' }
   ]
 };

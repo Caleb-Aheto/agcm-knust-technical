@@ -19,7 +19,8 @@ import { CHANNELS, BEFORE_AFTER_DATA, MATRIX_ZONES } from '../../data/content/eq
 import { CHECKLIST_PHASES, RECORDING_CHECKLIST } from '../../data/content/checklists.js';
 import { DEFAULT_STRATEGIES, AUDITION_RACK_PRESETS } from '../../data/content/strategies.js';
 import { DEPT_DOCS } from '../../data/content/sops.js';
-import { LIMITS, STRATEGY_CATS, BACKUP_SCHEMA_VERSION, clipText, validateBackup } from './schema.js';
+import { LIMITS, STRATEGY_CATS, BACKUP_SCHEMA_VERSION, clipText } from './schema.js';
+import { validateBackup } from './migrate.js';
 import { PortalState } from './state.js';
 
 // Rig + site settings in one read-only view (hardware faults are derived in data/hardware.js).
@@ -229,6 +230,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
 
     function saveEvents() {
       portalState.update({ eventsList, activeEventId });
+      // Adopt the stored copy: PortalState fills in new cue ids, crew roleIds and the plan's rigId.
+      eventsList = portalState.get('eventsList', eventsList);
     }
 
     function renderPlanner() {
@@ -1327,7 +1330,7 @@ ${outLines.join('\n')}`;
     function closeImportModal() { const m = document.getElementById('modal-import'); m.hidden = true; }
     // All-or-nothing restore: validate the whole backup first; apply only if there are zero errors.
     function confirmImportJSON() {
-      const result = validateBackup(document.getElementById('import-json-textarea').value, eventsList);
+      const result = validateBackup(document.getElementById('import-json-textarea').value, eventsList, { currentRigs: portalState.rigs() });
       if (!result.ok) {
         showImportErrors(result.errors, result.warnings);
         showToast(`Backup rejected — ${result.errors.length} problem${result.errors.length === 1 ? '' : 's'} found. Nothing was changed.`);

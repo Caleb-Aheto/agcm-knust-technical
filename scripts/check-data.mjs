@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /* =========================================================
-   AGCM - KNUST hardware-fault consistency check (developer-only; not deployed — see .vercelignore).
+   AGCM - KNUST rig data & hardware-fault consistency check (developer-only; not deployed — see .vercelignore).
    No dependencies.  Usage:  node scripts/check-data.mjs        (exit code 1 on any failure)
 
    The built-in rig preset data/rigs/agcm-default.js (faults.deadInputs, faults.brokenFaders,
    faults.faultyBuses) is the single source of truth for the rig's faults; it is read here through the
    data/hardware.js compatibility layer. This check fails when:
+   0. data/rigs/agcm-default.js is not a valid agcm-rig preset (js/rig/schema.js validateRig() reports any
+      error), is not registered as the built-in "agcm-default" rig (js/rig/presets.js), or any {…} content
+      token — in the preset's own text or in a data/content/ module built for it — does not resolve.
    1. data/hardware.js logs an "[AGCM config]" warning while deriving the rig (a working channel on a
       dead port, a faulty bus that still feeds an output, an unresolved {token} in the preset).
    2. docs/ARCHITECTURE.md's Fault-Bypass Rules disagree with it: dead AudioLink ports, the broken
@@ -31,6 +34,44 @@ const expandRanges = s => String(s).split(/,|\band\b/).map(x => x.trim()).filter
   return nums(part);
 });
 const show = a => `[${a.join(', ')}]`;
+
+const load = rel => import(pathToFileURL(path.join(ROOT_DIR, rel)).href);
+
+// ── 0. The built-in preset against the rig schema, and every content token against the derived rig ──
+{
+  const { AGCM_DEFAULT_RIG } = await load('data/rigs/agcm-default.js');
+  const { validateRig, RIG_SCHEMA, RIG_SCHEMA_VERSION } = await load('js/rig/schema.js');
+  const { deriveRig } = await load('js/rig/derive.js');
+  const { findUnresolved } = await load('js/rig/tokens.js');
+  const { BUILT_IN_RIGS, DEFAULT_RIG_ID } = await load('js/rig/presets.js');
+  const FILE = 'data/rigs/agcm-default.js';
+  const rigErrors = validateRig(AGCM_DEFAULT_RIG);
+  rigErrors.forEach(e => errors.push(`${FILE}: ${e}`));
+  if (AGCM_DEFAULT_RIG.id !== 'agcm-default' || AGCM_DEFAULT_RIG.builtIn !== true) errors.push(`${FILE}: must have id "agcm-default" and builtIn: true`);
+  if (DEFAULT_RIG_ID !== AGCM_DEFAULT_RIG.id || BUILT_IN_RIGS[DEFAULT_RIG_ID] !== AGCM_DEFAULT_RIG) errors.push(`js/rig/presets.js: "${DEFAULT_RIG_ID}" is not registered as the built-in ${FILE}`);
+  if (!rigErrors.length) {
+    notes.push(`${FILE}: valid ${RIG_SCHEMA} v${RIG_SCHEMA_VERSION} preset (${AGCM_DEFAULT_RIG.channels.length} channels, ${AGCM_DEFAULT_RIG.buses.length} buses, ${AGCM_DEFAULT_RIG.outputs.length} outputs)`);
+    const rig = deriveRig(AGCM_DEFAULT_RIG);
+    const own = findUnresolved({ channels: rig.channels, buses: rig.buses, outputs: rig.outputs, eqPresets: rig.eqPresets });
+    own.forEach(u => errors.push(`${FILE}: unresolved token at ${u.path}: ${u.text}`));
+    rig.warnings.filter(w => w.startsWith('unresolved')).forEach(w => errors.push(`${FILE}: ${w}`));
+    let tokenCount = 0;
+    for (const rel of ['data/content/checklists.js', 'data/content/strategies.js', 'data/content/sops.js', 'data/content/defaults.js', 'data/content/eq-guides.js']) {
+      const tokenWarnings = [];
+      const warn = console.warn;
+      console.warn = (...args) => { tokenWarnings.push(args.join(' ')); };
+      let built;
+      try { built = (await load(rel)).buildContent(rig); } finally { console.warn = warn; }
+      [...new Set(tokenWarnings)].forEach(w => errors.push(`${rel}: ${w}`));
+      const left = findUnresolved(built);
+      left.forEach(u => errors.push(`${rel}: unresolved token at ${u.path}: ${u.text}`));
+      const { TEMPLATES } = await load(rel);
+      tokenCount += (JSON.stringify(TEMPLATES).match(/\{(?:ch|port|bus|out|dca|fault|rig):[^{}\s]+\}/g) || []).length;
+      if (!tokenWarnings.length && !left.length) notes.push(`${rel}: every content token resolves for ${rig.id}`);
+    }
+    notes.push(`content tokens: ${tokenCount} placeholders checked, 0 unresolved expected`);
+  }
+}
 
 // ── 1. Source of truth, with its own derivation warnings captured ──
 const warnings = [];

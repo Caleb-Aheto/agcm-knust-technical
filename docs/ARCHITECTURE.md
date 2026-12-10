@@ -119,15 +119,16 @@ js/layout.js            header + footer template, NAV_LINKS, active link
 js/site.js              renderLayout() first, then theme switch, lightbox, nav auto-hide, SW registration
 js/pages/home.js        home page entry (imports site.js): showcase figures, setup request, leadership
 js/portal/main.js       portal entry (imports site.js first)
-js/portal/schema.js     validators shared by saved state and JSON backups
-js/portal/migrate.js    one-time move from the pre-v1.9 keys
-js/portal/state.js      PortalState
+js/portal/schema.js     validators shared by saved state and JSON backups (schemaVersion 2)
+js/portal/migrate.js    pre-v1.9 keys → document, v1 → v2 upgrade, validateBackup()
+js/portal/state.js      PortalState (+ rig helpers and the v1-shaped compatibility view)
 data/modules.js         portal module registry (home cards, rail, mobile bar)
 data/site.js            site identity, contact email + privacy screen (imported by js/layout.js)
 data/rigs/agcm-default.js  built-in rig preset (agcm-rig v1): channels, ports, buses, outputs, DCAs, faults, EQ/patch presets, PA, recording, venues, crew
 js/rig/schema.js        validateRig(): the agcm-rig v1 schema
 js/rig/derive.js        deriveRig(): live patch, stagebox map, fault summary, bus/output routing (deep-frozen)
 js/rig/tokens.js        {ch:…} {port:…} {bus:…} {out:…} {dca:…} {fault:…} {rig:…} placeholders and resolveContent()
+js/rig/presets.js       built-in rig registry, saved-preset helpers, "agcm-rig" preset file export/import
 data/hardware.js        compatibility layer: DEFAULT_RIG plus the legacy RIG/FAULTS/SNAKE_MAP/… shape
 data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles, leadership
 ```
@@ -139,6 +140,8 @@ data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles
 - **Preset** (`data/rigs/*.js`): pure data validated by `validateRig()` in `js/rig/schema.js`. `channels[]` lists every console channel 1..N with a stable `id` (token reference, e.g. `lead-vocal`, `bv1`, `open-18`), its saved-state `key` (legacy ids such as `lv`, `ch11`: never change them) and the stagebox `port` patched to it (`homePort` when deliberately soft-patched elsewhere). `faults` names dead stagebox inputs, broken faders and faulty bus ids. Preset text may use tokens; `deriveRig()` resolves them.
 - **Derivation** (`deriveRig()` in `js/rig/derive.js`): a channel on a dead port loses it (`port: null`, `blockedPort`); an open slot stays open, any other channel is flagged `rerouted` and a warning is returned (`data/hardware.js` logs it as `[AGCM config]`, which fails `check-data`). It also builds the per-port stagebox map (ACTIVE/SPARE/DEAD), healthy/spare/active port lists, open console channels, direct-run and soft-patch text, bus labels and routing, DCA channel numbers and patch presets as channel numbers. The result is deep-frozen.
 - **Tokens** (`js/rig/tokens.js`): `{ch:bv1..bv6}` → `22–27`, `{ch:kick-in|pad}` → `01`, `{port:playback}` → `29`, `{port:playback|home}` → `32`, `{bus:subs}` → `MIX 1` (`|name`, `|num`, `{bus:all}`), `{out:subs}` → `C` (`|name`, `{out:all}`), `{dca:bv}` → `BV DCA` (`|ch`), `{fault:deadPorts}`, `{rig:pa.dsp.short}` (`|bullets` for lists). An unresolvable token is left visible and reported as `[AGCM tokens]`, never dropped.
+- **Crew roles:** `crewRoles[]` carry a stable `id` (`foh-engineer`, `mic-runner`, …); service-plan crew assignments are keyed by it (`roleId`).
+- **Presets** (`js/rig/presets.js`): built-in presets (`BUILT_IN_RIGS`, today only `agcm-default`) live in code and are never copied into saved state. Saved presets always have `builtIn: false`; a built-in id or `builtIn: true` can never be saved over, imported over or deleted (`duplicateRigPreset()` makes an editable copy). Preset files are `{ "format": "agcm-rig", "formatVersion": 1, "exportedAt", "preset": {…} }`; import is strict (any schema error rejects the file, a newer `formatVersion` is refused) and never overwrites: a taken id becomes `my-rig-2`, a taken name `My Rig (2)`.
 - **Tests:** `scripts/test-rig.mjs` checks the preset against the schema and against the real rig it was migrated from, `deriveRig()` on the default and edited rigs, every token type, the compatibility layer, and that every content module resolves with zero placeholders and contains no hard-coded channel/port/bus/output numbers.
 
 ### Shared header and footer
@@ -147,23 +150,26 @@ data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles
 - The portal keeps its steady top bar through `<body data-steady-nav>`, which `js/site.js` reads; the layout code does not touch it.
 
 ### PortalState (`agcm_portal_state`)
-- One JSON document: `{ stateVersion: 1, schemaVersion: 1, app, appVersion, savedAt, …sections }`. The sections are exactly the backup sections (`eventsList`, `activeEventId`, `checkedItems`, `recCheckedItems`, `customStrategies`, `gearInventory`, `selectedServiceChannels`, `channelEqOverrides`, `masteringState`, `calcState`, `recCalcState`, `handoverNotes`) plus `prefs` (view, channel, EQ ghost, filters, before/after key, Audition preset). An export is the same document with `exportedAt`.
-- **Validation:** `schema.js` has one validator per section. Loading uses lenient mode (invalid fields are dropped and reported; the original document is kept once in `agcm_sanitize_backup_v1`). Import uses strict mode (any error rejects the whole backup). A bad preference only ever produces a warning.
+- One JSON document: `{ stateVersion: 2, schemaVersion: 2, app, appVersion, savedAt, …sections }`. The sections are exactly the backup sections (`rigs`, `rigState`, `eventsList`, `activeEventId`, `checkedItems`, `recCheckedItems`, `customStrategies`, `gearInventory`, `masteringState`, `calcState`, `recCalcState`, `handoverNotes`) plus `prefs` (view, channel, EQ ghost, filters, before/after key, Audition preset). An export is the same document with `exportedAt`.
+- **Rigs:** `rigs = { activeRigId: "agcm-default", presets: {} }` (saved presets only). `rigState[rigId] = { selectedChannels: [channel id…], eqOverrides: { [channel id]: { hpf, gains, freqs, qs } } }`, so each rig keeps its own patch selection and EQ edits. Channel ids are checked against that rig's own channel list and the recording track count against the active rig's channel count, never a fixed 1–32.
+- **Plans:** every plan has a `rigId`, every cue a stable `id` and every crew row a `roleId`. Missing ones are filled deterministically (cue `cue-N`, roleId from the rig's crew role with the same label, else the label slugged); malformed or duplicate ones reject a backup and are replaced on load.
+- **Compatibility view:** until the portal UI is rig-aware, `get/set/exportDocument` still accept `selectedServiceChannels` (channel numbers) and `channelEqOverrides` (legacy keys) and map them to `rigState` of the active rig. Nothing is stored under those names.
+- **Validation:** `schema.js` has one validator per section; `rigs` is validated first so the rest can check against it. Loading uses lenient mode (invalid fields are dropped and reported; the original document is kept once in `agcm_sanitize_backup_v1`). Import uses strict mode (any error rejects the whole backup). A bad preference only ever produces a warning.
 - **Saves:** `update(patch)` re-reads the stored document, replaces only the patched sections, skips the write when nothing changed, and verifies the write by reading it back. If storage is full or blocked, the portal keeps working from memory.
 - **Other tabs:** a `storage` event on `agcm_portal_state` reloads the state and re-renders. While a text field has focus, the refresh waits until it loses focus, so typing is never overwritten.
 - **Not in PortalState:** `agcm_theme` (read by `theme-init.js` before any module runs) and `agcm_portal_auth_v1` (privacy-screen unlock: never exported or restored).
 
 ### Migration (`migrate.js`, runs on every portal load)
-1. If `agcm_portal_state` is valid, use it. Old keys found next to it (a tab still on v1.8) are appended to `agcm_legacy_backup_v1` and removed, never merged.
-2. Otherwise, if old keys exist: append their **raw** values to `agcm_legacy_backup_v1` → build the document (old key names map to sections; `agcm_note_*` wins over `note-*`; the checklist filter `SDU` becomes `CRITICAL`) → write it and read it back → only then remove the old keys. Any failed step removes nothing (and removes a half-written document), so the move is retried on the next load.
+1. If `agcm_portal_state` is valid, use it. A **v1 document** is first upgraded to v2: its raw text is appended to `agcm_legacy_backup_v1` (reason `schema-v1-to-v2`) → `selectedServiceChannels` (numbers) and `channelEqOverrides` (legacy keys, e.g. `ch11` → `snare-top`, `ch28` → `snare-bottom`) become `rigState["agcm-default"]` by channel id, plans get `rigId: "agcm-default"`, cue ids and roleIds → the v2 document is written and read back. If the backup cannot be written the v1 document is left alone; if the v2 write fails it is put back. Old keys found next to a document (a tab still on v1.8) are appended to `agcm_legacy_backup_v1` and removed, never merged.
+2. Otherwise, if old keys exist: append their **raw** values to `agcm_legacy_backup_v1` → build the document (v1 shape, then upgraded to v2) (old key names map to sections; `agcm_note_*` wins over `note-*`; the checklist filter `SDU` becomes `CRITICAL`) → write it and read it back → only then remove the old keys. Any failed step removes nothing (and removes a half-written document), so the move is retried on the next load.
 3. An unreadable `agcm_portal_state` is copied into the backup before it is rebuilt.
 - The backup keeps up to 20 entries, never drops the first, and skips an entry identical to the last. Running the migration twice is a no-op.
-- Old JSON backups (no `schemaVersion`, or `schemaVersion: 1` from v1.8) restore through Import JSON; `schemaVersion` above 1 is rejected.
+- Old JSON backups (no `schemaVersion`, or `schemaVersion: 1` from v1.8–v1.12) are upgraded to v2 and restore through Import JSON; they keep the saved rigs and merge into `rigState` rig by rig. `schemaVersion` above 2 is rejected. A document written by a newer portal is backed up (`newer-schema-vN`) before this portal cleans it.
 
 ### Service worker and modules
 - Every module of every active page is precached; one missing file would break the whole graph offline. `scripts/check-release.mjs` fails if any is missing, if a page's `modulepreload` list differs from its graph, if `VERSION` does not equal `'agcm-v' + APP_VERSION`, or if a module sits at a path that `agcm-v1.8.0` or earlier cached as a classic script (`OLD_CLASSIC_PATHS`). Archived pages (`ARCHIVED_PAGES`, empty since v1.11.0) are exempt from the precache rule only.
 - **Mixed caches:** all modules have new paths, so a v1.8.0 worker can never answer a module import with a stale classic file. On lie-fi an old worker may still serve its own saved v1.8.0 page with its own saved classic scripts, which is consistent; the next good load picks up v1.9.0, and any old keys that copy writes are handled by step 1 of the migration.
 
 ### Testing
-- `node scripts/check-release.mjs` and `node scripts/test-state.mjs` (Node's built-in test runner; a fake localStorage with quota, failure and read-back faults).
+- `node scripts/check-release.mjs` and `node scripts/test-state.mjs` (Node's built-in test runner; a fake localStorage with quota, failure and read-back faults): pre-v1.9 migration, v1 → v2 upgrade, multi-rig isolation, backups and preset files. `node scripts/check-data.mjs` also validates `agcm-default` against `js/rig/schema.js` and fails on any unresolved content token.
 - Browser checks need a local server that applies `vercel.json` headers (CSP, `no-cache` on `sw.js`) so the service worker and CSP behave as in production. Keep such a server outside the repository.

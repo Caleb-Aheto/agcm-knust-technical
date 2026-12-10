@@ -159,7 +159,7 @@ test('PA, recording, venues, crew roles, EQ and patch presets are all carried ov
   assert.equal(R.venues.primary, 'Great Hall');
   assert.equal(R.venues.midweek, 'Independence Hall Dining Hall');
   assert.equal(R.crewRoles.length, 5);
-  assert.deepEqual(defaults.DEFAULT_CREW_ROLES, R.crewRoles.map(r => ({ ...r })));
+  assert.deepEqual(defaults.DEFAULT_CREW_ROLES, R.crewRoles.map(r => ({ roleId: r.id, role: r.role, person: r.person })));
   // Every EQ guide entry has its curve in the rig, and every rig curve belongs to a guide entry.
   assert.deepEqual(Object.keys(R.eqPresets).sort(), Object.keys(eqGuides.TEMPLATES.CHANNELS).sort());
   assert.equal(Object.keys(R.eqPresets).length, 32);

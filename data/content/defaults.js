@@ -3,8 +3,8 @@
    Written as templates: every rig number or name is a {token} (js/rig/tokens.js) resolved against the
    rig, never a literal. TEMPLATES holds the raw text; buildContent(rig) resolves it for any rig, and
    the named exports are built for the built-in rig (data/hardware.js → DEFAULT_RIG), which is what
-   the portal reads today. Event, cue and gear ids are saved-state keys: keep them stable even where
-   they mention a channel number.
+   the portal reads today. Event, cue and gear ids and crew roleIds are saved-state keys: keep them
+   stable even where they mention a channel number. Each plan's rigId is the rig it was built for.
    ========================================================= */
 import { DEFAULT_RIG } from '../hardware.js';
 import { resolveContent } from '../../js/rig/tokens.js';
@@ -20,19 +20,19 @@ const DEFAULT_EVENTS_TEMPLATE = [
     time: 'Call: 06:30 AM • Start: 08:30 AM',
     notes: 'Verify Physical {rig:stagebox.brand} Patch ({fault:directPatch}; {fault:softPatch}; Ports {fault:deadPorts} BROKEN) and 15-sec vocal scratch check.',
     crew: [
-      { role: 'FOH Console Engineer', person: 'Assigned FOH Console Lead' },
-      { role: 'Monitor / Stage Engineer', person: 'Assign Tech' },
-      { role: 'Stage / Mic Runner', person: 'Assign Runner' },
-      { role: 'Recording & Mastering Lead', person: 'Assign Tech' },
-      { role: 'Setup & Conveyance Lead', person: 'Assign Crew' },
-      { role: 'Power / Amp Rack', person: 'Assign Power Tech' }
+      { roleId: 'foh-engineer', role: 'FOH Console Engineer', person: 'Assigned FOH Console Lead' },
+      { roleId: 'monitor-engineer', role: 'Monitor / Stage Engineer', person: 'Assign Tech' },
+      { roleId: 'mic-runner', role: 'Stage / Mic Runner', person: 'Assign Runner' },
+      { roleId: 'recording-lead', role: 'Recording & Mastering Lead', person: 'Assign Tech' },
+      { roleId: 'setup-lead', role: 'Setup & Conveyance Lead', person: 'Assign Crew' },
+      { roleId: 'power-tech', role: 'Power / Amp Rack', person: 'Assign Power Tech' }
     ],
     cues: [
-      { time: '06:30 AM', seg: 'Rig Power-Up & Line Check', lead: 'Technical Crew', audio: '{rig:pa.dsp.short} {rig:pa.dsp.crossoverHz}Hz check, 15s vocal scratch test, Ø on Snare Btm / Tom 1 / Floor Tom / Bass', media: 'Verify Capture multitrack & truck unload', status: 'Done' },
-      { time: '08:30 AM', seg: 'Opening Prayer & Intercession', lead: 'Prayer Lead', audio: 'Unmute Pastor (Ch {ch:pastor}) / Lead Vocal (Ch {ch:lead-vocal}); keep {dca:bv} muted', media: 'Record clean speech stem; check stage handoffs', status: 'Upcoming' },
-      { time: '08:50 AM', seg: 'Praise & Worship', lead: 'Worship Team', audio: 'Unmute Full Band (Ch {ch:kick-in..loops}) + LV (Ch {ch:lead-vocal}) + BVs (Ch {ch:bv1..bv6}); balance Main/Aux Keys', media: 'Monitor multitrack peaks; prep post-service mix', status: 'Upcoming' },
-      { time: '09:35 AM', seg: 'Word / Sermon', lead: 'Speaker', audio: 'Mute {dca:bv} & Band; focus Pastor (Ch {ch:pastor}) EQ + Comp', media: 'Mark sermon track split for editing/mastering', status: 'Upcoming' },
-      { time: '10:30 AM', seg: 'Altar Call & Ministry', lead: 'Pastor + Main Keys', audio: 'Main Keys (Ch {ch:keys-main}) Soft Pad + Pastor (Ch {ch:pastor}) / LV (Ch {ch:lead-vocal})', media: 'Stop Capture safely; prep cable coiling & conveyance', status: 'Upcoming' }
+      { id: 'cue-1', time: '06:30 AM', seg: 'Rig Power-Up & Line Check', lead: 'Technical Crew', audio: '{rig:pa.dsp.short} {rig:pa.dsp.crossoverHz}Hz check, 15s vocal scratch test, Ø on Snare Btm / Tom 1 / Floor Tom / Bass', media: 'Verify Capture multitrack & truck unload', status: 'Done' },
+      { id: 'cue-2', time: '08:30 AM', seg: 'Opening Prayer & Intercession', lead: 'Prayer Lead', audio: 'Unmute Pastor (Ch {ch:pastor}) / Lead Vocal (Ch {ch:lead-vocal}); keep {dca:bv} muted', media: 'Record clean speech stem; check stage handoffs', status: 'Upcoming' },
+      { id: 'cue-3', time: '08:50 AM', seg: 'Praise & Worship', lead: 'Worship Team', audio: 'Unmute Full Band (Ch {ch:kick-in..loops}) + LV (Ch {ch:lead-vocal}) + BVs (Ch {ch:bv1..bv6}); balance Main/Aux Keys', media: 'Monitor multitrack peaks; prep post-service mix', status: 'Upcoming' },
+      { id: 'cue-4', time: '09:35 AM', seg: 'Word / Sermon', lead: 'Speaker', audio: 'Mute {dca:bv} & Band; focus Pastor (Ch {ch:pastor}) EQ + Comp', media: 'Mark sermon track split for editing/mastering', status: 'Upcoming' },
+      { id: 'cue-5', time: '10:30 AM', seg: 'Altar Call & Ministry', lead: 'Pastor + Main Keys', audio: 'Main Keys (Ch {ch:keys-main}) Soft Pad + Pastor (Ch {ch:pastor}) / LV (Ch {ch:lead-vocal})', media: 'Stop Capture safely; prep cable coiling & conveyance', status: 'Upcoming' }
     ]
   },
   {
@@ -43,15 +43,15 @@ const DEFAULT_EVENTS_TEMPLATE = [
     time: 'Call: 05:00 PM • Start: 06:30 PM',
     notes: 'Compact band setup (Kick In, Snare Top, Rack Tom 1, Floor Tom, Bass, Electric Guitar, Main/Aux Keys, Pastor, LV + BVs).',
     crew: [
-      { role: 'FOH Console Engineer', person: 'Assigned FOH Console Lead' },
-      { role: 'Stage / Mic Runner', person: 'Assign Runner' },
-      { role: 'Recording & Mastering Lead', person: 'Assign Tech' },
-      { role: 'Setup & Conveyance Lead', person: 'Assign Crew' }
+      { roleId: 'foh-engineer', role: 'FOH Console Engineer', person: 'Assigned FOH Console Lead' },
+      { roleId: 'mic-runner', role: 'Stage / Mic Runner', person: 'Assign Runner' },
+      { roleId: 'recording-lead', role: 'Recording & Mastering Lead', person: 'Assign Tech' },
+      { roleId: 'setup-lead', role: 'Setup & Conveyance Lead', person: 'Assign Crew' }
     ],
     cues: [
-      { time: '05:00 PM', seg: 'Soundcheck & Color-Tape Check', lead: 'Technical Crew', audio: 'Verify LV (Ch {ch:lead-vocal}) & BVs (Ch {ch:bv1..bv4}) + Main Keys (Ch {ch:keys-main}) gain', media: 'Confirm Capture armed & mic cases accounted for', status: 'Upcoming' },
-      { time: '06:30 PM', seg: 'Worship Session', lead: 'Worship Team', audio: 'LV (Ch {ch:lead-vocal}) + BVs (Ch {ch:bv1..bv4}) + Main Keys (Ch {ch:keys-main}) + Bass (Ch {ch:bass})', media: 'Record stereo + multitrack stems for mastering', status: 'Upcoming' },
-      { time: '07:10 PM', seg: 'Bible Study / Word', lead: 'Minister', audio: 'Pastor Mic (Ch {ch:pastor}) + Main Keys muted', media: 'Split sermon track; pack spare mics after service', status: 'Upcoming' }
+      { id: 'cue-1', time: '05:00 PM', seg: 'Soundcheck & Color-Tape Check', lead: 'Technical Crew', audio: 'Verify LV (Ch {ch:lead-vocal}) & BVs (Ch {ch:bv1..bv4}) + Main Keys (Ch {ch:keys-main}) gain', media: 'Confirm Capture armed & mic cases accounted for', status: 'Upcoming' },
+      { id: 'cue-2', time: '06:30 PM', seg: 'Worship Session', lead: 'Worship Team', audio: 'LV (Ch {ch:lead-vocal}) + BVs (Ch {ch:bv1..bv4}) + Main Keys (Ch {ch:keys-main}) + Bass (Ch {ch:bass})', media: 'Record stereo + multitrack stems for mastering', status: 'Upcoming' },
+      { id: 'cue-3', time: '07:10 PM', seg: 'Bible Study / Word', lead: 'Minister', audio: 'Pastor Mic (Ch {ch:pastor}) + Main Keys muted', media: 'Split sermon track; pack spare mics after service', status: 'Upcoming' }
     ]
   }
 ];
@@ -75,8 +75,8 @@ export function buildContent(rig) {
   const snakeStatus = rig.faults.deadPorts.length ? 'Needs Attention' : 'Healthy';
   gear.forEach(g => { if (g.status === 'auto') g.status = snakeStatus; });
   return {
-    DEFAULT_CREW_ROLES: rig.crewRoles.map(r => ({ ...r })),
-    DEFAULT_EVENTS: resolveContent(SOURCE, DEFAULT_EVENTS_TEMPLATE, rig),
+    DEFAULT_CREW_ROLES: rig.crewRoles.map(r => ({ roleId: r.id, role: r.role, person: r.person })),
+    DEFAULT_EVENTS: resolveContent(SOURCE, DEFAULT_EVENTS_TEMPLATE, rig).map(e => ({ ...e, rigId: rig.id })),
     DEFAULT_GEAR: gear
   };
 }
