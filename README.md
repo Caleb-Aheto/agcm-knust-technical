@@ -9,7 +9,7 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
 
 ## Project Structure
 
-- `index.html` — The public site, one page: hero, core audio pillars (What We Do), the sound-reinforcement & recording showcase (`#showcase`, rig figures and venues from `data/hardware.js`, Spotify player), the event setup request form (`#request`), weekly services, Leadership & Contact (`#leadership`, `data/content/leadership.js`) and a single Crew Portal link.
+- `index.html` — The public site, one page: hero, core audio pillars (What We Do), the sound-reinforcement & recording showcase (`#showcase`, rig figures and venues from the rig via `data/hardware.js`, Spotify player), the event setup request form (`#request`), weekly services, Leadership & Contact (`#leadership`, `data/content/leadership.js`) and a single Crew Portal link.
 - `404.html` is the only other public page. `executives.html` and `gallery.html` were removed in v1.11.0; `vercel.json` redirects `/executives.html` to `/#leadership` and `/gallery.html` to `/` so old shared links still land somewhere useful.
 - `404.html` — Custom 404 page (`noindex, nofollow`).
 - `tools/foh-portal.html` — The Crew Portal: internal 10-module audio engineering workspace (`noindex, nofollow`). The modules, their order, icons and labels come from `data/modules.js`, which builds the portal's desktop rail and mobile module bar:
@@ -32,8 +32,9 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
   - `js/pages/home.js` — The home page: showcase figures, the setup-request form (it composes an email; the form never submits) and Leadership & Contact. `404.html` loads `js/site.js` directly.
   - `js/portal/` — The Audio Portal: `main.js` (the workspace), `state.js` (`PortalState`), `schema.js` (validation shared by saved state and JSON backups) and `migrate.js` (the one-time move from the old storage keys).
 - `js/theme-init.js` — Tiny synchronous `<head>` script on every page that applies the saved theme (or the device's light/dark preference on a first visit) before first paint. It is the only classic (non-module) script, kept external so the CSP needs no `'unsafe-inline'` scripts.
-- `data/` — Editable content as ES modules: `hardware.js` (rig and faults), `site.js` (site identity and privacy screen), `modules.js` (portal module registry) and `content/` (SOPs, strategies, checklists, EQ guides, default plans and gear, roles, leadership).
-- `scripts/` — Developer-only Node checks (`check-release.mjs`, `test-state.mjs`, `check-data.mjs`, `check-html.mjs`). Not deployed.
+- `data/` — Editable content as ES modules: `rigs/agcm-default.js` (the built-in rig preset: console, stagebox, channels, buses, outputs, DCAs, faults, EQ/patch presets, PA, recording, venues, crew), `hardware.js` (compatibility layer that derives it for the portal), `site.js` (site identity and privacy screen), `modules.js` (portal module registry) and `content/` (SOPs, strategies, checklists, EQ guides, default plans and gear, roles, leadership).
+- `js/rig/` — The rig engine: `schema.js` (agcm-rig v1 validation), `derive.js` (`deriveRig()`: live patch, faults, routing) and `tokens.js` (`{ch:…}`, `{port:…}`, `{bus:…}`, `{out:…}`, `{dca:…}` placeholders used by the content templates).
+- `scripts/` — Developer-only Node checks (`check-release.mjs`, `test-state.mjs`, `test-rig.mjs`, `check-data.mjs`, `check-html.mjs`). Not deployed.
 - `docs/` — `ARCHITECTURE.md` and `database-schema-blueprint.sql` (a PostgreSQL blueprint for a possible future sync service; nothing in the site uses it). Not deployed.
 - `sw.js` & `manifest.webmanifest` — Offline support and "Add to Home Screen" install (opens the Crew Portal). See **Offline & Install** below.
 - `assets/` — `logo-88` / `logo-224` (WebP + PNG fallback) for the nav and home crest, `logo-952.webp` for the lightbox, `og-image.png` (1200×630) for social previews, plus favicons. `assets/icons/` holds the install icons (192, 512 and a maskable 512) made from `logo.png`, the original master, plus `ui-v1.svg`, the UI icon sprite (Lucide, ISC; see **Icons** below). `assets/fonts/` holds the self-hosted Inter variable font (Latin subset) and its SIL Open Font License.
@@ -43,7 +44,7 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
 
 Every data file is an ES module: keep the `export const …` line and edit the values inside it.
 
-1. **Console, Venues & Faults (`data/hardware.js`)**: console model, primary venue, campus venues, snake map and outputs. `deadSnakePorts` (plus `brokenFaderCh` and `brokenMix`) is the **single source of truth** for broken hardware: healthy ports, the snake grid, open console channels, patch presets, patch sheets, WhatsApp lists and checklist text are all derived from it.
+1. **Rig: Console, Channels, Outputs, Venues & Faults (`data/rigs/agcm-default.js`)**: console, AudioLink stagebox, the 32-channel input list (each channel's stagebox `port`), buses (MIX 1–8), outputs (A–H), DCAs, EQ and patch presets, PA, recording settings, venues and crew roles. `faults.deadInputs` (plus `faults.brokenFaders` and `faults.faultyBuses`) is the **single source of truth** for broken hardware: healthy ports, the snake grid, open console channels, patch presets, patch sheets, WhatsApp lists and checklist text are all derived from it. Do not edit `data/hardware.js`; it only re-exports the derived rig. Content text in `data/content/` writes rig numbers as tokens (`Ch {ch:lead-vocal}`, `Ports {port:bv1..bv6}`, `{bus:subs} → Out {out:subs}`), never as literals; `node scripts/test-rig.mjs` fails on a literal or an unresolved token.
 2. **Site Identity, Contact & Privacy Screen (`data/site.js`)**: the site URL, department name, `contactEmail` (the only place the department address is written in code: footer, Leadership contact and setup requests all read it), the setup-request email subject, and the privacy-screen settings (`accessGate`). The pages' `<noscript>` fallbacks repeat the address as plain text; `scripts/check-html.mjs` fails if they drift.
 3. **Portal Modules (`data/modules.js`)**: label, title, icon, colour and description of each of the 10 modules. Order here is the order everywhere (rail, mobile bar, arrow keys). Each `id` must match a `<section id="view-…">` in `tools/foh-portal.html`.
 4. **Portal Content (`data/content/`)**: `sops.js` (department documents), `strategies.js` (mixing strategies and Audition presets), `checklists.js` (soundcheck and recording checklists), `eq-guides.js` (channel EQ guides, before/after data, frequency zones), `defaults.js` (default crew roles, plans and gear log).
@@ -102,7 +103,7 @@ After adding, removing or renaming a file under `js/` or `data/`, run the releas
 ## Event Setup Requests
 
 - The `#request` form on the home page never submits: CSP `form-action 'self'` would block a form posting to `mailto:`, and a plain submit would put the visitor's details into a URL. `js/pages/home.js` checks the required fields, then opens the visitor's email app with a pre-filled message to `SITE.contactEmail` (or copies the same text for WhatsApp). The fieldset is disabled until that script runs, and a `<noscript>` line gives the address instead.
-- Venue options come from `venues` in `data/hardware.js`, plus "Other venue".
+- Venue options come from `venues.list` in `data/rigs/agcm-default.js` (via `data/hardware.js`), plus "Other venue".
 
 ## Removed Pages (v1.11.0)
 
@@ -131,7 +132,8 @@ Run these before every release (Node 24, as in CI; Node 22.22+ also works. No in
 ```bash
 node scripts/check-release.mjs   # versions match, every active page's module graph is precached, modulepreload lists match
 node scripts/test-state.mjs      # PortalState: migration, multi-tab saves, backup restore
-node scripts/check-data.mjs      # dead ports, broken fader, faulty mix and open channels agree across data/hardware.js, docs/ARCHITECTURE.md, docs/database-schema-blueprint.sql
+node scripts/test-rig.mjs        # rig engine: agcm-default schema + migration accuracy, deriveRig faults/ports, tokens, zero unresolved placeholders in content
+node scripts/check-data.mjs      # dead ports, broken fader, faulty mix and open channels agree across data/rigs/agcm-default.js, docs/ARCHITECTURE.md, docs/database-schema-blueprint.sql
 node scripts/check-html.mjs      # local links/assets/icons exist, ids and ARIA references resolve, CSP lint (no inline styles/scripts), one contact email
 npx --yes html-validate@11.25.0 "*.html" "tools/*.html"   # HTML validity (rules in .htmlvalidate.json)
 ```

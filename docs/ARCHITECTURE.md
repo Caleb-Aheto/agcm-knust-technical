@@ -35,7 +35,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 
 ### 2.2 Smart Stagebox Auto-Patch Allocator
 - Automatically maps stage inputs to healthy AudioLink stagebox ports and StudioLive 32SX faders.
-- **Fault-Bypass Rules** (single source of truth: `deadSnakePorts`, `brokenFaderCh` and `brokenMix` in `data/hardware.js`; everything else, including the snake grid, patch presets, patch sheets, the WhatsApp list and checklist text, is derived from those values):
+- **Fault-Bypass Rules** (single source of truth: `faults.deadInputs`, `faults.brokenFaders` and `faults.faultyBuses` in the built-in rig preset `data/rigs/agcm-default.js`; everything else, including the snake grid, patch presets, patch sheets, the WhatsApp list and checklist text, is derived from those values):
   - **Dead AudioLink Ports:** `18, 19, 20, 21, 30, 31, 32` (ports 18–21 and 30–32)
   - **Broken Console Fader:** `Fader 18`
   - **Faulty Console Output:** `MIX 2`
@@ -124,12 +124,22 @@ js/portal/migrate.js    one-time move from the pre-v1.9 keys
 js/portal/state.js      PortalState
 data/modules.js         portal module registry (home cards, rail, mobile bar)
 data/site.js            site identity, contact email + privacy screen (imported by js/layout.js)
-data/hardware.js        rig, snake map, outputs; derives healthy ports and fault text once
+data/rigs/agcm-default.js  built-in rig preset (agcm-rig v1): channels, ports, buses, outputs, DCAs, faults, EQ/patch presets, PA, recording, venues, crew
+js/rig/schema.js        validateRig(): the agcm-rig v1 schema
+js/rig/derive.js        deriveRig(): live patch, stagebox map, fault summary, bus/output routing (deep-frozen)
+js/rig/tokens.js        {ch:…} {port:…} {bus:…} {out:…} {dca:…} {fault:…} {rig:…} placeholders and resolveContent()
+data/hardware.js        compatibility layer: DEFAULT_RIG plus the legacy RIG/FAULTS/SNAKE_MAP/… shape
 data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles, leadership
 ```
 - Each page has one `<script type="module" src="…">` and a `<link rel="modulepreload">` for every module in its static import graph, so the graph downloads in parallel (no import waterfall). Modules are deferred and run before `DOMContentLoaded`, in strict mode, with no globals. Only static, relative imports are used: no bare specifiers, query strings or `import()`.
 - **CSP:** module scripts are ordinary same-origin scripts under `script-src 'self'`; no policy change was needed. Module requests are CORS-mode same-origin requests, which the service worker handles like any other `.js`.
-- **Data before render:** `data/hardware.js` derives the healthy ports, fault ranges and formatted lists once when it is first imported; every content file imports the result, so checklist text, presets and patch sheets always match `deadSnakePorts`.
+- **Data before render:** `data/hardware.js` runs `deriveRig()` on `data/rigs/agcm-default.js` once when it is first imported and re-exports the result (`DEFAULT_RIG`) plus the legacy shape the portal reads. Content files (`checklists`, `strategies`, `sops`, `defaults`, `eq-guides`) are templates: every channel, port, bus, output, DCA, fault and rig name is a `{token}`, and each module's `buildContent(rig)` resolves them, so text, presets and patch sheets always match the rig. Their named exports are `buildContent(DEFAULT_RIG)`; `TEMPLATES` keeps the raw text.
+
+### Rig engine (`agcm-rig` v1)
+- **Preset** (`data/rigs/*.js`): pure data validated by `validateRig()` in `js/rig/schema.js`. `channels[]` lists every console channel 1..N with a stable `id` (token reference, e.g. `lead-vocal`, `bv1`, `open-18`), its saved-state `key` (legacy ids such as `lv`, `ch11`: never change them) and the stagebox `port` patched to it (`homePort` when deliberately soft-patched elsewhere). `faults` names dead stagebox inputs, broken faders and faulty bus ids. Preset text may use tokens; `deriveRig()` resolves them.
+- **Derivation** (`deriveRig()` in `js/rig/derive.js`): a channel on a dead port loses it (`port: null`, `blockedPort`); an open slot stays open, any other channel is flagged `rerouted` and a warning is returned (`data/hardware.js` logs it as `[AGCM config]`, which fails `check-data`). It also builds the per-port stagebox map (ACTIVE/SPARE/DEAD), healthy/spare/active port lists, open console channels, direct-run and soft-patch text, bus labels and routing, DCA channel numbers and patch presets as channel numbers. The result is deep-frozen.
+- **Tokens** (`js/rig/tokens.js`): `{ch:bv1..bv6}` → `22–27`, `{ch:kick-in|pad}` → `01`, `{port:playback}` → `29`, `{port:playback|home}` → `32`, `{bus:subs}` → `MIX 1` (`|name`, `|num`, `{bus:all}`), `{out:subs}` → `C` (`|name`, `{out:all}`), `{dca:bv}` → `BV DCA` (`|ch`), `{fault:deadPorts}`, `{rig:pa.dsp.short}` (`|bullets` for lists). An unresolvable token is left visible and reported as `[AGCM tokens]`, never dropped.
+- **Tests:** `scripts/test-rig.mjs` checks the preset against the schema and against the real rig it was migrated from, `deriveRig()` on the default and edited rigs, every token type, the compatibility layer, and that every content module resolves with zero placeholders and contains no hard-coded channel/port/bus/output numbers.
 
 ### Shared header and footer
 - Pages ship `<header class="topnav" data-layout="header">` and `<footer class="foot" data-layout="footer">` shells holding only a `<noscript>` fallback. `renderLayout()` fills them once and marks them `data-rendered`.

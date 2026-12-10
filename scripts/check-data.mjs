@@ -3,9 +3,11 @@
    AGCM - KNUST hardware-fault consistency check (developer-only; not deployed — see .vercelignore).
    No dependencies.  Usage:  node scripts/check-data.mjs        (exit code 1 on any failure)
 
-   data/hardware.js is the single source of truth for the rig's faults. This check fails when:
-   1. data/hardware.js logs an "[AGCM config]" warning while deriving its fault data (a SNAKE_MAP
-      entry or a preferred port that disagrees with deadSnakePorts).
+   The built-in rig preset data/rigs/agcm-default.js (faults.deadInputs, faults.brokenFaders,
+   faults.faultyBuses) is the single source of truth for the rig's faults; it is read here through the
+   data/hardware.js compatibility layer. This check fails when:
+   1. data/hardware.js logs an "[AGCM config]" warning while deriving the rig (a working channel on a
+      dead port, a faulty bus that still feeds an output, an unresolved {token} in the preset).
    2. docs/ARCHITECTURE.md's Fault-Bypass Rules disagree with it: dead AudioLink ports, the broken
       fader, the faulty mix, soft patches, spare ports and the console channels left open.
    3. docs/database-schema-blueprint.sql's hardware_faults seed disagrees with it: one 'Port N' DEAD row per dead
@@ -93,7 +95,7 @@ notes.push(`data/hardware.js: dead ports ${FAULTS.deadPortRanges}, broken fader 
     if (!sameList(faulty, [mix])) errors.push(`${FILE}: FAULTY rows ${show(faulty)}, data/hardware.js has [${mix}]`);
     const other = rows.filter(r => !['DEAD', 'BROKEN', 'FAULTY'].includes(r.status));
     other.forEach(r => errors.push(`${FILE}: unexpected fault status "${r.status}" for "${r.item}"`));
-    if (!/KEEP IN SYNC with data\/hardware\.js/.test(sql)) errors.push(`${FILE}: the seed comment must point at data/hardware.js`);
+    if (!/KEEP IN SYNC with data\/rigs\/agcm-default\.js/.test(sql)) errors.push(`${FILE}: the seed comment must point at data/rigs/agcm-default.js`);
     if (!errors.some(e => e.startsWith(FILE))) notes.push(`${FILE}: hardware_faults seed matches (${rows.length} rows)`);
   }
 }
@@ -104,4 +106,4 @@ if (errors.length) {
   console.error(`\ncheck-data: ${errors.length} problem(s).`);
   process.exit(1);
 }
-console.log(`\ncheck-data: OK — ${dead.length} dead ports, fader ${fader}, ${mix} agree across data/hardware.js, docs/ARCHITECTURE.md and docs/database-schema-blueprint.sql.`);
+console.log(`\ncheck-data: OK — ${dead.length} dead ports, fader ${fader}, ${mix} agree across data/rigs/agcm-default.js (via data/hardware.js), docs/ARCHITECTURE.md and docs/database-schema-blueprint.sql.`);
