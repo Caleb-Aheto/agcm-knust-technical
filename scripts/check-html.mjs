@@ -14,7 +14,7 @@
    4. CSP lint (style-src 'self', script-src 'self'), over every page, every served script and sw.js:
       no style="" attributes, no setAttribute('style'), no <style> element, no on*= handler attributes,
       no inline <script> and no javascript: URLs. The only allowed <style> is the one in the downloadable
-      patch sheet (js/portal/main.js), which is saved to disk and never served. vercel.json must not
+      patch sheet (js/portal/modules/rig-patch.js), which is saved to disk and never served. vercel.json must not
       allow 'unsafe-inline' or 'unsafe-eval'.
    5. Offline page: sw.js's generated offline HTML loads the precached /css/styles.css and nothing inline.
    6. Contact email: data/site.js (SITE.contactEmail) is the only script that spells out the department
@@ -28,7 +28,7 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SITE_ORIGIN = 'https://agcm-knust-technical.vercel.app';
 const SPRITE = 'assets/icons/ui-v1.svg';
 // The downloadable patch sheet embeds its own stylesheet (opened from disk, no CSP there).
-const STYLE_ELEMENT_ALLOWED = { 'js/portal/main.js': 1 };
+const STYLE_ELEMENT_ALLOWED = { 'js/portal/modules/rig-patch.js': 1 };
 
 const errors = [];
 const notes = [];

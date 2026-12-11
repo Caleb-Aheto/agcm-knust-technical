@@ -25,7 +25,7 @@ import { BEFORE_AFTER_DATA, CHANNELS } from '../../data/content/eq-guides.js';
 import { CHECKLIST_PHASES, RECORDING_CHECKLIST } from '../../data/content/checklists.js';
 import { DEFAULT_STRATEGIES, AUDITION_RACK_PRESETS } from '../../data/content/strategies.js';
 import { ROLES } from '../../data/content/roles.js';
-import { PORTAL_MODULE_IDS } from '../../data/modules.js';
+import { PORTAL_MODULE_IDS, resolvePortalRoute } from '../../data/modules.js';
 import {
   DEFAULT_RIG_ID, MAX_SAVED_RIGS, emptyRigs, isBuiltInRigId, getRigPreset, deriveRigCached, derivedRigFor, savedPresetProblems
 } from '../rig/presets.js';
@@ -398,6 +398,8 @@ function vPrefs(v, path, ctx) {
   const out = {};
   Object.entries(v).forEach(([k, val]) => {
     if (!PREF_RULES[k]) { ctx.warnings.push(`${path}: ignored unknown preference "${String(k).slice(0, 40)}"`); return; }
+    // A module id of an earlier layout (e.g. "mastering", "matrix") is kept as the module that holds it now.
+    if (k === 'view' && typeof val === 'string' && !PREF_RULES.view(val)) val = (resolvePortalRoute(val) || {}).view ?? val;
     if (!PREF_RULES[k](val)) { ctx.warnings.push(`${path}.${k}: ignored invalid value`); return; }
     out[k] = val;
   });

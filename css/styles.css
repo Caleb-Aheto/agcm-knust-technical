@@ -807,46 +807,6 @@ html[data-theme=dark] .leader-role { background: rgba(99, 102, 241, .18); border
   padding: 4px 2px;
 }
 
-/* ── Step 6: Lightbox Carousel Controls & Smooth Tab-Switch Animations ── */
-@keyframes tabPanelIn {
-  from { opacity: 0; transform: translateY(6px) scale(.992); }
-  to   { opacity: 1; transform: none; }
-}
-.tab-anim { animation: tabPanelIn .24s var(--ease-spring) both; }
-
-.modal-nav-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.modal-caption {
-  color: #f8fafc;
-  font-size: .84rem;
-  font-weight: 700;
-  text-align: center;
-  max-width: min(88vw, 520px);
-}
-.modal-step-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 980px;
-  min-height: 38px;
-  padding: 6px 14px;
-  font-size: .8rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background .15s, transform .15s var(--ease-spring);
-}
-.modal-step-btn:hover { background: rgba(255, 255, 255, 0.28); }
-.modal-step-btn:active { transform: scale(.96); }
-.modal-step-btn[hidden] { display: none !important; }
-
 /* ── 3-state theme control: Light / Dark / Booth (Apple concentric geometry: R_outer=18px, Pad=3px, R_inner=15px) ──
    The active segment is styled from <html data-theme / data-tone>, which js/theme-init.js sets before first paint,
    so the control never flashes the wrong state. js/site.js keeps aria-checked / roving tabindex in sync. */

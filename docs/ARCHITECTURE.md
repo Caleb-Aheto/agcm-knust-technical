@@ -98,7 +98,8 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 - `icon(name)` (in `js/core.js`) returns trusted markup through `rawHTML()` and only accepts `[a-z0-9-]` names. It is never used in the downloaded standalone patch sheet, which has to work without the site.
 
 ### Portal module tabs
-- The desktop rail is a WAI-ARIA tablist (`aria-orientation="vertical"`), with automatic activation: ↑/↓ and ←/→ move and switch, Home/End jump to the ends, and roving `tabindex` makes Tab enter on the selected module. The 10 `<section>`s are `role="tabpanel"` labelled by their tab.
+- The desktop rail is a WAI-ARIA tablist (`aria-orientation="vertical"`), with automatic activation: ↑/↓ and ←/→ move and switch, Home/End jump to the ends, and roving `tabindex` makes Tab enter on the selected module. The 7 `<section>`s are `role="tabpanel"` labelled by their tab (since v1.15.0; there were 10 before).
+- The merged tools (Recording & Mastering, Reference) have a "Jump to" bar rendered from the module's `sections` in `data/modules.js`; a jump scrolls to the section and writes its id to the hash (`#ref-masking`), so the link can be shared.
 - The mobile module grid is a menu of buttons, not tabs; the active one carries `aria-current="true"`.
 ### Removed pages (v1.11.0)
 - `gallery.html` and `executives.html` were deleted. `vercel.json` `redirects` runs before static files, so `/gallery.html` answers 307 → `/` and `/executives.html` answers 307 → `/#leadership`. With the service worker in place, a navigation `fetch` returns an opaque redirect that the browser follows; it is never cached. Offline, either path gets the worker's "You're offline" page.
@@ -116,13 +117,17 @@ js/theme-init.js        classic, synchronous, in <head>: theme before first pain
 js/version.js           APP_VERSION (sw.js VERSION must be 'agcm-v' + APP_VERSION)
 js/core.js              $, store, html/rawHTML/escapeHTML, icon, downloadBlob, toast, attachReveal
 js/layout.js            header + footer template, NAV_LINKS, active link
-js/site.js              renderLayout() first, then theme switch, lightbox, nav auto-hide, SW registration
+js/site.js              renderLayout() first, then theme switch, logo lightbox, nav auto-hide, SW registration
 js/pages/home.js        home page entry (imports site.js): showcase figures, setup request, leadership
-js/portal/main.js       portal entry (imports site.js first)
+js/portal/main.js       portal entry + shared state / render coordinator (imports site.js first)
+js/portal/helpers.js    pure helpers shared by main.js and the tool modules (pad2, fault text, venue select…)
+js/portal/modules/*.js  one controller per tool: planner, rig-patch, channels, soundcheck,
+                        recording-mastering, reference, gear
+js/portal/rig-editor.js active-rig bar + Rig Editor UI (created by modules/rig-patch.js)
 js/portal/schema.js     validators shared by saved state and JSON backups (schemaVersion 2)
 js/portal/migrate.js    pre-v1.9 keys → document, v1 → v2 upgrade, validateBackup()
 js/portal/state.js      PortalState (+ rig helpers and the v1-shaped compatibility view)
-data/modules.js         portal module registry (home cards, rail, mobile bar)
+data/modules.js         portal tool registry (rail, mobile bar, section jump bars, legacy hash routes)
 data/site.js            site identity, contact email + privacy screen (imported by js/layout.js)
 data/rigs/agcm-default.js  built-in rig preset (agcm-rig v1): channels, ports, buses, outputs, DCAs, faults, EQ/patch presets, PA, recording, venues, crew
 js/rig/schema.js        validateRig(): the agcm-rig v1 schema
@@ -135,6 +140,13 @@ data/content/*.js       defaults, eq-guides, checklists, strategies, sops, roles
 - Each page has one `<script type="module" src="…">` and a `<link rel="modulepreload">` for every module in its static import graph, so the graph downloads in parallel (no import waterfall). Modules are deferred and run before `DOMContentLoaded`, in strict mode, with no globals. Only static, relative imports are used: no bare specifiers, query strings or `import()`.
 - **CSP:** module scripts are ordinary same-origin scripts under `script-src 'self'`; no policy change was needed. Module requests are CORS-mode same-origin requests, which the service worker handles like any other `.js`.
 - **Data before render:** `data/hardware.js` runs `deriveRig()` on `data/rigs/agcm-default.js` once when it is first imported and re-exports the result (`DEFAULT_RIG`) plus the legacy shape the home page reads. The portal (`js/portal/main.js`) no longer uses that legacy shape: it reads the ACTIVE rig from `PortalState.activeRig()` and calls each content module's `buildContent(rig)` itself, and re-renders the rig-dependent parts (channel buttons and groups, EQ band rack, stagebox grid, patch presets, colour-tape cards, `data-cfg-tpl` text) when the active rig changes. Content files (`checklists`, `strategies`, `sops`, `defaults`, `eq-guides`) are templates: every channel, port, bus, output, DCA, fault and rig name is a `{token}`, and each module's `buildContent(rig)` resolves them, so text, presets and patch sheets always match the rig. Their named exports are `buildContent(DEFAULT_RIG)`; `TEMPLATES` keeps the raw text.
+
+### Portal: 7 tools, one coordinator (v1.15.0)
+- **Tools:** Planner (`#planner`), Rig & Patch (`#patch`), Channels (`#channels`), Soundcheck (`#checklist`), Recording & Mastering (`#recording`: `#rec-capture`, `#rec-mastering`), Reference (`#reference`: `#ref-audio`, `#ref-masking`, `#ref-calculators`, `#ref-strategies`) and Gear (`#gear`). They replace the 10 modules of v1.14 (Mixing & Mastering + Recording & Editing merged; Audio Reference, Frequency Masking, Venue Calculators and the strategy vault merged; the measured RMS / peak chart moved into Channels).
+- **Coordinator (`js/portal/main.js`):** loads `PortalState`, derives the active rig, builds content and `CFG`, creates one controller per tool from `js/portal/modules/` in registry order, and passes each a shared `ctx` (`portalState`, `toast`, live getters `rig` / `content` / `CFG` / `rigSignature` / `currentView`, plus `getActiveEvent()`, `switchView()`, `applyRigChange()` and `loadChannelEditor()`). It owns navigation and hash routing, the `[data-cfg-tpl]` text, backup export/restore, print sheets, the privacy screen, and one delegated listener per event type.
+- **Tool contract:** a controller returns `{ id, init?, readState?, readPrefs?, renderRig?, render?, onShow?, onThemeChange?, exportState?, printHeader?, actions?, inputActions?, changeActions? }`. `readState` / `readPrefs` re-read the tool's own PortalState sections and preferences; `renderRig` redraws what comes from the rig; `render` redraws saved data; `exportState` returns the sections a JSON backup needs; `printHeader(kind, …)` returns the print-only header for a sheet it owns (patch → rig-patch, cues → planner) or `null`. Action tables are merged by name; a name defined twice is logged as an error.
+- **Lifecycle:** load → every `readState`; start → `init`, `[data-cfg-tpl]` + every `renderRig`, privacy screen, every `render`, then the first view. Another tab saving, a restored backup or a Rig Editor save re-derives the rig and runs `readState` (and `readPrefs` where relevant), `renderRig` (only when the rig changed) and `render` on every tool.
+- **Routing:** `resolvePortalRoute(id)` in `data/modules.js` maps a module id, an in-page section id or a legacy id (`LEGACY_PORTAL_ROUTES`: `mastering`, `mixing`, `editing`, `forensics`, `audio-reference`, `matrix`, `masking`, `calculators`, `strategies`, `sop`, `soundcheck`, `rig`, `eq`) to `{ view, section }`. The first view comes from the hash, then the saved `view` preference, then the Planner; an unknown hash keeps the current view, so no link opens a blank panel. `schema.js` maps a legacy saved `view` to its new module instead of dropping it.
 
 ### Rig engine (`agcm-rig` v1)
 - **Preset** (`data/rigs/*.js`): pure data validated by `validateRig()` in `js/rig/schema.js`. `channels[]` lists every console channel 1..N with a stable `id` (token reference, e.g. `lead-vocal`, `bv1`, `open-18`), its saved-state `key` (legacy ids such as `lv`, `ch11`: never change them) and the stagebox `port` patched to it (`homePort` when deliberately soft-patched elsewhere). `faults` names dead stagebox inputs, broken faders and faulty bus ids. Preset text may use tokens; `deriveRig()` resolves them.

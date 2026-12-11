@@ -144,13 +144,24 @@ section[id^="view-"].active-view { display: block; }
 .stack-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; }
 .stack-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.5rem; }
 .inset-top { padding-top: .5rem; }
+/* Merged modules (v1.15): in-page sections, their jump bar and a header action cluster that wraps instead of
+   overflowing (the patch download row used to spill ~30–56 px past its card at 1024–1100 px). */
+.portal-subsection { scroll-margin-top: 5.5rem; }
+.portal-subsection > :not([hidden]) ~ :not([hidden]) { margin-top: 2rem; }
+.portal-subsection + .portal-subsection { padding-top: 2rem; border-top: 1px solid var(--border-light); }
+.subsection-title { margin-top: .25rem; font-size: 1.25rem; line-height: 1.75rem; font-weight: 800; }
+@media (min-width: 768px) { .subsection-title { font-size: 1.5rem; line-height: 2rem; } }
+.section-jump { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.section-jump:empty { display: none; }
+.panel-actions { min-width: 0; }
+@media (min-width: 1024px) { .panel-actions { justify-content: flex-end; } }
 .inset-top-sm { padding-top: .25rem; }
 .view-head { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
 @media (min-width: 768px) { .view-head { flex-direction: row; align-items: flex-end; } }
 .panel-head { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-light); border-color: var(--border-light); }
 @media (min-width: 1024px) { .panel-head { flex-direction: row; align-items: center; } }
 .panel-head-lg { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border-light); border-color: var(--border-light); }
-@media (min-width: 1024px) { .panel-head-lg { flex-direction: row; align-items: center; } }
+@media (min-width: 1280px) { .panel-head-lg { flex-direction: row; align-items: center; } } /* 1280, not 1024: the no-shrink stats grid spilled past the card at 1024–1150 px */
 .panel-head-sm { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-light); border-color: var(--border-light); }
 @media (min-width: 640px) { .panel-head-sm { flex-direction: row; align-items: center; } }
 .panel-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border-light); border-color: var(--border-light); }
@@ -498,14 +509,16 @@ html[data-theme=dark] .state-danger { color: #fda4af; }
 .page-title.portal-banner__title { font-size: clamp(1.35rem, 2.6vw, 1.75rem); }
 .portal-banner__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .portal-rail-foot .rail-foot-btn { justify-content: center; font-size: .75rem; }
-#portal-workspace-col { min-width: 0; }
+/* overflow-x: clip (not hidden: no scroll container, so nothing sticky breaks) keeps the 18 px slide-in of a
+   switched module from briefly widening the page on phones. Wide tables scroll inside .table-scroll. */
+#portal-workspace-col { min-width: 0; overflow-x: clip; }
 .portal-gate-card .pills { margin-bottom: 0; }
 /* The hidden username field (for password managers) is [hidden], so .stack-3 skips it; keep the 12px it used to add. */
 #portal-gate-form > input[hidden] + * { margin-top: .75rem; }
 
 /* v7 Layout Polish: Calculator readouts, SOP tape cards & Pro-Q canvas */
-#view-calculators .dept-subtle-box { padding: 12px 10px; }
-#view-sop .dept-subtle-box .row-between { flex-wrap: wrap; gap: 6px; }
+#ref-calculators .dept-subtle-box { padding: 12px 10px; }
+#view-gear .dept-subtle-box .row-between { flex-wrap: wrap; gap: 6px; }
 .theme-star { font-size: .92rem; line-height: 1; }
 
 /* ── Shared portal panels & warnings ── */

@@ -16,7 +16,7 @@
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
 // Must equal 'agcm-v' + APP_VERSION in js/version.js (a classic worker cannot import it); scripts/check-release.mjs enforces this.
-const VERSION = 'agcm-v1.14.0';
+const VERSION = 'agcm-v1.15.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -40,6 +40,14 @@ const PRECACHE = [
   '/js/portal/migrate.js',
   '/js/portal/state.js',
   '/js/portal/rig-editor.js',
+  '/js/portal/helpers.js',
+  '/js/portal/modules/planner.js',
+  '/js/portal/modules/rig-patch.js',
+  '/js/portal/modules/channels.js',
+  '/js/portal/modules/soundcheck.js',
+  '/js/portal/modules/recording-mastering.js',
+  '/js/portal/modules/reference.js',
+  '/js/portal/modules/gear.js',
   '/data/modules.js',
   '/data/site.js',
   '/data/rigs/agcm-default.js',

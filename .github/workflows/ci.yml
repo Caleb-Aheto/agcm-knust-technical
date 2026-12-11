@@ -39,11 +39,24 @@ jobs:
           path: ~/.npm
           key: npm-html-validate-${{ env.HTML_VALIDATE_VERSION }}-${{ runner.os }}
 
-      - name: Syntax check every script (node --check)
+      # There is no package.json, so a plain `node --check file.js` parses as a classic script and misses
+      # module-only errors (e.g. a duplicate import binding). Browser ES modules under js/ and data/ are
+      # therefore checked with --input-type=module; the classic scripts (the service worker and the
+      # first-paint theme bootstrap, loaded without type="module") and *.mjs keep the plain check.
+      - name: Syntax check every script (ES modules as modules, classic scripts as scripts)
         run: |
           status=0
+          CLASSIC_RE='^(sw\.js|js/theme-init\.js)$'
+          # Guard: any page loading a /js/ or /data/ file as a classic <script> must be listed above.
+          while IFS= read -r src; do
+            [[ "$src" =~ $CLASSIC_RE ]] || { echo "::error::$src is loaded as a classic <script>; add it to CLASSIC_RE"; status=1; }
+          done < <(grep -hoE '<script src="/(js|data)/[^"]+"' *.html tools/*.html | sed -E 's#.*src="/##; s#"$##' | sort -u)
           while IFS= read -r f; do
-            node --check "$f" || { echo "::error file=$f::node --check failed"; status=1; }
+            if [[ "$f" =~ ^(js|data)/.*\.js$ && ! "$f" =~ $CLASSIC_RE ]]; then
+              node --input-type=module --check < "$f" || { echo "::error file=$f::ES module syntax check failed"; status=1; }
+            else
+              node --check "$f" || { echo "::error file=$f::node --check failed"; status=1; }
+            fi
           done < <(git ls-files '*.js' '*.mjs')
           exit $status
 

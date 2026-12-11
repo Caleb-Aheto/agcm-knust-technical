@@ -12,25 +12,24 @@ Official website and internal FOH audio engineering portal for the **Assemblies 
 - `index.html` — The public site, one page: hero, core audio pillars (What We Do), the sound-reinforcement & recording showcase (`#showcase`, rig figures and venues from the rig via `data/hardware.js`, Spotify player), the event setup request form (`#request`), weekly services, Leadership & Contact (`#leadership`, `data/content/leadership.js`) and a single Crew Portal link.
 - `404.html` is the only other public page. `executives.html` and `gallery.html` were removed in v1.11.0; `vercel.json` redirects `/executives.html` to `/#leadership` and `/gallery.html` to `/` so old shared links still land somewhere useful.
 - `404.html` — Custom 404 page (`noindex, nofollow`).
-- `tools/foh-portal.html` — The Crew Portal: internal 10-module audio engineering workspace (`noindex, nofollow`). The modules, their order, icons and labels come from `data/modules.js`, which builds the portal's desktop rail and mobile module bar:
-  1. `#planner` — Service Planner
-  2. `#channels` — Channels (32-input Fat Channel & full 4-band Parametric EQ with Gain, Freq & Q)
-  3. `#checklist` — Soundcheck
-  4. `#patch` — Patch (AudioLink 32×8 Snake & Console Patch)
-  5. `#mastering` — Mixing & Mastering
-  6. `#recording` — Recording & Editing (PreSonus Capture 32-track USB recording + Adobe Audition post-production)
-  7. `#matrix` — Frequency Masking (Octave Allocation & Complementary EQ)
-  8. `#forensics` — Audio Reference
-  9. `#calculators` — Venue Calculators
-  10. `#sop` — Gear
+- `tools/foh-portal.html` — The Crew Portal: internal 7-tool audio engineering workspace (`noindex, nofollow`). The tools, their order, icons, labels and in-page sections come from `data/modules.js`, which builds the portal's desktop rail, mobile module bar and section jump bars. Every channel, port, bus and fault shown comes from the **active rig** (built-in `agcm-default` or an editable preset made in the Rig Editor):
+  1. `#planner` — Planner (service plans, crew roster, live cue sheet)
+  2. `#patch` — Rig & Patch (active-rig bar + Rig Editor, stagebox and console patch, event channel selector, patch sheet downloads)
+  3. `#channels` — Channels (channel strip, parametric EQ with Gain, Freq & Q for the rig's EQ band count, measured reference levels)
+  4. `#checklist` — Soundcheck
+  5. `#recording` — Recording & Mastering: `#rec-capture` (PreSonus Capture recording + Adobe Audition post-production) and `#rec-mastering` (live FOH mixing + broadcast loudness simulator)
+  6. `#reference` — Reference: `#ref-audio` (Audio Reference Lab), `#ref-masking` (Frequency Masking), `#ref-calculators` (Venue Calculators) and `#ref-strategies` (Strategy Vault)
+  7. `#gear` — Gear (mic colour-tape standard, swap recovery, equipment log, handbooks)
+
+  Hashes of the old 10-module layout still work: `#mastering`/`#mixing` → `#rec-mastering`, `#forensics` → `#ref-audio`, `#matrix`/`#masking` → `#ref-masking`, `#calculators` → `#ref-calculators`, `#sop` → `#gear` (full list: `LEGACY_PORTAL_ROUTES` in `data/modules.js`). A saved "last module" preference from the old layout opens the module that holds it now.
 - `css/styles.css` & `css/portal.css` — Zero-CDN stylesheets using the Royal Indigo & Ministry Gold palette (WCAG AA compliant Light / Dark / Booth themes, print sheets, reduced-motion safe).
 - `js/` — Native ES modules (`<script type="module">`), no build step and no bundler:
   - `js/version.js` — `APP_VERSION`, the one release number (must match `VERSION` in `sw.js`; see **Release Checks & Tests**).
   - `js/core.js` — Shared helpers: escaping `html` template, `icon()`, `store` (safe localStorage), `downloadBlob()`, `toast()`.
   - `js/layout.js` — The shared header (brand, nav, theme switch) and footer, rendered from one template on every page.
-  - `js/site.js` — Site-wide behaviour: theme control, lightbox, nav auto-hide, offline toast and service-worker registration.
+  - `js/site.js` — Site-wide behaviour: theme control, logo lightbox, nav auto-hide, offline toast and service-worker registration.
   - `js/pages/home.js` — The home page: showcase figures, the setup-request form (it composes an email; the form never submits) and Leadership & Contact. `404.html` loads `js/site.js` directly.
-  - `js/portal/` — The Audio Portal: `main.js` (the workspace), `state.js` (`PortalState`), `schema.js` (schemaVersion 2 validation shared by saved state and JSON backups) and `migrate.js` (the move from the old storage keys, the v1 → v2 upgrade and backup restore).
+  - `js/portal/` — The Crew Portal: `main.js` (the shared state / render coordinator: active rig, navigation and hash routing, delegated events, backup, print, privacy screen), `modules/` (one controller per tool: `planner.js`, `rig-patch.js`, `channels.js`, `soundcheck.js`, `recording-mastering.js`, `reference.js`, `gear.js`), `helpers.js` (small shared helpers), `rig-editor.js` (active-rig bar and Rig Editor UI), `state.js` (`PortalState`), `schema.js` (schemaVersion 2 validation shared by saved state and JSON backups) and `migrate.js` (the move from the old storage keys, the v1 → v2 upgrade and backup restore).
 - `js/theme-init.js` — Tiny synchronous `<head>` script on every page that applies the saved theme (or the device's light/dark preference on a first visit) before first paint. It is the only classic (non-module) script, kept external so the CSP needs no `'unsafe-inline'` scripts.
 - `data/` — Editable content as ES modules: `rigs/agcm-default.js` (the built-in rig preset: console, stagebox, channels, buses, outputs, DCAs, faults, EQ/patch presets, PA, recording, venues, crew), `hardware.js` (compatibility layer that derives it for the portal), `site.js` (site identity and privacy screen), `modules.js` (portal module registry) and `content/` (SOPs, strategies, checklists, EQ guides, default plans and gear, roles, leadership).
 - `js/rig/` — The rig engine: `schema.js` (agcm-rig v1 validation), `derive.js` (`deriveRig()`: live patch, faults, routing) and `tokens.js` (`{ch:…}`, `{port:…}`, `{bus:…}`, `{out:…}`, `{dca:…}` placeholders used by the content templates) and `presets.js` (built-in rigs, saved presets, `agcm-rig` preset file export/import).
@@ -46,7 +45,7 @@ Every data file is an ES module: keep the `export const …` line and edit the v
 
 1. **Rig: Console, Channels, Outputs, Venues & Faults (`data/rigs/agcm-default.js`)**: console, AudioLink stagebox, the 32-channel input list (each channel's stagebox `port`), buses (MIX 1–8), outputs (A–H), DCAs, EQ and patch presets, PA, recording settings, venues and crew roles. `faults.deadInputs` (plus `faults.brokenFaders` and `faults.faultyBuses`) is the **single source of truth** for broken hardware: healthy ports, the snake grid, open console channels, patch presets, patch sheets, WhatsApp lists and checklist text are all derived from it. Do not edit `data/hardware.js`; it only re-exports the derived rig. Content text in `data/content/` writes rig numbers as tokens (`Ch {ch:lead-vocal}`, `Ports {port:bv1..bv6}`, `{bus:subs} → Out {out:subs}`), never as literals; `node scripts/test-rig.mjs` fails on a literal or an unresolved token.
 2. **Site Identity, Contact & Privacy Screen (`data/site.js`)**: the site URL, department name, `contactEmail` (the only place the department address is written in code: footer, Leadership contact and setup requests all read it), the setup-request email subject, and the privacy-screen settings (`accessGate`). The pages' `<noscript>` fallbacks repeat the address as plain text; `scripts/check-html.mjs` fails if they drift.
-3. **Portal Modules (`data/modules.js`)**: label, title, icon, colour and description of each of the 10 modules. Order here is the order everywhere (rail, mobile bar, arrow keys). Each `id` must match a `<section id="view-…">` in `tools/foh-portal.html`.
+3. **Portal Tools (`data/modules.js`)**: label, title, icon, colour, description and optional in-page `sections` of each of the 7 tools, plus `LEGACY_PORTAL_ROUTES` for old hashes. Order here is the order everywhere (rail, mobile bar, arrow keys). Each `id` must match a `<section id="view-…">` in `tools/foh-portal.html`, each section `id` an element inside it, and each tool has a controller in `js/portal/modules/` (registered in `FACTORIES` in `js/portal/main.js`).
 4. **Portal Content (`data/content/`)**: `sops.js` (department documents), `strategies.js` (mixing strategies and Audition presets), `checklists.js` (soundcheck and recording checklists), `eq-guides.js` (channel EQ guides, before/after data, frequency zones), `defaults.js` (default crew roles, plans and gear log).
 5. **Leadership (`data/content/leadership.js`)**: the core heads shown on the home page (Technical Heads and Console Heads). Update `LEADERSHIP_YEAR` or edit `name`, `portfolio`, `group` and `photo` (`"assets/people/name.webp"`) in `LEADERS`. Empty `photo: ""` renders an Indigo/Gold initials avatar.
 6. **Role Handover Duties (`data/content/roles.js`)**: update constitutional duties per office. Handover notes are still saved per device and included in portal backups; a portal handover view is planned for a later phase.

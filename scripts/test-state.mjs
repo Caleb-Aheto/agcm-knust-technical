@@ -10,7 +10,8 @@
    • multi-tab saves, multi-rig state isolation and rig-bounded validation;
    • restoring JSON backups (legacy v0, v1 and v2) and the export round-trip;
    • rig preset files: export/import, strict validation, id/name auto-suffixing, built-in protection;
-   • rig editor saves: renaming, and editor operations saved over a preset keeping its per-rig state.
+   • rig editor saves: renaming, and editor operations saved over a preset keeping its per-rig state;
+   • the 7-tool module registry: legacy hashes / saved views of the 10-module layout resolve to a real module.
    ========================================================= */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +29,7 @@ import { validateRig } from '../js/rig/schema.js';
 import * as Ed from '../js/rig/editor.js';
 import { AGCM_DEFAULT_RIG } from '../data/rigs/agcm-default.js';
 import { DEFAULT_EVENTS } from '../data/content/defaults.js';
+import { PORTAL_MODULES, PORTAL_MODULE_IDS, LEGACY_PORTAL_ROUTES, resolvePortalRoute } from '../data/modules.js';
 import { CHECKLIST_PHASES } from '../data/content/checklists.js';
 
 /* localStorage double: optional quota (characters), failure injection and write log. */
@@ -879,4 +881,29 @@ test('editor saves: moving and removing channels keeps selections and EQ edits k
   const broken = current(); broken.channels[0].name = '';
   assert.equal(ps.saveRigPreset(broken, { overwrite: true }).ok, false);
   assert.deepEqual(st.writes, []);
+});
+
+test('module registry: 7 tools, legacy hashes and saved views always resolve to a real module', () => {
+  assert.deepEqual(PORTAL_MODULE_IDS, ['planner', 'patch', 'channels', 'checklist', 'recording', 'reference', 'gear']);
+  // Every legacy id of the v1.14 ten-module layout (and every alias) points at a current module and one of its sections.
+  for (const [legacy, route] of Object.entries(LEGACY_PORTAL_ROUTES)) {
+    assert.ok(PORTAL_MODULE_IDS.includes(route.view), `${legacy} → ${route.view}`);
+    if (route.section) assert.ok(PORTAL_MODULES.find(m => m.id === route.view).sections.some(s => s.id === route.section), `${legacy} → #${route.section}`);
+    assert.deepEqual(resolvePortalRoute('#' + legacy), route);
+  }
+  for (const old of ['mastering', 'recording', 'matrix', 'forensics', 'calculators', 'sop']) assert.ok(resolvePortalRoute(old), old);
+  assert.deepEqual(resolvePortalRoute('masking'), { view: 'reference', section: 'ref-masking' });
+  assert.deepEqual(resolvePortalRoute('REF-STRATEGIES'), { view: 'reference', section: 'ref-strategies' });
+  assert.deepEqual(resolvePortalRoute('gear'), { view: 'gear', section: null });
+  assert.equal(resolvePortalRoute('nope'), null);
+  assert.equal(resolvePortalRoute(''), null);
+
+  // A saved "view" preference from the old layout is kept as the module that holds it now (not dropped).
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, checkedItems: {}, prefs: { view: 'mastering' } }) });
+  const ps = new PortalState(st, opts); ps.load();
+  assert.equal(ps.getPref('view'), 'recording');
+  const restored = validateBackup(JSON.stringify({ schemaVersion: 2, checkedItems: {}, prefs: { view: 'calculators' } }));
+  assert.equal(restored.ok, true);
+  assert.equal(restored.value.prefs.view, 'reference');
+  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 2, checkedItems: {}, prefs: { view: 'gone' } })).value.prefs.view, undefined);
 });
