@@ -5,15 +5,16 @@
 
    Shape (see data/rigs/agcm-default.js for a full example):
      schema 'agcm-rig' · schemaVersion 1 · id (slug) · name · builtIn
-     console   { short, name, model, full, channelCount, busPrefix, sceneSlot, rescueChannel?, subBus? }
+     console   { short, name, model, full, channelCount, busPrefix, sceneSlot, eqBands? (1–8, default 4), rescueChannel?, subBus? }
      stagebox  { brand, spec, inputCount, outputPorts[] }
      faults    { deadInputs[] (port numbers), brokenFaders[] (fader numbers), faultyBuses[] (bus ids) }
-     channels  [{ ch, id, key, name, mic, port|null, homePort?, hpf, pol, gateKey, bus, defaultOn, openSlot? }] — exactly 1..channelCount
+     channels  [{ ch, id, key, name, mic, port|null, homePort?, hpf, pol, gateKey, bus, defaultOn, openSlot?, group? }] — exactly 1..channelCount
+               (group: free-text label the portal's channel filter groups by, e.g. 'Drums')
      buses     [{ id, mix, name, note }]
      outputs   [{ id, port, name, bus|null, consoleOut? (required when bus is null), role }]
      dcas      [{ id, name, channels[] (channel ids) }]
      patchPresets { key: { label, channels: 'defaults' | 'defaults+spare' | channel ids[] } }
-     eqPresets { channelKey: { hpf, problemFreq, problemGain, eq: [{ freq, q, gain, desc }] } }
+     eqPresets { channelKey: { hpf, problemFreq, problemGain, eq: [{ freq, q, gain, desc }] (at most console.eqBands bands) } }
      pa        { dsp { short, full, subHpfHz, crossoverHz, slope }, amp { model, channels, wattsPerChannel, inputTrimDb }, tops { model, aesWatts } }
      recording { app, interface, sampleRateHz, altSampleRateHz?, bitDepth, tapPoint, targetRmsDbfs, maxPeakDbfs, minFreeDiskGb }
      venues    { primary, midweek, list[], quickDistances[{ label, m }] }
@@ -21,6 +22,9 @@
    ========================================================= */
 export const RIG_SCHEMA = 'agcm-rig';
 export const RIG_SCHEMA_VERSION = 1;
+// Parametric EQ bands per channel strip when console.eqBands is left out (the portal draws this many).
+export const DEFAULT_EQ_BANDS = 4;
+export const MAX_EQ_BANDS = 8;
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const KEY_RE = /^[A-Za-z_$][\w$]*$/;
@@ -54,7 +58,9 @@ export function validateRig(rig) {
     ['short', 'name', 'model', 'full', 'busPrefix', 'sceneSlot'].forEach(k => str(rig.console, 'console', k));
     if (!isInt(rig.console.channelCount, 1, 256)) err('console.channelCount', 'must be a whole number 1–256');
     else channelCount = rig.console.channelCount;
+    if ('eqBands' in rig.console && !isInt(rig.console.eqBands, 1, MAX_EQ_BANDS)) err('console.eqBands', `must be a whole number 1–${MAX_EQ_BANDS} or left out`);
   }
+  const eqBands = isInt(rig.console?.eqBands, 1, MAX_EQ_BANDS) ? rig.console.eqBands : DEFAULT_EQ_BANDS;
 
   // stagebox
   let inputCount = 0;
@@ -109,6 +115,7 @@ export function validateRig(rig) {
       if (typeof c.defaultOn !== 'boolean') err(`${p}.defaultOn`, 'must be true or false');
       if ('openSlot' in c && c.openSlot !== true) err(`${p}.openSlot`, 'must be true or left out');
       if (c.openSlot && c.defaultOn) err(`${p}.defaultOn`, 'an open slot cannot be on by default');
+      if ('group' in c && !(isStr(c.group) && c.group.length <= 40)) err(`${p}.group`, 'must be non-empty text (at most 40 characters) or left out');
     });
     unique(rig.channels.map(c => c?.id), 'channels', 'id');
     unique(rig.channels.map(c => c?.key), 'channels', 'key');
@@ -184,6 +191,7 @@ export function validateRig(rig) {
       if (!channelKeys.has(k)) err(p, 'is not a channels[].key');
       if (!obj(e, p)) return;
       ['hpf', 'problemFreq', 'problemGain'].forEach(f => num(e, p, f));
+      if (Array.isArray(e.eq) && e.eq.length > eqBands) err(`${p}.eq`, `has ${e.eq.length} bands; the console has ${eqBands} (console.eqBands)`);
       if (list(e.eq, `${p}.eq`)) e.eq.forEach((b, j) => {
         const bp = `${p}.eq[${j}]`;
         if (!obj(b, bp)) return;

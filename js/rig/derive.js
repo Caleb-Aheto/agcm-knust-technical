@@ -7,12 +7,12 @@
    • the stagebox input map (ACTIVE / SPARE / DEAD per port), healthy/spare/active port lists,
      open console channels, direct-run and soft-patch summaries, broken fader / faulty bus text;
    • bus labels ("MIX 1"), bus → output routing, output consoleOut labels, DCA channel numbers,
-     patch presets as channel numbers;
+     patch presets as channel numbers, channel groups (channelGroups) and console.eqBands (default 4);
    • every {token} in the preset's own text (channels, buses, outputs, EQ presets) resolved.
    The result is deep-frozen. Problems that do not make the rig invalid (a working input on a dead
    port, a faulty bus that still feeds an output) are returned in `warnings`, never thrown.
    ========================================================= */
-import { assertValidRig } from './schema.js';
+import { assertValidRig, DEFAULT_EQ_BANDS } from './schema.js';
 import { formatRanges, resolveTokens, resolveDeep, findUnresolved } from './tokens.js';
 
 export { formatRanges };
@@ -92,7 +92,7 @@ export function deriveRig(preset) {
     id: p.id,
     name: p.name,
     builtIn: p.builtIn,
-    console: p.console,
+    console: { ...p.console, eqBands: p.console.eqBands ?? DEFAULT_EQ_BANDS },
     stagebox: p.stagebox,
     pa: p.pa,
     recording: {
@@ -110,6 +110,7 @@ export function deriveRig(preset) {
     faults: null,
     inputs: null,
     patchPresets: null,
+    channelGroups: null,
     eqPresets: null,
     warnings
   };
@@ -124,7 +125,7 @@ export function deriveRig(preset) {
     o.consoleOut = resolveTokens(o.consoleOut, rig, issues, `outputs.${o.id}.consoleOut`);
   });
   rig.eqPresets = resolveDeep(p.eqPresets, rig, { issues, where: 'eqPresets' });
-  if (p.console.rescueChannel) rig.console = { ...p.console, rescueCh: chById.get(p.console.rescueChannel).ch };
+  if (p.console.rescueChannel) rig.console = { ...rig.console, rescueCh: chById.get(p.console.rescueChannel).ch };
 
   // ── Stagebox input map ──
   const byPort = new Map(channels.filter(c => c.port != null).map(c => [c.port, c]));
@@ -167,6 +168,20 @@ export function deriveRig(preset) {
     healthyCountText: String(healthy.length),
     deadCountText: String(dead.length)
   };
+
+  // ── Channel groups (the portal's channel filter), in rig order; ungrouped channels go under 'Other' ──
+  const groupMap = new Map();
+  channels.forEach(c => {
+    const label = c.group || 'Other';
+    if (!groupMap.has(label)) groupMap.set(label, []);
+    groupMap.get(label).push(c.ch);
+  });
+  rig.channelGroups = [...groupMap].map(([label, chans], i) => ({
+    id: `g${i + 1}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'other'}`,
+    label,
+    channels: chans,
+    rangeText: formatRanges(chans)
+  }));
 
   // ── Patch presets → channel numbers (unpatchable channels dropped) ──
   rig.patchPresets = Object.fromEntries(Object.entries(p.patchPresets).map(([key, pp]) => {

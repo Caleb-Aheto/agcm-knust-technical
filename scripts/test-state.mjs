@@ -541,6 +541,22 @@ test('multi-rig: selections and EQ edits are isolated per rig; switching back re
   assert.deepEqual(other.getRigState('mini-rig').eqOverrides, { 'kick-in': EQ(40) });
 });
 
+test('EQ edits carry one value per band of THAT rig\'s console (console.eqBands)', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  const six = miniRig('six-band', 'Six Band'); six.console.eqBands = 6;
+  assert.equal(ps.saveRigPreset(six).ok, true);
+  ps.setActiveRig('six-band');
+  const ov6 = { hpf: 80, gains: [1, 2, 3, 4, 5, 6], freqs: [60, 150, 400, 1000, 3000, 9000], qs: [1, 1, 1, 1, 1, 0.7] };
+  ps.set('channelEqOverrides', { kick: ov6 });
+  assert.deepEqual(st.json(STATE_KEY).rigState['six-band'].eqOverrides, { 'kick-in': ov6 });
+  // A 4-value edit does not fit a 6-band console: the next load drops it (and keeps the rest).
+  ps.set('channelEqOverrides', { kick: EQ(40), bass: ov6 });
+  const reloaded = new PortalState(st, opts); reloaded.load();
+  assert.deepEqual(reloaded.getRigState('six-band').eqOverrides, { bass: ov6 });
+  assert.deepEqual(reloaded.get('channelEqOverrides'), { bass: ov6 });
+});
+
 test('multi-rig: deleting a saved rig drops its state, moves its plans to the default rig, never touches built-ins', () => {
   const st = new FakeStorage();
   const ps = new PortalState(st, opts); ps.load();

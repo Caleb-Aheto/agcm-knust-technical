@@ -12,7 +12,7 @@
 
    v2 document (v1 → v2 is js/portal/migrate.js):
      rigs      { activeRigId, presets: { [id]: agcm-rig preset } }   built-ins are never stored here
-     rigState  { [rigId]: { selectedChannels?: channel id[], eqOverrides?: { [channel id]: { hpf, gains, freqs, qs } } } }
+     rigState  { [rigId]: { selectedChannels?: channel id[], eqOverrides?: { [channel id]: { hpf, gains, freqs, qs } } } }  (gains/freqs/qs: one per rig.console.eqBands)
      eventsList [{ id, name, rigId, type, venue, time, notes,
                    crew: [{ roleId, role, person }], cues: [{ id, time, seg, lead, audio, media, status }] }]
      … plus the unchanged v1 sections (checklists, strategies, gear, mastering, calculators, notes, prefs).
@@ -281,8 +281,8 @@ function vRigs(v, path, ctx) {
   }
   return out;
 }
-function vNumList(v, path, ctx, min, max) {
-  if (!Array.isArray(v) || v.length !== 4) { ctx.errors.push(`${path} must be a list of 4 numbers`); return undefined; }
+function vNumList(v, path, ctx, min, max, count = 4) {
+  if (!Array.isArray(v) || v.length !== count) { ctx.errors.push(`${path} must be a list of ${count} numbers`); return undefined; }
   const out = v.map((n, i) => vNum(n, `${path}[${i}]`, ctx, min, max));
   return out.includes(undefined) ? undefined : out;
 }
@@ -308,10 +308,12 @@ function vEqOverrides(v, path, ctx, rig) {
     const p = `${path}.${chId}`;
     if (!rig.channels.some(c => c.id === chId)) { ctx.warnings.push(`${path}: ignored unknown channel "${String(chId).slice(0, 40)}"`); return; }
     if (!isPlainObject(ov)) { ctx.errors.push(`${p} must be an object`); return; }
+    // One value per EQ band of THAT rig's console (rig.console.eqBands; 4 on the built-in rig).
+    const bands = rig.console.eqBands || 4;
     const hpf = vNum(ov.hpf, `${p}.hpf`, ctx, 20, 400);
-    const gains = vNumList(ov.gains, `${p}.gains`, ctx, -15, 15);
-    const freqs = vNumList(ov.freqs, `${p}.freqs`, ctx, 20, 20000);
-    const qs = vNumList(ov.qs, `${p}.qs`, ctx, 0.3, 10);
+    const gains = vNumList(ov.gains, `${p}.gains`, ctx, -15, 15, bands);
+    const freqs = vNumList(ov.freqs, `${p}.freqs`, ctx, 20, 20000, bands);
+    const qs = vNumList(ov.qs, `${p}.qs`, ctx, 0.3, 10, bands);
     if ([hpf, gains, freqs, qs].includes(undefined)) return;
     out[chId] = { hpf, gains, freqs, qs };
   });

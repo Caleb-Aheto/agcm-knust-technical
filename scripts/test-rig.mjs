@@ -340,3 +340,32 @@ test('content follows an edited rig and still resolves completely', () => {
   assert.equal(eqGuides.buildContent(rig).CHANNELS.ch31.defaultSnakePort, 28);
   assert.match(defaults.buildContent(rig).DEFAULT_EVENTS[0].cues[1].audio, /keep Choir DCA muted/);
 });
+
+// ───────────────────────── Portal rendering inputs (Batch 4) ─────────────────────────
+
+test('console.eqBands: defaults to 4, is validated, and bounds every EQ preset', () => {
+  assert.equal(R.console.eqBands, 4);
+  const noBands = deriveRig(edit(p => { delete p.console.eqBands; }));
+  assert.equal(noBands.console.eqBands, 4, 'left out → 4 bands');
+  assert.equal(deriveRig(edit(p => { p.console.eqBands = 6; })).console.eqBands, 6);
+  assert.ok(validateRig(edit(p => { p.console.eqBands = 0; })).some(e => e.startsWith('console.eqBands:')));
+  assert.ok(validateRig(edit(p => { p.console.eqBands = 9; })).some(e => e.startsWith('console.eqBands:')));
+  assert.ok(validateRig(edit(p => { p.console.eqBands = 3; })).some(e => /^eqPresets\.lv\.eq: has 4 bands; the console has 3/.test(e)));
+});
+
+test('channel groups: derived in rig order with channel ranges; ungrouped channels fall under Other', () => {
+  assert.deepEqual(R.channelGroups.map(g => [g.label, g.rangeText]), [
+    ['Drums', '1–8'], ['Band, Horns & Loops', '9–15'], ['Pastor, Playback & Open', '16, 18–21, 28–32'], ['Lead & BVs', '17, 22–27']
+  ]);
+  assert.equal(new Set(R.channelGroups.map(g => g.id)).size, R.channelGroups.length, 'group ids are unique');
+  const rig = deriveRig(edit(p => { p.channels.forEach(c => { delete c.group; }); }));
+  assert.deepEqual(rig.channelGroups.map(g => [g.label, g.channels.length]), [['Other', 32]]);
+  assert.ok(validateRig(edit(p => { p.channels[0].group = ''; })).some(e => e.startsWith('channels[0].group:')));
+});
+
+test('mic colour-tape content follows the rig', () => {
+  const lv = defaults.MIC_COLOR_CODES.find(m => m.id === 'lv');
+  assert.equal(lv.where, 'Port 17 • Ch 17');
+  const rig = deriveRig(edit(p => { p.channels.find(c => c.id === 'lead-vocal').port = 28; p.channels.find(c => c.id === 'spare').port = 17; }));
+  assert.equal(defaults.buildContent(rig).MIC_COLOR_CODES.find(m => m.id === 'lv').where, 'Port 28 • Ch 17');
+});

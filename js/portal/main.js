@@ -1,31 +1,33 @@
 /* =========================================================
-   AGCM - KNUST Audio Portal  |  js/portal/main.js  (ES module entry for tools/foh-portal.html)
+   AGCM - KNUST Crew Portal  |  js/portal/main.js  (ES module entry for tools/foh-portal.html)
    All saved data goes through PortalState (js/portal/state.js): one versioned document,
    "agcm_portal_state", in the same validated shape as a JSON backup (js/portal/schema.js).
    The module rail, the mobile module bar and the mobile module grid are rendered from
    data/modules.js, the same registry as the home-page module cards.
+
+   Rig-driven: every channel, port, bus, output, patch preset, channel group, EQ band count, sample rate
+   and fault on the page comes from the ACTIVE rig (PortalState → js/rig/presets.js → deriveRig) and the
+   content built for it (data/content/* buildContent(rig)). Nothing here hard-codes a channel count or
+   numbering. applyActiveRig() / renderRigViews() redraw the rig-dependent parts whenever the active rig
+   changes (another tab saved, a backup was restored, and later the Rig Editor).
    ========================================================= */
 import '../site.js'; // shared header/footer, theme, toast, offline indicator — runs first
 import { html, rawHTML, icon, downloadBlob, toast, store, applyStyleVars } from '../core.js';
 import { APP_VERSION } from '../version.js';
 import { PORTAL_MODULES, PORTAL_MODULE_IDS, portalModule } from '../../data/modules.js';
 import { SITE } from '../../data/site.js';
-import {
-  RIG, FAULTS, SNAKE_MAP, AUDIOLINK_OUTPUTS, CONSOLE_OUTPUTS, ALL_32_INPUTS, HEALTHY_SNAKE_PORTS,
-  isPatchableChannel, formatRanges
-} from '../../data/hardware.js';
-import { DEFAULT_EVENTS, DEFAULT_GEAR, DEFAULT_CREW_ROLES } from '../../data/content/defaults.js';
-import { CHANNELS, BEFORE_AFTER_DATA, MATRIX_ZONES } from '../../data/content/eq-guides.js';
-import { CHECKLIST_PHASES, RECORDING_CHECKLIST } from '../../data/content/checklists.js';
-import { DEFAULT_STRATEGIES, AUDITION_RACK_PRESETS } from '../../data/content/strategies.js';
-import { DEPT_DOCS } from '../../data/content/sops.js';
+import { formatRanges } from '../rig/derive.js';
+import { DEFAULT_EVENTS, buildContent as buildDefaultsContent } from '../../data/content/defaults.js';
+import { buildContent as buildEqGuideContent } from '../../data/content/eq-guides.js';
+import { buildContent as buildChecklistContent } from '../../data/content/checklists.js';
+import { buildContent as buildStrategyContent } from '../../data/content/strategies.js';
+import { buildContent as buildSopContent } from '../../data/content/sops.js';
 import { LIMITS, STRATEGY_CATS, BACKUP_SCHEMA_VERSION, clipText } from './schema.js';
 import { validateBackup } from './migrate.js';
 import { PortalState } from './state.js';
 
-// Rig + site settings in one read-only view (hardware faults are derived in data/hardware.js).
-const CFG = Object.freeze({ ...SITE, ...RIG, defaultCrewRoles: DEFAULT_CREW_ROLES });
 const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared seed data
+const pad2 = n => String(n).padStart(2, '0');
 
     // =========================================================================
     // SAVED STATE (PortalState). The first load on a device moves the pre-v1.9 keys into the
@@ -40,11 +42,61 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     if (stateReport.staleKeys.length) console.warn('[AGCM portal] Old-version keys found after migration were backed up to "agcm_legacy_backup_v1":', stateReport.staleKeys);
     if (!stateReport.persisted) console.warn('[AGCM portal] Browser storage is full or blocked: changes are kept in memory for this visit only.');
 
+    // =========================================================================
+    // ACTIVE RIG. rig = the derived rig (deep-frozen, js/rig/derive.js); content = data/content/* built
+    // for it; CFG = site settings + the rig labels the page shows. Rebuilt only when the active rig changes.
+    // =========================================================================
+    let rig = null, content = null, CFG = null, rigSignature = '';
+    const firstLast = list => (list.length > 1 ? `${list[0]}–${list[list.length - 1]}` : String(list[0] ?? ''));
+    function rigViewFor(r) {
+      const n = r.stagebox.inputCount, c = r.console.channelCount;
+      return {
+        consoleShort: r.console.short, consoleName: r.console.name, consoleModel: r.console.model, consoleFull: r.console.full,
+        channelCount: c, eqBands: r.console.eqBands,
+        snakeBrand: r.stagebox.brand, snakeSpec: r.stagebox.spec,
+        dspShort: r.pa.dsp.short, crossoverHz: r.pa.dsp.crossoverHz,
+        captureApp: r.recording.app, sampleRateHz: r.recording.sampleRateHz, sampleRateKhz: r.recording.sampleRateKhz,
+        primaryVenue: r.venues.primary, venues: r.venues.list, quickDistances: r.venues.quickDistances,
+        inputRange: `1–${n}`, inputRangePadded: `${pad2(1)}–${pad2(n)}`,
+        channelRange: `1–${c}`, channelRangePadded: `${pad2(1)}–${pad2(c)}`,
+        outputRange: firstLast(r.stagebox.outputPorts),
+        busRange: r.buses.length ? `${r.console.busPrefix} ${formatRanges(r.buses.map(b => b.mix))}` : 'no buses'
+      };
+    }
+    /* Re-read the active rig. Returns true when it changed (or on first load). */
+    function loadActiveRig() {
+      const id = portalState.activeRigId();
+      const sig = id + '|' + JSON.stringify((portalState.rigs().presets || {})[id] || null);
+      if (rig && sig === rigSignature) return false;
+      rigSignature = sig;
+      rig = portalState.activeRig();
+      content = {
+        ...buildDefaultsContent(rig), ...buildEqGuideContent(rig), ...buildChecklistContent(rig),
+        ...buildStrategyContent(rig), ...buildSopContent(rig)
+      };
+      CFG = Object.freeze({ ...SITE, ...rigViewFor(rig), defaultCrewRoles: content.DEFAULT_CREW_ROLES });
+      return true;
+    }
+    loadActiveRig();
+
+    const channelByNum = n => rig.channels.find(c => c.ch === n) || null;
+    const channelById = id => rig.channels.find(c => c.id === id) || null;
+    // Mic text for patch sheets: flags a channel whose preferred stagebox port is dead.
+    const channelMic = c => (c.rerouted ? `${c.mic} (reroute: preferred port is broken)` : c.mic);
+    // "Fader 18 faulty; MIX 2 left unassigned" (or "no console faults").
+    function consoleFaultText() {
+      const f = rig.faults, parts = [];
+      if (f.brokenFaders.length) parts.push(`Fader ${f.brokenFaderText} faulty`);
+      if (f.faultyBuses.length) parts.push(`${f.faultyBusText} left unassigned`);
+      return parts.join('; ') || 'no console faults';
+    }
+
     const PORTAL_TAB_ORDER = PORTAL_MODULE_IDS;
     let currentView = (location.hash && document.getElementById('view-' + location.hash.slice(1)))
       ? location.hash.slice(1)
       : portalState.getPref('view', 'planner');
     let currentChannelId = portalState.getPref('activeChannel', 'lv');
+    let channelGroupFilter = 'ALL';
     let showProblemGhost = portalState.getPref('eqGhost', true);
     let checklistFilter = portalState.getPref('checklistFilter', 'ALL');
     let matrixFilter = portalState.getPref('matrixFilter', 'ALL');
@@ -55,16 +107,16 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     // they are not written back, so devices that never edited them keep receiving updated defaults.
     function readSavedState() {
       channelEqOverrides = portalState.get('channelEqOverrides', {});
-      eventsList = portalState.get('eventsList') || fresh(DEFAULT_EVENTS);
+      eventsList = portalState.get('eventsList') || fresh(content.DEFAULT_EVENTS);
       activeEventId = portalState.get('activeEventId');
       if (!eventsList.some(e => e.id === activeEventId)) activeEventId = eventsList[0] ? eventsList[0].id : '';
       checkedItems = portalState.get('checkedItems', {});
       recCheckedItems = portalState.get('recCheckedItems', {});
       customStrategies = portalState.get('customStrategies', []);
       gearInventory = portalState.get('gearInventory');
-      if (!gearInventory || !gearInventory.length) gearInventory = fresh(DEFAULT_GEAR);
+      if (!gearInventory || !gearInventory.length) gearInventory = fresh(content.DEFAULT_GEAR);
       selectedServiceChannels = portalState.get('selectedServiceChannels')
-        || ALL_32_INPUTS.filter(x => x.defaultOn && isPatchableChannel(x.ch)).map(x => x.ch);
+        || rig.channels.filter(c => c.defaultOn && c.patchable).map(c => c.ch);
     }
     readSavedState();
     let tapTimes = [];
@@ -126,11 +178,25 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         }
         return;
       }
+      const rigChanged = loadActiveRig();
       readSavedState();
       readSavedPrefs();
+      if (rigChanged) renderRigViews();
       rerenderSavedState();
     }
     portalState.onExternalChange(applyExternalChange);
+
+    /* Everything drawn from the active rig itself (not from saved data). Run on load and after a rig change. */
+    function renderRigViews() {
+      hydratePortalConfigDOM();
+      renderChannelGroupFilter();
+      renderChannelSelector();
+      renderEqBandRack();
+      renderMicColorCodes();
+      renderSnakeGrid();
+      renderForensicCharts();
+      renderForensicTable();
+    }
 
     function switchView(viewName, direction = 0) {
       document.documentElement.removeAttribute('data-print');
@@ -234,6 +300,16 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       eventsList = portalState.get('eventsList', eventsList);
     }
 
+    /* Venue <select>: the rig's venues, plus the plan's own venue when it is a custom or imported one
+       (kept as an extra option so it is never silently replaced by the first venue in the list). */
+    function fillVenueSelect(sel, current) {
+      if (!sel) return;
+      const venues = [...CFG.venues];
+      const custom = current && !venues.includes(current) ? current : null;
+      sel.innerHTML = html`${venues.map(v => html`<option value="${v}">${v}</option>`)}${custom ? html`<option value="${custom}">${custom} (custom)</option>` : ''}`;
+      sel.value = current && (custom || venues.includes(current)) ? current : (venues[0] || '');
+    }
+
     function renderPlanner() {
       const sel = document.getElementById('event-selector');
       if (sel) {
@@ -244,23 +320,25 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
 
       document.getElementById('planner-event-type').textContent = ev.type;
       document.getElementById('ev-name').value = ev.name;
-      document.getElementById('ev-venue').value = ev.venue;
+      fillVenueSelect(document.getElementById('ev-venue'), ev.venue);
       document.getElementById('ev-time').value = ev.time;
       document.getElementById('ev-notes').value = ev.notes;
 
+      // Crew inputs and cue buttons carry the stable roleId / cue id (never an array index), so an edit
+      // always lands on the right row even after another tab or a restore reorders the list.
       const crewGrid = document.getElementById('crew-roster-grid');
       if (crewGrid) {
-        crewGrid.innerHTML = html`${ev.crew.map((c, idx) => html`
+        crewGrid.innerHTML = html`${ev.crew.map(c => html`
           <div class="dept-subtle-box col-stack">
-            <label class="micro-label tone-blue" for="crew-person-${idx}">${c.role}</label>
-            <input type="text" id="crew-person-${idx}" value="${c.person}" maxlength="80" data-input-action="update-crew-member" data-arg="${idx}" class="dept-input caption-strong" />
+            <label class="micro-label tone-blue" for="crew-person-${c.roleId}">${c.role}</label>
+            <input type="text" id="crew-person-${c.roleId}" value="${c.person}" maxlength="80" data-input-action="update-crew-member" data-arg="${c.roleId}" class="dept-input caption-strong" />
           </div>
         `)}`;
       }
 
       const cueBody = document.getElementById('cue-sheet-body');
       if (cueBody) {
-        cueBody.innerHTML = html`${ev.cues.map((c, idx) => {
+        cueBody.innerHTML = html`${ev.cues.map(c => {
           const pill = c.status === 'LIVE NOW'
             ? 'state-live'
             : (c.status === 'Done' ? 'state-ok' : 'state-next');
@@ -272,12 +350,12 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
               <td class="text-sec cell-narrow">${c.audio}</td>
               <td class="text-sec cell-narrow">${c.media}</td>
               <td>
-                <button data-action="cycle-cue" data-arg="${idx}" class="cue-status ${pill}">
+                <button type="button" data-action="cycle-cue" data-arg="${c.id}" class="cue-status ${pill}">
                   ${c.status}
                 </button>
               </td>
               <td>
-                <button type="button" data-action="remove-cue" data-arg="${idx}" class="link-danger">Remove</button>
+                <button type="button" data-action="remove-cue" data-arg="${c.id}" class="link-danger">Remove</button>
               </td>
             </tr>
           `;
@@ -303,27 +381,42 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       if (sel) sel.options[sel.selectedIndex].textContent = ev.name;
     }
 
-    function updateCrewMember(idx, val) {
+    function updateCrewMember(roleId, val) {
       const ev = getActiveEvent();
-      if (!ev || !ev.crew[idx]) return;
-      ev.crew[idx].person = clipText(val, LIMITS.crewPerson);
+      const member = ev && ev.crew.find(c => c.roleId === roleId);
+      if (!member) return;
+      member.person = clipText(val, LIMITS.crewPerson);
       saveEvents();
     }
 
-    function cycleCueStatus(idx) {
+    function cycleCueStatus(cueId) {
       const states = ['Upcoming', 'LIVE NOW', 'Done'];
       const ev = getActiveEvent();
-      const cur = ev.cues[idx].status;
-      ev.cues[idx].status = states[(states.indexOf(cur) + 1) % states.length];
+      const cue = ev && ev.cues.find(c => c.id === cueId);
+      if (!cue) return;
+      cue.status = states[(states.indexOf(cue.status) + 1) % states.length];
+      saveEvents();
+      renderPlanner();
+      // The cue sheet was redrawn: keep keyboard focus on the same cue's status button.
+      document.querySelector(`#cue-sheet-body [data-action="cycle-cue"][data-arg="${CSS.escape(cueId)}"]`)?.focus();
+    }
+
+    function removeCue(cueId) {
+      const ev = getActiveEvent();
+      if (!ev) return;
+      const before = ev.cues.length;
+      ev.cues = ev.cues.filter(c => c.id !== cueId);
+      if (ev.cues.length === before) return;
       saveEvents();
       renderPlanner();
     }
 
-    function removeCue(idx) {
-      const ev = getActiveEvent();
-      ev.cues.splice(idx, 1);
-      saveEvents();
-      renderPlanner();
+    // A cue id unique within the plan (cue ids are what the cue sheet's buttons act on).
+    function newCueId(ev) {
+      const taken = new Set(ev.cues.map(c => c.id));
+      let id;
+      do { id = 'cue-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); } while (taken.has(id));
+      return id;
     }
 
     function openNewEventModal() { const m = document.getElementById('modal-new-event'); m.hidden = false; }
@@ -336,12 +429,13 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         id: 'ev_' + Date.now(),
         name,
         type: clipText(document.getElementById('new-ev-type').value.trim(), LIMITS.eventField) || 'Special Event',
+        rigId: rig.id,
         venue: clipText(document.getElementById('new-ev-venue').value.trim(), LIMITS.eventField) || CFG.primaryVenue,
         time: clipText(document.getElementById('new-ev-time').value.trim(), LIMITS.eventField) || 'Call: TBD',
         notes: 'Run 15-sec vocal mic scratch check & color-tape verification.',
         crew: (CFG.defaultCrewRoles || []).map(r => ({ ...r })),
         cues: [
-          { time: '00:00', seg: 'Soundcheck & Line Check', lead: 'Technical Crew', audio: 'Verify all inputs & 32x8 snake ports', media: 'Verify Capture recording & conveyance checklist', status: 'Upcoming' }
+          { id: 'cue-1', time: '00:00', seg: 'Soundcheck & Line Check', lead: 'Technical Crew', audio: `Verify all inputs & ${CFG.snakeBrand} ${CFG.snakeSpec} snake ports`, media: `Verify ${CFG.captureApp} recording & conveyance checklist`, status: 'Upcoming' }
         ]
       };
       eventsList.push(newEv);
@@ -361,6 +455,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       if (!ev) return;
       if (ev.cues.length >= LIMITS.maxCues) { showToast(`Limit reached: ${LIMITS.maxCues} cues per plan.`); return; }
       ev.cues.push({
+        id: newCueId(ev),
         time: clipText(document.getElementById('cue-time').value.trim(), LIMITS.cueTime) || 'TBD',
         seg,
         lead: clipText(document.getElementById('cue-lead').value.trim(), LIMITS.cueLead) || 'TBD',
@@ -389,7 +484,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     function renderForensicCharts() {
       const container = document.getElementById('chart-forensic-stems');
       if (!container) return;
-      container.innerHTML = html`${Object.values(CHANNELS).map(ch => {
+      container.innerHTML = html`${Object.values(content.CHANNELS).map(ch => {
         const rmsPct = Math.max(8, Math.min(100, ((ch.rmsNum + 45) / 45) * 100));
         const peakPct = Math.max(10, Math.min(100, ((ch.peakNum + 45) / 45) * 100));
         const barColor = ch.severity === 'CRITICAL' ? 'fill-blue' : (ch.severity === 'PHASE' ? 'fill-amber' : 'fill-ok');
@@ -407,9 +502,10 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     }
 
     function renderBeforeAfterChart(key) {
-      activeBeforeAfterKey = BEFORE_AFTER_DATA[key] ? key : 'lv';
+      activeBeforeAfterKey = content.BEFORE_AFTER_DATA[key] ? key : Object.keys(content.BEFORE_AFTER_DATA)[0];
       portalState.setPref('beforeAfterKey', activeBeforeAfterKey);
-      const data = BEFORE_AFTER_DATA[activeBeforeAfterKey] || BEFORE_AFTER_DATA.lv;
+      const data = content.BEFORE_AFTER_DATA[activeBeforeAfterKey];
+      if (!data) return;
       const btnLv = document.getElementById('btn-ba-lv');
       const btnKick = document.getElementById('btn-ba-kick');
       if (btnLv && btnKick) {
@@ -438,7 +534,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       if (!tbody) return;
       const q = (document.getElementById('forensic-search')?.value || '').toLowerCase();
       const f = document.getElementById('forensic-band-filter')?.value || 'ALL';
-      const rows = Object.values(CHANNELS).filter(ch => {
+      const rows = Object.values(content.CHANNELS).filter(ch => {
         if (f === 'CRITICAL' && ch.severity !== 'CRITICAL') return false;
         if (f === 'PHASE' && ch.severity !== 'PHASE') return false;
         if (f === 'VOCAL' && !ch.isVocal) return false;
@@ -466,6 +562,131 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     function formatFreqLabel(hz) {
       const f = Number(hz) || 0;
       return f >= 1000 ? (f / 1000).toFixed(f % 1000 === 0 ? 1 : 2) + ' kHz' : Math.round(f) + ' Hz';
+    }
+
+    // ── Channel strip data, from the active rig ──
+    const eqBandCount = () => rig.console.eqBands;
+    // Band card / node colours, cycled when a console has more bands than colours.
+    const BAND_TONES = [
+      { card: 'accent-top-ok', label: 'tone-ok', stroke: '#10b981', fill: 'rgba(16,185,129,0.16)' },
+      { card: 'accent-top-warn', label: 'tone-warn', stroke: '#f59e0b', fill: 'rgba(245,158,11,0.16)' },
+      { card: 'accent-top-purple', label: 'tone-purple', stroke: '#a855f7', fill: 'rgba(168,85,247,0.16)' },
+      { card: 'accent-blue', label: 'tone-sky', stroke: '#38bdf8', fill: 'rgba(56,189,248,0.16)' }
+    ];
+    const bandTone = idx => BAND_TONES[idx % BAND_TONES.length];
+    // Frequency slider range per band: the classic 4-band split, or log-spaced overlapping ranges.
+    function bandFreqRange(idx, n) {
+      if (n === 4) return [[20, 1200, 1], [60, 5000, 1], [200, 12000, 5], [1000, 20000, 10]][idx];
+      const at = t => 20 * Math.pow(1000, Math.max(0, Math.min(1, t)));
+      const lo = Math.round(at((idx - 0.75) / n)), hi = Math.round(at((idx + 1.75) / n));
+      return [lo, hi, hi > 5000 ? 10 : 1];
+    }
+    // Default centre frequency for a band the rig's EQ preset does not define (log-spaced).
+    const defaultBandFreq = (idx, n) => Math.round(20 * Math.pow(1000, (idx + 0.5) / n));
+
+    /* Channel-strip info by channel key: the EQ guide's entry for this rig, or a plain entry built from
+       the rig's channel (a channel the guides do not cover). null for a key the rig does not have. */
+    function channelInfo(key) {
+      const c = rig.channels.find(x => x.key === key);
+      if (!c) return null;
+      if (content.CHANNELS[key]) return content.CHANNELS[key];
+      const eq = rig.eqPresets[key];
+      return {
+        id: key,
+        name: `${c.name} — Ch ${pad2(c.ch)}`,
+        shortName: `${c.name} (Ch ${pad2(c.ch)})`,
+        snakeCh: c.port != null ? `Port ${c.port} → Console Ch ${c.ch}` : `Console Ch ${c.ch} (no stagebox port)`,
+        forensicSummary: 'No reference measurements for this channel yet.',
+        peak: '—', rms: '—', gatePct: '—', domFreq: '—',
+        preamp: `${c.mic} • Polarity: ${c.pol}`,
+        gate: `Gate / key filter: ${c.gateKey}`,
+        comp: '—',
+        stageTip: `Routing: ${c.bus}`,
+        hpf: eq ? eq.hpf : (parseFloat(c.hpf) || 80),
+        problemFreq: eq ? eq.problemFreq : 0,
+        problemGain: eq ? eq.problemGain : 0,
+        eq: eq ? eq.eq : []
+      };
+    }
+    /* The channel's preset bands, exactly rig.console.eqBands long (flat bands fill any gap). */
+    function channelBands(info) {
+      const n = eqBandCount();
+      return Array.from({ length: n }, (_, idx) => info.eq[idx] || { freq: defaultBandFreq(idx, n), q: 1.0, gain: 0, desc: '' });
+    }
+
+    /* Group filter pills: "All N Channels" + one per rig channel group, with its channel ranges. */
+    function renderChannelGroupFilter() {
+      const wrap = document.getElementById('channel-group-filter');
+      if (!wrap) return;
+      if (channelGroupFilter !== 'ALL' && !rig.channelGroups.some(g => g.id === channelGroupFilter)) channelGroupFilter = 'ALL';
+      wrap.querySelectorAll('[data-action="filter-channels"]').forEach(b => b.remove());
+      wrap.insertAdjacentHTML('beforeend', String(html`<button type="button" data-action="filter-channels" data-arg="ALL" class="seg-btn btn-subtle">All ${rig.console.channelCount} Channels</button>${rig.channelGroups.map(g => html`<button type="button" data-action="filter-channels" data-arg="${g.id}" class="seg-btn btn-subtle">${g.label} (Ch ${g.rangeText})</button>`)}`));
+      filterChannelButtons(channelGroupFilter);
+    }
+
+    /* One button per rig channel (data-arg = the channel key the EQ guides and saved EQ edits use). */
+    function renderChannelSelector() {
+      const bar = document.getElementById('channel-selector-bar');
+      if (!bar) return;
+      const groupOf = new Map(rig.channelGroups.flatMap(g => g.channels.map(n => [n, g.id])));
+      bar.innerHTML = html`${rig.channels.map(c => html`<button type="button" data-grp="${groupOf.get(c.ch)}" data-action="select-channel" data-arg="${c.key}" aria-pressed="false" class="ch-btn">Ch ${pad2(c.ch)} • ${c.name}${/Ø ON/.test(c.pol) ? ' (Ø)' : ''}</button>`)}`;
+      filterChannelButtons(channelGroupFilter);
+    }
+
+    /* One EQ card per band of the rig's console (ids lbl-bN-*, val-bN-*, slider-bN*). */
+    function renderEqBandRack() {
+      const rack = document.getElementById('eq-band-rack');
+      if (!rack) return;
+      const n = eqBandCount();
+      rack.innerHTML = html`${Array.from({ length: n }, (_, idx) => {
+        const b = idx + 1, t = bandTone(idx), [lo, hi, step] = bandFreqRange(idx, n);
+        return html`
+          <div class="dept-subtle-box accent-top ${t.card} stack-2h">
+            <div class="meter-head">
+              <span id="lbl-b${b}-freq" class="${t.label}">Band ${b}</span>
+              <span id="lbl-b${b}-gain" class="text-main"></span>
+            </div>
+            <p id="lbl-b${b}-desc" class="band-desc text-mut"></p>
+            <div class="eq-param-stack">
+              <div class="eq-param-col">
+                <span class="eq-param-lbl"><span>Gain</span><b id="val-b${b}-gain"></b></span>
+                <input id="slider-b${b}" type="range" min="-15" max="15" step="0.5" value="0" aria-label="Band ${b} Gain" data-input-action="eq-slider-change" />
+              </div>
+              <div class="eq-param-col">
+                <span class="eq-param-lbl"><span>Frequency</span><b id="val-b${b}-freq"></b></span>
+                <input id="slider-b${b}-freq" type="range" min="${lo}" max="${hi}" step="${step}" value="${defaultBandFreq(idx, n)}" aria-label="Band ${b} Frequency" data-input-action="eq-slider-change" />
+              </div>
+              <div class="eq-param-col">
+                <span class="eq-param-lbl"><span>Q / Width</span><b id="val-b${b}-q"></b></span>
+                <input id="slider-b${b}-q" type="range" min="0.3" max="10" step="0.1" value="1.0" aria-label="Band ${b} Q Width" data-input-action="eq-slider-change" />
+              </div>
+            </div>
+          </div>
+        `;
+      })}`;
+    }
+
+    /* Stage mic colour-tape cards (data/content/defaults.js MIC_COLOR_CODES, resolved for this rig). */
+    const TAPE_TONES = {
+      danger: ['accent-top-danger', 'fill-danger'], blue: ['accent-blue', 'fill-blue'], ok: ['accent-top-ok', 'fill-ok'],
+      warn: ['accent-top-warn', 'fill-amber'], purple: ['accent-top-purple', 'fill-purple']
+    };
+    function renderMicColorCodes() {
+      const grid = document.getElementById('mic-color-grid');
+      if (!grid) return;
+      grid.innerHTML = html`${content.MIC_COLOR_CODES.map(m => {
+        const [card, badge] = TAPE_TONES[m.tone] || TAPE_TONES.blue;
+        return html`
+          <div class="dept-subtle-box accent-top ${card} stack-2">
+            <div class="row-between">
+              <span class="ref-badge ${badge}">${m.tape}</span>
+              <span class="caption-strong text-mut">${m.where}</span>
+            </div>
+            <h4 class="item-title text-main">${m.title}</h4>
+            <p class="caption text-sec">${m.body}</p>
+          </div>
+        `;
+      })}`;
     }
 
     function syncBandLabelsAndSliders(n, freq, gain, q, desc) {
@@ -498,8 +719,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     }
 
     function getActiveBandParams(ch) {
-      return [1, 2, 3, 4].map((n, idx) => {
-        const def = ch.eq[idx] || { freq: 1000, q: 1.0, gain: 0, desc: '' };
+      return channelBands(ch).map((def, idx) => {
+        const n = idx + 1;
         const slG = document.getElementById(`slider-b${n}`);
         const slF = document.getElementById(`slider-b${n}-freq`);
         const slQ = document.getElementById(`slider-b${n}-q`);
@@ -513,12 +734,17 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     }
 
     function selectChannel(id) {
-      if (!CHANNELS[id]) return;
+      // A key this rig does not have (a saved pref from another rig) falls back to the first channel.
+      if (!channelInfo(id)) id = rig.channels.some(c => c.key === currentChannelId) ? currentChannelId : rig.channels[0].key;
       currentChannelId = id;
       portalState.setPref('activeChannel', id);
-      const ch = CHANNELS[id];
+      const ch = channelInfo(id);
       const ov = channelEqOverrides[id] || null;
-      document.querySelectorAll('#channel-selector-bar .ch-btn').forEach(btn => btn.classList.toggle('active', btn.id === id));
+      document.querySelectorAll('#channel-selector-bar .ch-btn').forEach(btn => {
+        const on = btn.getAttribute('data-arg') === id;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
       document.getElementById('selected-channel-badge').textContent = ch.shortName;
       document.getElementById('ch-title').textContent = ch.name;
       document.getElementById('ch-routing-badge').textContent = ch.snakeCh;
@@ -534,7 +760,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const hpfVal = (ov && typeof ov.hpf === 'number') ? ov.hpf : ch.hpf;
       document.getElementById('slider-hpf').value = hpfVal;
       document.getElementById('lbl-hpf').textContent = Math.round(hpfVal) + ' Hz';
-      ch.eq.forEach((b, idx) => {
+      channelBands(ch).forEach((b, idx) => {
         const n = idx + 1;
         const gVal = (ov && Array.isArray(ov.gains) && typeof ov.gains[idx] === 'number') ? ov.gains[idx] : b.gain;
         const fVal = (ov && Array.isArray(ov.freqs) && typeof ov.freqs[idx] === 'number') ? ov.freqs[idx] : b.freq;
@@ -547,15 +773,16 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     }
 
     function onEQSliderChange() {
-      const ch = CHANNELS[currentChannelId];
+      const ch = channelInfo(currentChannelId);
       if (!ch) return;
+      const defs = channelBands(ch);
       const hpf = parseFloat(document.getElementById('slider-hpf').value);
       document.getElementById('lbl-hpf').textContent = Math.round(hpf) + ' Hz';
       const gains = [], freqs = [], qs = [];
-      for (let i = 1; i <= 4; i++) {
-        const g = parseFloat(document.getElementById(`slider-b${i}`).value);
-        const f = parseFloat(document.getElementById(`slider-b${i}-freq`)?.value || ch.eq[i - 1].freq);
-        const q = parseFloat(document.getElementById(`slider-b${i}-q`)?.value || ch.eq[i - 1].q);
+      for (let i = 1; i <= defs.length; i++) {
+        const g = parseFloat(document.getElementById(`slider-b${i}`)?.value ?? defs[i - 1].gain);
+        const f = parseFloat(document.getElementById(`slider-b${i}-freq`)?.value || defs[i - 1].freq);
+        const q = parseFloat(document.getElementById(`slider-b${i}-q`)?.value || defs[i - 1].q);
         gains.push(g);
         freqs.push(f);
         qs.push(q);
@@ -570,7 +797,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       delete channelEqOverrides[currentChannelId];
       portalState.set('channelEqOverrides', channelEqOverrides);
       selectChannel(currentChannelId);
-      showToast('Restored preset for ' + CHANNELS[currentChannelId].shortName);
+      showToast('Restored preset for ' + channelInfo(currentChannelId).shortName);
     }
 
     function toggleProblemGhost() {
@@ -591,7 +818,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const plotW = W - padL - padR, plotH = H - padT - padB;
       ctx.clearRect(0, 0, W, H);
 
-      const ch = CHANNELS[currentChannelId];
+      const ch = channelInfo(currentChannelId);
       if (!ch) return;
       const hpf = parseFloat(document.getElementById('slider-hpf').value || ch.hpf);
       const bands = getActiveBandParams(ch);
@@ -604,8 +831,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const evalBandDb = (b, idx, f) => {
         const g = b.gain;
         if (Math.abs(g) < 0.05) return 0;
-        if (idx === 3 && b.q <= 0.75) {
-          // Smooth high-shelf response when Band 4 Q is low
+        if (idx === bands.length - 1 && b.q <= 0.75) {
+          // Smooth high-shelf response when the top band's Q is low
           const ratio = Math.pow(f / Math.max(20, b.freq), 2 * Math.max(0.4, b.q));
           return g * (ratio / (1 + ratio));
         }
@@ -659,8 +886,8 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         ctx.fillText((db > 0 ? '+' : '') + db + 'dB', padL - 6, y + 3);
       });
 
-      const bandColors = ['#10b981', '#f59e0b', '#a855f7', '#38bdf8'];
-      const bandFillColors = ['rgba(16,185,129,0.16)', 'rgba(245,158,11,0.16)', 'rgba(168,85,247,0.16)', 'rgba(56,189,248,0.16)'];
+      const bandColors = bands.map((b, idx) => bandTone(idx).stroke);
+      const bandFillColors = bands.map((b, idx) => bandTone(idx).fill);
       const zeroY = dbToY(0);
 
       // Individual band shaded responses (smooth 1.5px step)
@@ -746,7 +973,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       ctx.fillStyle = '#ffffff'; ctx.font = '700 8px Inter, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('H', hpfX, hpfY + 2.8);
 
-      // Interactive Band Nodes (1-4)
+      // Interactive band nodes (1..eqBands)
       bands.forEach((b, idx) => {
         const bx = fToX(b.freq), by = dbToY(b.gain);
         const isActive = (_eqHoverBand === idx + 1 || _eqDragBand === idx + 1);
@@ -769,7 +996,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         ctx.beginPath(); ctx.moveTo(_eqHoverX, padT); ctx.lineTo(_eqHoverX, H - padB); ctx.stroke();
 
         let hudText = '';
-        if (activeIdx >= 1 && activeIdx <= 4) {
+        if (activeIdx >= 1 && activeIdx <= bands.length) {
           const ab = bands[activeIdx - 1];
           const gTxt = (ab.gain >= 0 ? '+' : '') + ab.gain.toFixed(1) + ' dB';
           hudText = `Band ${activeIdx}  •  ${formatFreqLabel(ab.freq)}  •  ${gTxt}  •  Q ${ab.q.toFixed(1)}`;
@@ -803,7 +1030,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
           };
         };
         const hitTestNode = pos => {
-          const curCh = CHANNELS[currentChannelId];
+          const curCh = channelInfo(currentChannelId);
           if (!curCh) return -1;
           const curBands = getActiveBandParams(curCh);
           for (let idx = 0; idx < curBands.length; idx++) {
@@ -839,7 +1066,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
             const newHpf = Math.round(Math.max(20, Math.min(400, xToF(pos.x))));
             const slHpf = document.getElementById('slider-hpf');
             if (slHpf) { slHpf.value = newHpf; onEQSliderChange(); return; }
-          } else if (_eqDragBand >= 1 && _eqDragBand <= 4) {
+          } else if (_eqDragBand >= 1 && _eqDragBand <= eqBandCount()) {
             const n = _eqDragBand;
             if (e.shiftKey) {
               // Shift + vertical drag adjusts Q / Width
@@ -872,7 +1099,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         canvas.addEventListener('wheel', e => {
           const pos = getCanvasPos(e);
           const hit = _eqDragBand > 0 ? _eqDragBand : hitTestNode(pos);
-          if (hit >= 1 && hit <= 4) {
+          if (hit >= 1 && hit <= eqBandCount()) {
             e.preventDefault();
             const slQ = document.getElementById(`slider-b${hit}-q`);
             if (slQ) {
@@ -888,12 +1115,12 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
         canvas.addEventListener('dblclick', e => {
           const pos = getCanvasPos(e);
           const hit = hitTestNode(pos);
-          const curCh = CHANNELS[currentChannelId];
+          const curCh = channelInfo(currentChannelId);
           if (!curCh || hit < 0) return;
           if (hit === 0) {
             document.getElementById('slider-hpf').value = curCh.hpf;
-          } else if (hit >= 1 && hit <= 4) {
-            const def = curCh.eq[hit - 1];
+          } else if (hit >= 1 && hit <= eqBandCount()) {
+            const def = channelBands(curCh)[hit - 1];
             syncBandLabelsAndSliders(hit, def.freq, def.gain, def.q, def.desc);
           }
           onEQSliderChange();
@@ -930,11 +1157,11 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       const container = document.getElementById('checklist-phases-container');
       if (!container) return;
       let total = 0, done = 0;
-      CHECKLIST_PHASES.forEach(p => p.items.forEach(it => { total++; if (checkedItems[it.id]) done++; }));
+      content.CHECKLIST_PHASES.forEach(p => p.items.forEach(it => { total++; if (checkedItems[it.id]) done++; }));
       const pct = total ? Math.round((done / total) * 100) : 0;
       document.getElementById('checklist-progress-text').textContent = `${done} / ${total} Steps Completed (${pct}%)`;
       document.getElementById('checklist-progress-bar').style.setProperty('--pct', pct + '%');
-      container.innerHTML = html`${CHECKLIST_PHASES.map(p => {
+      container.innerHTML = html`${content.CHECKLIST_PHASES.map(p => {
         const items = p.items.filter(it => !(checklistFilter === 'TODO' && checkedItems[it.id]) && !(checklistFilter === 'CRITICAL' && !it.critical));
         return html`
           <div class="dept-card stack-4">
@@ -972,7 +1199,7 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     function renderMatrix() {
       const container = document.getElementById('matrix-cards-container');
       if (!container) return;
-      const rows = MATRIX_ZONES.filter(z => matrixFilter === 'ALL' || z.group === matrixFilter);
+      const rows = content.MATRIX_ZONES.filter(z => matrixFilter === 'ALL' || z.group === matrixFilter);
       container.innerHTML = html`${rows.map(z => html`
         <div class="dept-card stack-3">
           <div class="row-between">
@@ -989,28 +1216,26 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     function renderSnakeGrid() {
       const grid = document.getElementById('snake-grid');
       if (grid) {
-        // Port number and channel/FAULT badge sit on separate lines so neither can be clipped.
-        const cards = [];
-        for (let i = 1; i <= 32; i++) {
-          const info = SNAKE_MAP[i] || { label: 'Open', ch: 'Open', status: 'SPARE' };
+        // One card per stagebox input of the active rig. Port number and channel/FAULT badge sit on
+        // separate lines so neither can be clipped.
+        grid.innerHTML = html`${rig.inputs.map(info => {
           const isDead = info.status === 'DEAD';
-          const badgeText = isDead ? 'FAULT' : info.ch;
+          const badgeText = isDead ? 'FAULT' : info.route;
           const variant = isDead ? 'dead' : (info.status === 'ACTIVE' ? 'active' : 'spare');
-          const portLabel = 'Port ' + String(i).padStart(2, '0');
-          cards.push(html`
-            <div class="port-card port-card--${variant}" role="listitem" aria-label="${portLabel}: ${isDead ? 'broken, do not use' : `${info.label}, ${info.ch}`}">
+          const portLabel = 'Port ' + pad2(info.port);
+          return html`
+            <div class="port-card port-card--${variant}" role="listitem" aria-label="${portLabel}: ${isDead ? 'broken, do not use' : `${info.label}, ${info.route}`}">
               <span class="port-card__port">${portLabel}</span>
               <span class="port-card__badge">${badgeText}</span>
               <span class="port-card__label">${isDead ? icon('circle-x') : ''}${info.label}</span>
             </div>
-          `);
-        }
-        grid.innerHTML = html`${cards}`;
+          `;
+        })}`;
       }
 
       const outGrid = document.getElementById('snake-outputs-grid');
-      if (outGrid && AUDIOLINK_OUTPUTS.length) {
-        outGrid.innerHTML = html`${AUDIOLINK_OUTPUTS.map(o => html`
+      if (outGrid) {
+        outGrid.innerHTML = html`${rig.outputs.map(o => html`
           <div class="dept-subtle-box out-card accent-left">
             <div class="bar-sm">
               <span class="out-badge is-on">OUT ${o.port}</span>
@@ -1023,17 +1248,17 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
       }
 
       const conOutGrid = document.getElementById('console-outputs-grid');
-      if (conOutGrid && CONSOLE_OUTPUTS.length) {
-        conOutGrid.innerHTML = html`${CONSOLE_OUTPUTS.map(m => {
-          const isOpen = m.status === 'OPEN';
+      if (conOutGrid) {
+        conOutGrid.innerHTML = html`${rig.buses.map(b => {
+          const isOpen = b.status === 'OPEN';
           return html`
             <div class="dept-subtle-box out-card ${isOpen ? 'out-card--open' : 'accent-left-ok'}">
               <div class="bar-sm">
-                <span class="out-badge ${isOpen ? 'out-badge--open' : 'out-badge--live'}">${m.mix}</span>
-                <span class="micro-bold ${isOpen ? 'tone-warn' : 'tone-ok'}">${m.snakeOut}</span>
+                <span class="out-badge ${isOpen ? 'out-badge--open' : 'out-badge--live'}">${b.label}</span>
+                <span class="micro-bold ${isOpen ? 'tone-warn' : 'tone-ok'}">${b.snakeOut}</span>
               </div>
-              <div class="heading-xs-kicked text-main">${m.name}</div>
-              <div class="caption text-sec">${m.note}</div>
+              <div class="heading-xs-kicked text-main">${b.name}</div>
+              <div class="caption text-sec">${b.note}</div>
             </div>
           `;
         })}`;
@@ -1041,76 +1266,83 @@ const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared see
     }
 
     function copyCrewPatchWhatsApp() {
-      // Built from SNAKE_MAP / ALL_32_INPUTS / outputs so it always matches data/hardware.js.
+      // Built from the active rig's input map, channels and outputs, so it always matches the rig.
       const inputLines = [];
       let deadRun = [];
       const flushDead = () => {
         if (deadRun.length) inputLines.push(`${formatRanges(deadRun)} - ❌ BROKEN (DO NOT USE)`);
         deadRun = [];
       };
-      for (let p = 1; p <= 32; p++) {
-        const info = SNAKE_MAP[p] || { label: 'Open', ch: 'Open', status: 'SPARE' };
-        if (info.status === 'DEAD') { deadRun.push(p); continue; }
+      rig.inputs.forEach(info => {
+        if (info.status === 'DEAD') { deadRun.push(info.port); return; }
         flushDead();
-        const input = ALL_32_INPUTS.find(x => x.prefPort === p && !x.openSlot);
+        const input = info.status === 'ACTIVE' ? channelById(info.channel) : null;
         const pol = input && /Ø ON/.test(input.pol) ? ' (Ø)' : '';
-        const soft = input && input.ch !== p ? ` (Soft-Patched → Console Ch ${input.ch})` : '';
-        inputLines.push(`${p} - ${info.label}${pol}${soft}`);
-      }
+        const soft = input && input.ch !== info.port ? ` (Soft-Patched → Console Ch ${input.ch})` : '';
+        inputLines.push(`${info.port} - ${info.label}${pol}${soft}`);
+      });
       flushDead();
-      const outLines = AUDIOLINK_OUTPUTS.map(o => `• Out ${o.port} ← ${o.consoleOut} (${o.name})`);
-      const text = `*${CFG.departmentName.toUpperCase()} — OFFICIAL AUDIOLINK & CONSOLE MASTER PATCH*
+      const outLines = rig.outputs.map(o => `• Out ${o.port} ← ${o.consoleOut} (${o.name})`);
+      const brand = CFG.snakeBrand.toUpperCase();
+      const text = `*${CFG.departmentName.toUpperCase()} — OFFICIAL ${brand} & CONSOLE MASTER PATCH*
 
-*PHYSICAL AUDIOLINK INPUTS (1–32):*
+*PHYSICAL ${brand} INPUTS (${CFG.inputRange}):*
 ${inputLines.join('\n')}
 
 *CONSOLE GUARDRAILS:*
-• Leave Console Ch ${FAULTS.openConsoleChRanges} Open
-• Faulty: Fader ${FAULTS.brokenFaderCh} • ${FAULTS.brokenMix} = Open / Unassigned
+• Leave Console Ch ${rig.faults.openChannelRanges} Open
+• Faulty: ${consoleFaultText()}
 
-*AUDIOLINK OUTPUTS (A–H) & CONSOLE MIXES (MIX 1–8):*
+*${brand} OUTPUTS (${CFG.outputRange}) & CONSOLE MIXES (${CFG.busRange}):*
 ${outLines.join('\n')}`;
       navigator.clipboard?.writeText(text);
-      showToast('Copied Official AudioLink & Console Patch List!');
+      showToast(`Copied Official ${CFG.snakeBrand} & Console Patch List!`);
     }
 
+    const CALC_DEFAULTS = { dist: 3.2, temp: 28, bpm: 76 };
+    const calcNum = (id, fallback) => {
+      const v = parseFloat(document.getElementById(id)?.value);
+      return Number.isFinite(v) ? v : fallback;
+    };
     function setQuickDistance(m) { document.getElementById('calc-dist').value = m; updateAcousticCalc(); }
     function saveCalcState() {
       const state = {
-        dist: parseFloat(document.getElementById('calc-dist')?.value || 3.2),
-        temp: parseFloat(document.getElementById('calc-temp')?.value || 28),
-        xover: parseFloat(document.getElementById('calc-xover')?.value || 90),
-        bpm: parseFloat(document.getElementById('calc-bpm')?.value || 76)
+        dist: calcNum('calc-dist', CALC_DEFAULTS.dist),
+        temp: calcNum('calc-temp', CALC_DEFAULTS.temp),
+        xover: calcNum('calc-xover', rig.pa.dsp.crossoverHz),
+        bpm: calcNum('calc-bpm', CALC_DEFAULTS.bpm)
       };
       portalState.set('calcState', JSON.parse(JSON.stringify(state))); // NaN → null, as in a backup
     }
 
     function restoreCalcState() {
-      const saved = portalState.get('calcState', null);
-      if (saved) {
-        if (typeof saved.dist === 'number' && document.getElementById('calc-dist')) document.getElementById('calc-dist').value = saved.dist;
-        if (typeof saved.temp === 'number' && document.getElementById('calc-temp')) document.getElementById('calc-temp').value = saved.temp;
-        if (typeof saved.xover === 'number' && document.getElementById('calc-xover')) document.getElementById('calc-xover').value = saved.xover;
-      }
+      const saved = portalState.get('calcState', null) || {};
+      const put = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      put('calc-dist', typeof saved.dist === 'number' ? saved.dist : CALC_DEFAULTS.dist);
+      put('calc-temp', typeof saved.temp === 'number' ? saved.temp : CALC_DEFAULTS.temp);
+      put('calc-xover', typeof saved.xover === 'number' ? saved.xover : rig.pa.dsp.crossoverHz);
       updateAcousticCalc(false);
-      updateBPMCalc(saved && typeof saved.bpm === 'number' ? saved.bpm : 76, false);
+      updateBPMCalc(typeof saved.bpm === 'number' ? saved.bpm : CALC_DEFAULTS.bpm, false);
     }
 
     function updateAcousticCalc(persist = true) {
-      const dist = parseFloat(document.getElementById('calc-dist')?.value || 3.2);
-      const temp = parseFloat(document.getElementById('calc-temp')?.value || 28);
-      const xover = parseFloat(document.getElementById('calc-xover')?.value || 90);
+      const dist = calcNum('calc-dist', CALC_DEFAULTS.dist);
+      const temp = calcNum('calc-temp', CALC_DEFAULTS.temp);
+      const xover = calcNum('calc-xover', rig.pa.dsp.crossoverHz);
       const speed = 331.3 + 0.606 * temp;
       const delayMs = (dist / speed) * 1000;
       document.getElementById('out-delay-ms').textContent = delayMs.toFixed(2) + ' ms';
-      document.getElementById('out-delay-smp').textContent = Math.round((delayMs / 1000) * 44100) + ' smp';
+      // Samples at the rig's recording / console sample rate (48 kHz on the built-in rig).
+      document.getElementById('out-delay-smp').textContent = Math.round((delayMs / 1000) * rig.recording.sampleRateHz) + ' smp';
       document.getElementById('out-speed').textContent = speed.toFixed(1) + ' m/s';
       document.getElementById('out-wavelength').textContent = (speed / Math.max(20, xover)).toFixed(2) + ' m';
+      const wlLabel = document.getElementById('out-wavelength-label');
+      if (wlLabel) wlLabel.textContent = `${Math.round(xover)}Hz Wavelength`;
       if (persist) saveCalcState();
     }
 
     function updateBPMCalc(val, persist = true) {
-      const bpm = Math.max(40, Math.min(220, parseFloat(val || 76)));
+      const bpm = Math.max(40, Math.min(220, parseFloat(val) || CALC_DEFAULTS.bpm));
       document.getElementById('calc-bpm').value = bpm;
       document.getElementById('slider-bpm').value = bpm;
       const q = 60000 / bpm;
@@ -1138,7 +1370,7 @@ ${outLines.join('\n')}`;
       const grid = document.getElementById('strategy-cards-grid');
       if (!grid) return;
       const cat = document.getElementById('strategy-cat-filter')?.value || 'ALL';
-      const all = [...DEFAULT_STRATEGIES, ...customStrategies].filter(s => cat === 'ALL' || s.cat === cat);
+      const all = [...content.DEFAULT_STRATEGIES, ...customStrategies].filter(s => cat === 'ALL' || s.cat === cat);
       grid.innerHTML = html`${all.map(s => html`<div class="dept-card stack-2h"><span class="pill-sm chip-blue">${s.cat}</span><h4 class="item-title text-main">${s.title}</h4><p class="body-sm-relaxed text-sec">${s.body}</p></div>`)}`;
     }
     function openStrategyModal() { const m = document.getElementById('modal-strategy'); m.hidden = false; }
@@ -1183,9 +1415,9 @@ ${outLines.join('\n')}`;
       const bitEl = document.getElementById('rec-bits');
       if (!trEl || !minEl || !srEl || !bitEl) return;
 
-      const tracks = Math.max(1, Math.min(32, parseInt(trEl.value || '24', 10)));
+      const tracks = Math.max(1, Math.min(rig.console.channelCount, parseInt(trEl.value || '24', 10) || 1));
       const mins = Math.max(1, Math.min(600, parseFloat(minEl.value || '120')));
-      const sr = parseInt(srEl.value || '48000', 10);
+      const sr = parseInt(srEl.value, 10) || rig.recording.sampleRateHz;
       const bits = parseInt(bitEl.value || '24', 10);
 
       const bytesPerSecPerTrack = sr * (bits / 8);
@@ -1210,22 +1442,31 @@ ${outLines.join('\n')}`;
       }
     }
 
+    /* Sample-rate choices: the rig's rate (the default) and its alternate rate, plus 48 / 44.1 kHz. */
+    function fillSampleRateSelect(sel) {
+      const rates = [...new Set([rig.recording.sampleRateHz, rig.recording.altSampleRateHz, 48000, 44100].filter(Boolean))].sort((a, b) => b - a);
+      const label = hz => `${(hz / 1000).toFixed(1)} kHz${hz === rig.recording.sampleRateHz ? ' (Rig Default)' : ''}`;
+      sel.innerHTML = html`${rates.map(hz => html`<option value="${hz}">${label(hz)}</option>`)}`;
+    }
+
     function restoreRecordingCalc() {
-      const saved = portalState.get('recCalcState', null);
-      if (saved) {
-        if (saved.tracks && document.getElementById('rec-tracks')) document.getElementById('rec-tracks').value = saved.tracks;
-        if (saved.mins && document.getElementById('rec-mins')) document.getElementById('rec-mins').value = saved.mins;
-        if (saved.sr && document.getElementById('rec-sr')) document.getElementById('rec-sr').value = saved.sr;
-        if (saved.bits && document.getElementById('rec-bits')) document.getElementById('rec-bits').value = saved.bits;
-      }
+      const saved = portalState.get('recCalcState', null) || {};
+      const trEl = document.getElementById('rec-tracks');
+      const srEl = document.getElementById('rec-sr');
+      if (trEl) trEl.max = String(rig.console.channelCount);
+      if (srEl) fillSampleRateSelect(srEl);
+      if (saved.tracks && trEl) trEl.value = saved.tracks;
+      if (saved.mins && document.getElementById('rec-mins')) document.getElementById('rec-mins').value = saved.mins;
+      if (srEl) srEl.value = String(saved.sr && [...srEl.options].some(o => o.value === String(saved.sr)) ? saved.sr : rig.recording.sampleRateHz);
+      if (saved.bits && document.getElementById('rec-bits')) document.getElementById('rec-bits').value = saved.bits;
       updateRecordingCalc(false);
     }
 
     function renderAuditionRackPreset(presetKey) {
-      const key = AUDITION_RACK_PRESETS[presetKey] ? presetKey : 'sermon';
+      const key = content.AUDITION_RACK_PRESETS[presetKey] ? presetKey : Object.keys(content.AUDITION_RACK_PRESETS)[0];
       activeAuditionPreset = key;
       portalState.setPref('auditionPreset', key);
-      const p = AUDITION_RACK_PRESETS[key];
+      const p = content.AUDITION_RACK_PRESETS[key];
       if (!p) return;
 
       document.querySelectorAll('[data-aud-btn]').forEach(btn => {
@@ -1278,15 +1519,15 @@ ${outLines.join('\n')}`;
     function renderRecordingChecklist() {
       const container = document.getElementById('rec-checklist-container');
       if (!container) return;
-      const total = RECORDING_CHECKLIST.length;
-      const done = RECORDING_CHECKLIST.filter(it => recCheckedItems[it.id]).length;
+      const total = content.RECORDING_CHECKLIST.length;
+      const done = content.RECORDING_CHECKLIST.filter(it => recCheckedItems[it.id]).length;
       const pct = total ? Math.round((done / total) * 100) : 0;
       const txtEl = document.getElementById('rec-checklist-progress-text');
       const barEl = document.getElementById('rec-checklist-progress-bar');
       if (txtEl) txtEl.textContent = `${done} / ${total} Recording & Editing Steps Completed (${pct}%)`;
       if (barEl) barEl.style.setProperty('--pct', pct + '%');
 
-      container.innerHTML = html`${RECORDING_CHECKLIST.map(it => {
+      container.innerHTML = html`${content.RECORDING_CHECKLIST.map(it => {
         const isDone = !!recCheckedItems[it.id];
         return html`
           <label class="check-item ${isDone ? 'check-item--done' : 'check-item--todo'}">
@@ -1340,8 +1581,10 @@ ${outLines.join('\n')}`;
       // An empty gear list means "use the built-in gear log" (as before v1.9): remove the saved section.
       if (v.gearInventory && !v.gearInventory.length) v.gearInventory = undefined;
       const stored = portalState.applyBackup(v); // one write: never half-applied
+      const rigChanged = loadActiveRig(); // the backup may carry rigs with another active rig
       readSavedState();
       if (v.prefs) readSavedPrefs();
+      if (rigChanged) renderRigViews();
       rerenderSavedState();
 
       document.getElementById('import-json-textarea').value = '';
@@ -1357,43 +1600,38 @@ ${outLines.join('\n')}`;
 
 
     function filterChannelButtons(grp) {
-      ['ALL', 'DRUMS', 'BAND', 'VOCALS', 'SPEECH'].forEach(g => {
-        const b = document.getElementById('ch-grp-' + g);
-        if (b) {
-          b.className = (g === grp)
-            ? 'seg-btn is-on'
-            : 'seg-btn btn-subtle';
-        }
+      channelGroupFilter = grp === 'ALL' || rig.channelGroups.some(g => g.id === grp) ? grp : 'ALL';
+      document.querySelectorAll('#channel-group-filter [data-action="filter-channels"]').forEach(b => {
+        const on = b.getAttribute('data-arg') === channelGroupFilter;
+        b.className = on ? 'seg-btn is-on' : 'seg-btn btn-subtle';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       document.querySelectorAll('#channel-selector-bar .ch-btn').forEach(btn => {
-        const bGrp = btn.getAttribute('data-grp') || 'ALL';
-        btn.hidden = !(grp === 'ALL' || bGrp === grp);
+        btn.hidden = !(channelGroupFilter === 'ALL' || btn.getAttribute('data-grp') === channelGroupFilter);
       });
     }
 
     function computeServicePatchAssignments() {
+      const healthy = rig.faults.healthyPorts;
       const usedPorts = new Set();
       const assignments = [];
-      const activeList = ALL_32_INPUTS.filter(item => selectedServiceChannels.includes(item.ch));
+      const activeList = rig.channels.filter(c => selectedServiceChannels.includes(c.ch));
 
-      // Pass 1: Honor preferred healthy port (Ports 1–17 -> Ch 1–17, Ports 22–28 -> Ch 22–28, Port 29 -> Ch 32)
-      activeList.forEach(item => {
-        if (item.prefPort && HEALTHY_SNAKE_PORTS.includes(item.prefPort) && !usedPorts.has(item.prefPort)) {
-          usedPorts.add(item.prefPort);
-          assignments.push({
-            ...item,
-            assignedPort: item.prefPort,
-            mode: item.prefPort === item.ch ? '1:1 Direct' : `Soft-Patch (Port ${item.prefPort} → Ch ${item.ch})`
-          });
+      // Pass 1: honour each channel's live (healthy) stagebox port — direct or the rig's soft-patch.
+      activeList.forEach(c => {
+        const row = { ...c, mic: channelMic(c) };
+        if (c.port != null && healthy.includes(c.port) && !usedPorts.has(c.port)) {
+          usedPorts.add(c.port);
+          assignments.push({ ...row, assignedPort: c.port, mode: c.port === c.ch ? '1:1 Direct' : `Soft-Patch (Port ${c.port} → Ch ${c.ch})` });
         } else {
-          assignments.push({ ...item, assignedPort: null, mode: '' });
+          assignments.push({ ...row, assignedPort: null, mode: '' });
         }
       });
 
-      // Pass 2: Fallback for any manually enabled Open slot
+      // Pass 2: the next free healthy port for anything left (a rerouted channel or an enabled open slot).
       assignments.forEach(a => {
         if (a.assignedPort === null) {
-          const freePort = HEALTHY_SNAKE_PORTS.find(p => !usedPorts.has(p));
+          const freePort = healthy.find(p => !usedPorts.has(p));
           if (freePort) {
             usedPorts.add(freePort);
             a.assignedPort = freePort;
@@ -1408,45 +1646,67 @@ ${outLines.join('\n')}`;
       return { assignments, usedPortsCount: usedPorts.size };
     }
 
-    function toggleServiceChannelSelection(chNum) {
-      const item = ALL_32_INPUTS.find(x => x.ch === chNum);
-      if (item && item.openSlot && !item.prefPort) {
-        showToast(`Ch ${chNum} is an Open console slot (AudioLink port is broken)`);
+    function toggleServiceChannelSelection(chId) {
+      const c = channelById(chId);
+      if (!c) return;
+      if (!c.patchable) {
+        showToast(`Ch ${c.ch} is an Open console slot (${CFG.snakeBrand} port is broken)`);
         return;
       }
-      if (selectedServiceChannels.includes(chNum)) {
-        selectedServiceChannels = selectedServiceChannels.filter(c => c !== chNum);
+      if (selectedServiceChannels.includes(c.ch)) {
+        selectedServiceChannels = selectedServiceChannels.filter(n => n !== c.ch);
       } else {
-        selectedServiceChannels.push(chNum);
-        selectedServiceChannels.sort((a, b) => a - b);
+        selectedServiceChannels = [...selectedServiceChannels, c.ch].sort((a, b) => a - b);
       }
       portalState.set('selectedServiceChannels', selectedServiceChannels);
-      renderServicePatchBuilder();
+      renderServicePatchBuilder(); // updates the toggled card in place, so keyboard focus stays on it
     }
 
-    // Event patch presets. Channels are listed by intent; any channel whose port is
-    // dead in data/hardware.js is filtered out automatically (see isPatchableChannel).
-    const PATCH_PRESETS = {
-      full_sunday:     { label: 'Full Master Patch',        chans: 'defaults' },
-      midweek_compact: { label: 'Midweek / Dining Hall',     chans: [1, 3, 5, 8, 9, 10, 11, 12, 16, 17, 22, 23, 24, 25, 26, 27, 32] },
-      acoustic_prayer: { label: 'Prayer / Acoustic Set',     chans: [9, 11, 16, 17, 22, 23, 24, 26, 32] },
-      all_31:          { label: 'Full + Spare Ports',        chans: 'defaults+spare' }
-    };
-    function presetChannels(p) {
-      let chans = p.chans;
-      if (chans === 'defaults' || chans === 'defaults+spare') {
-        chans = ALL_32_INPUTS.filter(x => x.defaultOn || (chans === 'defaults+spare' && x.openSlot && x.prefPort)).map(x => x.ch);
-      }
-      return chans.filter(isPatchableChannel).sort((a, b) => a - b);
-    }
-
-    function applyPatchPreset(preset) {
-      const p = PATCH_PRESETS[preset];
+    // Event patch presets come from the active rig (rig.patchPresets: channel numbers, unpatchable ones dropped).
+    function applyPatchPreset(key) {
+      const p = rig.patchPresets[key];
       if (!p) return;
-      selectedServiceChannels = presetChannels(p);
+      selectedServiceChannels = [...p.channels];
       portalState.set('selectedServiceChannels', selectedServiceChannels);
       renderServicePatchBuilder();
       showToast(`Applied ${p.label} preset (${selectedServiceChannels.length} inputs)`);
+    }
+
+    /* Preset buttons with live input counts; the preset matching the current selection is highlighted. */
+    function renderPatchPresetButtons() {
+      const wrap = document.getElementById('patch-preset-buttons');
+      if (!wrap) return;
+      const current = selectedServiceChannels.filter(n => channelByNum(n)?.patchable).join(',');
+      const entries = Object.entries(rig.patchPresets);
+      if (wrap.getAttribute('data-rig') !== rigSignature) {
+        wrap.innerHTML = html`${entries.map(([key, p]) => html`<button type="button" data-action="patch-preset" data-arg="${key}" aria-pressed="false" class="seg-btn btn-subtle">${p.label} (${p.channels.length} Inputs)</button>`)}`;
+        wrap.setAttribute('data-rig', rigSignature);
+      }
+      wrap.querySelectorAll('[data-action="patch-preset"]').forEach(btn => {
+        const p = rig.patchPresets[btn.getAttribute('data-arg')];
+        const on = !!p && p.channels.join(',') === current;
+        btn.className = on ? 'seg-btn is-on' : 'seg-btn btn-subtle';
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
+    /* Toggle cards (one per rig channel, data-ch-id = stable channel id). Cards are updated in place
+       when the grid already shows this rig's channels, so a toggle never drops keyboard focus; a full
+       rebuild (first draw, rig change) puts focus back on the same channel's card. */
+    function paintPatchCard(btn, c) {
+      const chLabel = 'CH ' + pad2(c.ch);
+      if (!c.patchable) {
+        btn.className = 'patch-select-card patch-select-card--locked';
+        btn.setAttribute('aria-disabled', 'true');
+        btn.removeAttribute('aria-pressed');
+        btn.innerHTML = html`<span class="patch-select-card__head tone-warn-strong"><span>${chLabel}</span><span class="patch-select-card__state">OPEN</span></span><span class="patch-select-card__name tone-warn-strong">${c.name}</span>`;
+        return;
+      }
+      const on = selectedServiceChannels.includes(c.ch);
+      btn.className = `patch-select-card ${on ? 'patch-select-card--on text-main' : 'patch-select-card--off text-mut'}`;
+      btn.removeAttribute('aria-disabled');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.innerHTML = html`<span class="patch-select-card__head"><span class="${on ? 'tone-blue' : 'text-mut'}">${chLabel}</span><span class="patch-select-card__state ${on ? 'is-on' : 'patch-select-card__state--off text-mut'}">${on ? 'ON' : 'OFF'}</span></span><span class="patch-select-card__name ${on ? 'text-main' : 'text-mut'}">${c.name}</span>`;
     }
 
     function renderServicePatchBuilder() {
@@ -1455,50 +1715,34 @@ ${outLines.join('\n')}`;
       if (!selGrid || !tbody) return;
 
       const { assignments, usedPortsCount } = computeServicePatchAssignments();
-      const freeCount = Math.max(0, HEALTHY_SNAKE_PORTS.length - usedPortsCount);
+      const healthyCount = rig.faults.healthyPorts.length;
+      const freeCount = Math.max(0, healthyCount - usedPortsCount);
 
       const cntBadge = document.getElementById('patch-active-count-badge');
       const freeBadge = document.getElementById('patch-spare-ports-badge');
       if (cntBadge) cntBadge.textContent = `${assignments.length} Inputs Active`;
-      if (freeBadge) freeBadge.textContent = `${freeCount} / ${HEALTHY_SNAKE_PORTS.length} Healthy Snake Ports Free`;
+      if (freeBadge) freeBadge.textContent = `${freeCount} / ${healthyCount} Healthy Snake Ports Free`;
+      renderPatchPresetButtons();
 
-      selGrid.innerHTML = html`${ALL_32_INPUTS.map(item => {
-        const isLockedOpen = item.openSlot && !item.prefPort;
-        const isSelected = selectedServiceChannels.includes(item.ch) && !isLockedOpen;
-        const chLabel = 'CH ' + String(item.ch).padStart(2, '0');
-        if (isLockedOpen) {
-          return html`
-            <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-disabled="true" title="${item.name}" class="patch-select-card patch-select-card--locked">
-              <span class="patch-select-card__head tone-warn-strong">
-                <span>${chLabel}</span><span class="patch-select-card__state">OPEN</span>
-              </span>
-              <span class="patch-select-card__name tone-warn-strong">${item.name}</span>
-            </button>
-          `;
-        }
-        return html`
-          <button type="button" data-action="toggle-patch-ch" data-arg="${item.ch}" aria-pressed="${isSelected ? 'true' : 'false'}" title="${item.name}" class="patch-select-card ${
-            isSelected
-              ? 'patch-select-card--on text-main'
-              : 'patch-select-card--off text-mut'
-          }">
-            <span class="patch-select-card__head">
-              <span class="${isSelected ? 'tone-blue' : 'text-mut'}">${chLabel}</span>
-              <span class="patch-select-card__state ${isSelected ? 'is-on' : 'patch-select-card__state--off text-mut'}">${isSelected ? 'ON' : 'OFF'}</span>
-            </span>
-            <span class="patch-select-card__name ${isSelected ? 'text-main' : 'text-mut'}">${item.name}</span>
-          </button>
-        `;
-      })}`;
+      const cards = [...selGrid.querySelectorAll('[data-ch-id]')];
+      const sameRig = cards.length === rig.channels.length && cards.every((b, i) => b.getAttribute('data-ch-id') === rig.channels[i].id);
+      if (sameRig) {
+        cards.forEach((btn, i) => paintPatchCard(btn, rig.channels[i]));
+      } else {
+        const focusedId = selGrid.contains(document.activeElement) ? document.activeElement.getAttribute('data-ch-id') : null;
+        selGrid.innerHTML = html`${rig.channels.map(c => html`<button type="button" data-action="toggle-patch-ch" data-arg="${c.id}" data-ch-id="${c.id}" title="${c.name}" class="patch-select-card"></button>`)}`;
+        selGrid.querySelectorAll('[data-ch-id]').forEach((btn, i) => paintPatchCard(btn, rig.channels[i]));
+        if (focusedId) selGrid.querySelector(`[data-ch-id="${CSS.escape(focusedId)}"]`)?.focus();
+      }
 
       tbody.innerHTML = html`${assignments.map(a => {
         const isSoft = String(a.mode).includes('Soft-Patch');
         const portBadge = typeof a.assignedPort === 'number'
-          ? html`<span class="port-badge ${isSoft ? 'port-badge--soft' : 'port-badge--direct'}">Port ${String(a.assignedPort).padStart(2, '0')}</span>`
+          ? html`<span class="port-badge ${isSoft ? 'port-badge--soft' : 'port-badge--direct'}">Port ${pad2(a.assignedPort)}</span>`
           : html`<span class="port-badge port-badge--named">${a.assignedPort}</span>`;
         return html`
           <tr>
-            <td class="cell-port">Ch ${String(a.ch).padStart(2, '0')}</td>
+            <td class="cell-port">Ch ${pad2(a.ch)}</td>
             <td>
               <div class="emph text-main">${a.name}</div>
               <div class="caption text-mut">${a.mic}</div>
@@ -1516,19 +1760,19 @@ ${outLines.join('\n')}`;
       const ev = getActiveEvent();
       const { assignments } = computeServicePatchAssignments();
       const rows = [
-        [`${CFG.departmentName} — AudioLink & Console Master Patch Sheet`],
+        [`${CFG.departmentName} — ${CFG.snakeBrand} & Console Master Patch Sheet`],
         ['Event', ev.name, 'Venue', ev.venue, 'Time', ev.time],
-        ['Broken AudioLink Ports (DO NOT USE)', `Ports ${FAULTS.deadPortRanges}`],
-        ['Console Open Channels', `Ch ${FAULTS.openConsoleChRanges} (${FAULTS.softPatchText}); ${FAULTS.brokenMix} Open; Fader ${FAULTS.brokenFaderCh} faulty`],
+        [`Broken ${CFG.snakeBrand} Ports (DO NOT USE)`, `Ports ${rig.faults.deadPortRanges}`],
+        ['Console Open Channels', `Ch ${rig.faults.openChannelRanges} (${rig.faults.softPatchText}); ${consoleFaultText()}`],
         [],
         ['Console Ch', 'Input Source', 'Mic / DI', 'Physical Port', 'Console Patch Mode', 'HPF', 'Polarity', 'Gate Key', 'Bus Routing']
       ];
       assignments.forEach(a => {
         rows.push([
-          `Ch ${String(a.ch).padStart(2, '0')}`,
+          `Ch ${pad2(a.ch)}`,
           a.name,
           a.mic,
-          typeof a.assignedPort === 'number' ? `Port ${String(a.assignedPort).padStart(2, '0')}` : a.assignedPort,
+          typeof a.assignedPort === 'number' ? `Port ${pad2(a.assignedPort)}` : a.assignedPort,
           a.mode,
           a.hpf,
           a.pol,
@@ -1536,10 +1780,10 @@ ${outLines.join('\n')}`;
           a.bus
         ]);
       });
-      rows.push([], ['AUDIOLINK OUTPUTS (A-H)', 'Destination', 'Console Mix Source', 'Role']);
-      AUDIOLINK_OUTPUTS.forEach(o => rows.push([`Out ${o.port}`, o.name, o.consoleOut, o.role]));
-      rows.push([], ['CONSOLE OUTPUTS (MIX 1-8)', 'Bus Name', 'AudioLink Return', 'Notes']);
-      CONSOLE_OUTPUTS.forEach(m => rows.push([m.mix, m.name, m.snakeOut, m.note]));
+      rows.push([], [`${CFG.snakeBrand.toUpperCase()} OUTPUTS (${CFG.outputRange})`, 'Destination', 'Console Mix Source', 'Role']);
+      rig.outputs.forEach(o => rows.push([`Out ${o.port}`, o.name, o.consoleOut, o.role]));
+      rows.push([], [`CONSOLE OUTPUTS (${CFG.busRange})`, 'Bus Name', `${CFG.snakeBrand} Return`, 'Notes']);
+      rig.buses.forEach(b => rows.push([b.label, b.name, b.snakeOut, b.note]));
 
       // Prefix cells that spreadsheets would execute as formulas (=, +, -, @, tab, CR) with an apostrophe.
       const csvCell = c => {
@@ -1563,10 +1807,10 @@ ${outLines.join('\n')}`;
       if (kind === 'patch') {
         const { assignments } = computeServicePatchAssignments();
         return html`
-          <h1>${CFG.departmentName} — AudioLink &amp; Console Patch Sheet</h1>
+          <h1>${CFG.departmentName} — ${CFG.snakeBrand} &amp; Console Patch Sheet</h1>
           ${meta}
-          <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken AudioLink Ports <strong>${FAULTS.deadPortRanges}</strong> — DO NOT USE (leave Console Ch ${FAULTS.openConsoleChRanges} open; ${FAULTS.softPatchText}). Faulty: Console Fader ${FAULTS.brokenFaderCh}; ${FAULTS.brokenMix} left unassigned.</div>
-          <p class="psh-foot">${assignments.length} inputs in this service patch • Printed ${printed} from the AGCM - KNUST Audio Portal</p>
+          <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken ${CFG.snakeBrand} Ports <strong>${rig.faults.deadPortRanges}</strong> — DO NOT USE (leave Console Ch ${rig.faults.openChannelRanges} open; ${rig.faults.softPatchText}). Console: ${consoleFaultText()}.</div>
+          <p class="psh-foot">${assignments.length} inputs in this service patch • Printed ${printed} from the AGCM - KNUST Crew Portal</p>
         `;
       }
       return html`
@@ -1577,7 +1821,7 @@ ${outLines.join('\n')}`;
           <thead><tr><th>Crew role</th><th>Assigned</th></tr></thead>
           <tbody>${ev.crew.map(c => html`<tr><td>${c.role}</td><td>${c.person || '—'}</td></tr>`)}</tbody>
         </table>
-        <p class="psh-foot">${ev.cues.length} cues • Printed ${printed} from the AGCM - KNUST Audio Portal</p>
+        <p class="psh-foot">${ev.cues.length} cues • Printed ${printed} from the AGCM - KNUST Crew Portal</p>
       `;
     }
 
@@ -1608,35 +1852,35 @@ ${outLines.join('\n')}`;
       const { assignments } = computeServicePatchAssignments();
       const rowsHtml = html`${assignments.map(a => html`
         <tr>
-          <td class="ch">Ch ${String(a.ch).padStart(2, '0')}</td>
+          <td class="ch">Ch ${pad2(a.ch)}</td>
           <td><strong>${a.name}</strong><br><small>${a.mic}</small></td>
-          <td class="b">${typeof a.assignedPort === 'number' ? 'Port ' + String(a.assignedPort).padStart(2, '0') : a.assignedPort}</td>
+          <td class="b">${typeof a.assignedPort === 'number' ? 'Port ' + pad2(a.assignedPort) : a.assignedPort}</td>
           <td>${a.mode}</td>
           <td>HPF ${a.hpf} | Pol ${a.pol} | ${a.gateKey}</td>
           <td>${a.bus}</td>
         </tr>
       `)}`;
 
-      const outRowsHtml = html`${CONSOLE_OUTPUTS.map(m => html`
+      const outRowsHtml = html`${rig.buses.map(b => html`
         <tr>
-          <td class="b">${m.mix}</td>
-          <td class="b">${m.name}</td>
-          <td>${m.snakeOut}</td>
-          <td>${m.note}</td>
+          <td class="b">${b.label}</td>
+          <td class="b">${b.name}</td>
+          <td>${b.snakeOut}</td>
+          <td>${b.note}</td>
         </tr>
       `)}`;
 
-      const outputsSummary = html`${AUDIOLINK_OUTPUTS.map((o, i) => html`${i ? ', ' : ''}<strong>${o.port}</strong>=${o.name} (${o.consoleOut})`)}`;
+      const outputsSummary = html`${rig.outputs.map((o, i) => html`${i ? ', ' : ''}<strong>${o.port}</strong>=${o.name} (${o.consoleOut})`)}`;
 
       const docHtml = String(html`<!DOCTYPE html><html><head><meta charset="utf-8"><title>AGCM Patch Sheet — ${ev.name}</title>
       <style>body{font-family:Inter,system-ui,sans-serif;padding:32px;color:#0f172a;max-width:1050px;margin:0 auto;}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px;}th{background:#f1f5f9;padding:10px 12px;border:1px solid #cbd5e1;text-align:left;text-transform:uppercase;font-size:11px;}td{padding:8px 12px;border:1px solid #cbd5e1;}td.b{font-weight:700;}td.ch{font-weight:700;color:#1d4ed8;}small{color:#64748b;}h1{margin:0;font-size:22px;}.meta{margin:4px 0 0;color:#475569;font-size:14px;}h2{margin-top:20px;font-size:16px;}h2.next{margin-top:24px;}.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:10px;margin-top:12px;font-size:13px;}</style></head>
       <body>
-        <h1>AGCM - KNUST Technical Department — AudioLink &amp; Console Patch Sheet</h1>
+        <h1>${CFG.departmentName} — ${CFG.snakeBrand} &amp; Console Patch Sheet</h1>
         <p class="meta"><strong>Service:</strong> ${ev.name} &nbsp;|&nbsp; <strong>Venue:</strong> ${ev.venue} &nbsp;|&nbsp; <strong>Schedule:</strong> ${ev.time}</p>
-        <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken AudioLink Ports: <strong>${FAULTS.deadPortRanges}</strong> (Leave Console Ch ${FAULTS.openConsoleChRanges} Open; ${FAULTS.softPatchText}). Faulty: Console Fader ${FAULTS.brokenFaderCh}, ${FAULTS.brokenMix} (leave unassigned). AudioLink Outputs: ${outputsSummary}.</div>
-        <h2>1. Input Patch (AudioLink Ports 1–32 → Console Ch 1–32)</h2>
+        <div class="warn"><strong>HARDWARE GUARDRAILS:</strong> Broken ${CFG.snakeBrand} Ports: <strong>${rig.faults.deadPortRanges}</strong> (Leave Console Ch ${rig.faults.openChannelRanges} Open; ${rig.faults.softPatchText}). Console: ${consoleFaultText()}. ${CFG.snakeBrand} Outputs: ${outputsSummary}.</div>
+        <h2>1. Input Patch (${CFG.snakeBrand} Ports ${CFG.inputRange} → Console Ch ${CFG.channelRange})</h2>
         <table><thead><tr><th>Console Ch</th><th>Input Source &amp; Mic</th><th>Physical Port</th><th>Console Patch Mode</th><th>HPF / Polarity / Gate</th><th>Bus &amp; Monitor</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-        <h2 class="next">2. Output Patch (Console MIX 1–8 → AudioLink Returns A–H)</h2>
+        <h2 class="next">2. Output Patch (Console ${CFG.busRange} → ${CFG.snakeBrand} Returns ${CFG.outputRange})</h2>
         <table><thead><tr><th>Console Output</th><th>Bus Name</th><th>AudioLink Output</th><th>Routing Note</th></tr></thead><tbody>${outRowsHtml}</tbody></table>
       </body></html>`);
       // Standalone file opened from a phone's Downloads folder: plain text only, no sprite icons or /assets links.
@@ -1648,25 +1892,8 @@ ${outLines.join('\n')}`;
     }
 
 
-    function previewHomeGalleryPhoto(input) {
-      if (!input || !input.files || !input.files[0]) return;
-      const file = input.files[0];
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const img = document.getElementById('gallery-preview-img');
-        const title = document.getElementById('gallery-preview-title');
-        if (img) {
-          img.src = e.target.result;
-          img.className = 'photo-preview';
-        }
-        if (title) title.textContent = file.name.replace(/\.[^/.]+$/, '');
-        showToast('Loaded photo preview on Home page!');
-      };
-      reader.readAsDataURL(file);
-    }
-
     function downloadDeptDoc(docKey) {
-      const d = DEPT_DOCS[docKey];
+      const d = content.DEPT_DOCS[docKey];
       if (!d) return;
       const blob = new Blob([d.content], { type: 'text/markdown;charset=utf-8;' });
       downloadBlob(blob, d.fname);
@@ -1830,54 +2057,46 @@ ${outLines.join('\n')}`;
     }
 
     function hydratePortalConfigDOM() {
-      // Populate venue <select> elements from CFG.venues
-      ['ev-venue', 'new-ev-venue'].forEach(selId => {
-        const sel = document.getElementById(selId);
-        if (sel && Array.isArray(CFG.venues)) {
-          const curVal = sel.value;
-          sel.innerHTML = html`${CFG.venues.map(v => html`<option value="${v}">${v}</option>`)}`;
-          if (curVal && CFG.venues.includes(curVal)) sel.value = curVal;
-        }
-      });
-      // Populate quick distance buttons in calculators
+      // New-plan venue list from the active rig (the open plan's own venue select is filled by renderPlanner).
+      fillVenueSelect(document.getElementById('new-ev-venue'), CFG.primaryVenue);
+      // Quick distance buttons in the calculators
       const qdWrap = document.getElementById('calc-quick-distances');
-      if (qdWrap && Array.isArray(CFG.quickDistances)) {
+      if (qdWrap) {
         qdWrap.innerHTML = html`${CFG.quickDistances.map(d =>
           html`<button type="button" data-action="quick-distance" data-arg="${d.m}" class="seg-btn-soft btn-subtle">${d.label}</button>`
         )}`;
       }
-      // Patch preset labels carry live input counts (dead-port channels are excluded)
-      document.querySelectorAll('[data-action="patch-preset"][data-arg]').forEach(btn => {
-        const p = PATCH_PRESETS[btn.getAttribute('data-arg')];
-        if (p) btn.textContent = `${p.label} (${presetChannels(p).length} Inputs)`;
-      });
-      // Hydrate text/html elements tagged with data-cfg-tpl.
-      // TRUSTED PATH: data-cfg-tpl markup and CFG values are authored in this repo only —
-      // never route user or imported data through data-cfg-html.
+      // "MIX 2 left Open • MIX 1 → Out C, MIX 3 → Out H, …" for the console outputs card.
+      const openBuses = rig.buses.filter(b => b.status === 'OPEN').map(b => b.label);
+      const fed = rig.buses.filter(b => b.status === 'ACTIVE').map(b => `${b.label} → Out ${b.outputPort}`);
+      const busRoutingSummary = [openBuses.length ? `${openBuses.join(', ')} left Open` : '', fed.join(', ')].filter(Boolean).join(' • ');
+      const f = rig.faults;
+      const values = {
+        ...CFG,
+        deadPortRanges: f.deadPortRanges,
+        openConsoleChRanges: f.openChannelRanges,
+        sparePortRanges: f.sparePortRanges,
+        directPatchText: f.directPatchText,
+        softPatchText: f.softPatchText,
+        healthyPortCount: String(f.healthyPorts.length),
+        activePortCount: String(f.activePorts.length),
+        brokenFaderCh: f.brokenFaderText,
+        brokenMix: f.faultyBusText,
+        deadSnakePorts: f.deadPorts.join(', ') || 'none',
+        busRoutingSummary
+      };
+      // Hydrate text/html elements tagged with data-cfg-tpl ({name} → values[name]; unknown names stay).
+      // TRUSTED PATH: data-cfg-tpl markup and rig labels are authored in this repo or a validated rig
+      // preset; only data-cfg-html elements are parsed as HTML, and their values are escaped first.
+      const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       document.querySelectorAll('[data-cfg-tpl]').forEach(el => {
-        const tpl = el.getAttribute('data-cfg-tpl') || '';
-        const rendered = tpl
-          .replace(/\{deadPortRanges\}/g, FAULTS.deadPortRanges)
-          .replace(/\{openConsoleChRanges\}/g, FAULTS.openConsoleChRanges)
-          .replace(/\{sparePortRanges\}/g, FAULTS.sparePortRanges)
-          .replace(/\{directPatchText\}/g, FAULTS.directPatchText)
-          .replace(/\{softPatchText\}/g, FAULTS.softPatchText)
-          .replace(/\{healthyPortCount\}/g, String(FAULTS.healthyPorts.length))
-          .replace(/\{activePortCount\}/g, String(FAULTS.activePorts.length))
-          .replace(/\{consoleShort\}/g, CFG.consoleShort || '')
-          .replace(/\{consoleName\}/g, CFG.consoleName || '')
-          .replace(/\{consoleModel\}/g, CFG.consoleModel || '')
-          .replace(/\{consoleFull\}/g, CFG.consoleFull || '')
-          .replace(/\{channelCount\}/g, String(CFG.channelCount || 32))
-          .replace(/\{brokenFaderCh\}/g, String(CFG.brokenFaderCh || 18))
-          .replace(/\{brokenMix\}/g, CFG.brokenMix || '')
-          .replace(/\{snakeBrand\}/g, CFG.snakeBrand || '')
-          .replace(/\{snakeSpec\}/g, CFG.snakeSpec || '')
-          .replace(/\{deadSnakePorts\}/g, FAULTS.deadPorts.join(', '))
-          .replace(/\{dspShort\}/g, CFG.dspShort || '')
-          .replace(/\{captureApp\}/g, CFG.captureApp || 'PreSonus Capture')
-          .replace(/\{primaryVenue\}/g, CFG.primaryVenue || '');
-        if (el.hasAttribute('data-cfg-html')) el.innerHTML = rendered;
+        const asHtml = el.hasAttribute('data-cfg-html');
+        const rendered = (el.getAttribute('data-cfg-tpl') || '').replace(/\{([A-Za-z]+)\}/g, (m, k) => {
+          const v = values[k];
+          if (v === undefined || v === null || typeof v === 'object') return m;
+          return asHtml ? esc(v) : String(v);
+        });
+        if (asHtml) el.innerHTML = rendered;
         else el.textContent = rendered;
       });
     }
@@ -1930,12 +2149,12 @@ ${outLines.join('\n')}`;
           case 'matrix-filter': filterMatrix(arg); break;
           case 'copy-crew-patch': copyCrewPatchWhatsApp(); break;
           case 'patch-preset': applyPatchPreset(arg); break;
-          case 'toggle-patch-ch': toggleServiceChannelSelection(parseInt(arg, 10)); break;
+          case 'toggle-patch-ch': toggleServiceChannelSelection(arg); break;
           case 'quick-distance': setQuickDistance(parseFloat(arg)); break;
           case 'tap-tempo': tapTempo(); break;
           case 'download-doc': downloadDeptDoc(arg); break;
-          case 'cycle-cue': cycleCueStatus(parseInt(arg, 10)); break;
-          case 'remove-cue': removeCue(parseInt(arg, 10)); break;
+          case 'cycle-cue': cycleCueStatus(arg); break;
+          case 'remove-cue': removeCue(arg); break;
           case 'toggle-gear-status': toggleGearStatus(parseInt(arg, 10)); break;
         }
       });
@@ -1948,7 +2167,7 @@ ${outLines.join('\n')}`;
         switch (action) {
           case 'update-mastering-sim': updateMasteringSim(); break;
           case 'update-event-meta': updateActiveEventMeta(); break;
-          case 'update-crew-member': updateCrewMember(parseInt(arg, 10), el.value); break;
+          case 'update-crew-member': updateCrewMember(arg, el.value); break;
           case 'render-forensic-table': renderForensicTable(); break;
           case 'eq-slider-change': onEQSliderChange(); break;
           case 'update-acoustic-calc': updateAcousticCalc(); break;
@@ -1967,7 +2186,6 @@ ${outLines.join('\n')}`;
           case 'update-event-meta': updateActiveEventMeta(); break;
           case 'render-forensic-table': renderForensicTable(); break;
           case 'render-strategies': renderStrategies(); break;
-          case 'preview-photo': previewHomeGalleryPhoto(el); break;
           case 'toggle-check-item': toggleCheckItem(arg); break;
           case 'toggle-rec-check': toggleRecCheckItem(arg); break;
           case 'update-rec-calc': updateRecordingCalc(); break;
@@ -1985,20 +2203,17 @@ ${outLines.join('\n')}`;
 
     window.addEventListener('DOMContentLoaded', () => {
       bindPortalDelegatedEvents();
-      hydratePortalConfigDOM();
+      renderRigViews(); // config text, channel groups/buttons, EQ rack, colour codes, snake grid, reference lab
       syncPortalGateUI();
       restoreMasteringSim();
       restoreRecordingCalc();
       renderAuditionRackPreset(activeAuditionPreset);
       renderRecordingChecklist();
       renderPlanner();
-      renderForensicCharts();
       renderBeforeAfterChart(activeBeforeAfterKey);
-      renderForensicTable();
       selectChannel(currentChannelId);
       setChecklistFilter(checklistFilter);
       filterMatrix(matrixFilter);
-      renderSnakeGrid();
       renderServicePatchBuilder();
       restoreCalcState();
       renderStrategies();

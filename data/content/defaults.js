@@ -1,5 +1,6 @@
 /* =========================================================
-   AGCM - KNUST Audio Portal content — seed data for new devices (plans, crew roles, gear log)
+   AGCM - KNUST Crew Portal content — seed data for new devices (plans, crew roles, gear log) and the
+   stage mic color-tape standard
    Written as templates: every rig number or name is a {token} (js/rig/tokens.js) resolved against the
    rig, never a literal. TEMPLATES holds the raw text; buildContent(rig) resolves it for any rig, and
    the named exports are built for the built-in rig (data/hardware.js → DEFAULT_RIG), which is what
@@ -68,7 +69,17 @@ const DEFAULT_GEAR_TEMPLATE = [
   { id: 'AMP-IDOL13', name: '{rig:pa.amp.model} Power Amplifier ({rig:pa.amp.channels}×{rig:pa.amp.wattsPerChannel}W)', role: 'Amp Rack → {rig:pa.tops.model} Tops', note: 'Keep attenuators at {rig:pa.amp.inputTrimDb}dB to match {rig:pa.tops.model} {rig:pa.tops.aesWatts}W AES rating.', status: 'Healthy' }
 ];
 
-export const TEMPLATES = { DEFAULT_EVENTS: DEFAULT_EVENTS_TEMPLATE, DEFAULT_GEAR: DEFAULT_GEAR_TEMPLATE };
+// Stage mic color-tape standard (the SOP module's cards). tone picks the card accent: danger, blue, ok, warn, purple.
+const MIC_COLOR_CODES_TEMPLATE = [
+  { id: 'lv', tape: 'RED TAPE', tone: 'danger', where: 'Port {port:lead-vocal} • Ch {ch:lead-vocal}', title: 'Lead Vocal (LV)', body: 'Primary capsule (SM58 / Beta 58A). Center stage stand on Port {port:lead-vocal} → Console Ch {ch:lead-vocal}.' },
+  { id: 'pastor', tape: 'PASTOR MIC', tone: 'blue', where: 'Port {port:pastor} • Ch {ch:pastor}', title: 'Pastor Wireless / Pulpit', body: 'Dedicated speech channel on Port {port:pastor} → Console Ch {ch:pastor}. Keep 100% dry with HPF at 125 Hz.' },
+  { id: 'bv-soprano', tape: 'BLUE TAPE', tone: 'blue', where: 'Ports {port:bv1..bv2} • Ch {ch:bv1..bv2}', title: 'BV 1 & BV 2 (Soprano)', body: 'Matched cardioid dynamics on Ports {port:bv1..bv2} → Ch {ch:bv1..bv2}. HPF at 135 Hz + Expander at -36 dB.' },
+  { id: 'bv-alto', tape: 'GREEN TAPE', tone: 'ok', where: 'Ports {port:bv3..bv4} • Ch {ch:bv3..bv4}', title: 'BV 3 & BV 4 (Alto)', body: 'Matched cardioid dynamics on Ports {port:bv3..bv4} → Ch {ch:bv3..bv4}. Assigned to {dca:bv} & {bus:bv-mon} (Out {out:bv-mon}).' },
+  { id: 'bv5', tape: 'YELLOW TAPE', tone: 'warn', where: 'Port {port:bv5} • Ch {ch:bv5}', title: 'BV 5 (Tenor)', body: 'Port {port:bv5} → Console Ch {ch:bv5}. Add +6 dB preamp boost to balance Tenor output + -5.5 dB cut at 700 Hz.' },
+  { id: 'bv6', tape: 'PURPLE TAPE', tone: 'purple', where: 'Port {port:bv6} • Ch {ch:bv6}', title: 'BV 6 (Tenor)', body: 'Port {port:bv6} → Console Ch {ch:bv6}. Keep strictly on Tenor stand; if LV swaps mics, run Console Soft-Swap below.' }
+];
+
+export const TEMPLATES = { DEFAULT_EVENTS: DEFAULT_EVENTS_TEMPLATE, DEFAULT_GEAR: DEFAULT_GEAR_TEMPLATE, MIC_COLOR_CODES: MIC_COLOR_CODES_TEMPLATE };
 
 export function buildContent(rig) {
   const gear = resolveContent(SOURCE, DEFAULT_GEAR_TEMPLATE, rig);
@@ -77,8 +88,9 @@ export function buildContent(rig) {
   return {
     DEFAULT_CREW_ROLES: rig.crewRoles.map(r => ({ roleId: r.id, role: r.role, person: r.person })),
     DEFAULT_EVENTS: resolveContent(SOURCE, DEFAULT_EVENTS_TEMPLATE, rig).map(e => ({ ...e, rigId: rig.id })),
-    DEFAULT_GEAR: gear
+    DEFAULT_GEAR: gear,
+    MIC_COLOR_CODES: resolveContent(SOURCE, MIC_COLOR_CODES_TEMPLATE, rig)
   };
 }
 
-export const { DEFAULT_CREW_ROLES, DEFAULT_EVENTS, DEFAULT_GEAR } = buildContent(DEFAULT_RIG);
+export const { DEFAULT_CREW_ROLES, DEFAULT_EVENTS, DEFAULT_GEAR, MIC_COLOR_CODES } = buildContent(DEFAULT_RIG);
