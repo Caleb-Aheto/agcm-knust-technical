@@ -1,16 +1,16 @@
 <!doctype html>
-<!-- AGCM-KNUST v1.5.0 • 2026-11-18 -->
+<!-- AGCM-KNUST v1.15.0 • 2026-12-11 -->
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Audio Portal | AGCM - KNUST Technical Department</title>
+  <title>Crew Portal | AGCM - KNUST Technical Department</title>
   <meta name="description" content="Internal FOH audio engineering workspace for the AGCM - KNUST Technical Department — service planner, channel strip vault, AudioLink & console patch builder, and acoustic calculators.">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#3730a3">
 
   <!-- Open Graph / WhatsApp / Telegram Preview -->
-  <meta property="og:title" content="Audio Portal | AGCM - KNUST Technical Department">
+  <meta property="og:title" content="Crew Portal | AGCM - KNUST Technical Department">
   <meta property="og:description" content="Internal FOH audio engineering workspace for the AGCM - KNUST Technical Department — service planner, channel strip vault, AudioLink & console patch builder, and acoustic calculators.">
   <meta property="og:url" content="https://agcm-knust-technical.vercel.app/tools/foh-portal.html">
   <meta property="og:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
@@ -20,7 +20,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AGCM - KNUST Technical Department">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Audio Portal | AGCM - KNUST Technical Department">
+  <meta name="twitter:title" content="Crew Portal | AGCM - KNUST Technical Department">
   <meta name="twitter:description" content="Internal FOH audio engineering workspace for the AGCM - KNUST Technical Department — service planner, channel strip vault, AudioLink & console patch builder, and acoustic calculators.">
   <meta name="twitter:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
 
@@ -43,6 +43,11 @@
   <link rel="modulepreload" href="/js/layout.js">
   <link rel="modulepreload" href="/js/site.js">
   <link rel="modulepreload" href="/data/site.js">
+  <link rel="modulepreload" href="/data/rigs/agcm-default.js">
+  <link rel="modulepreload" href="/js/rig/tokens.js">
+  <link rel="modulepreload" href="/js/rig/schema.js">
+  <link rel="modulepreload" href="/js/rig/derive.js">
+  <link rel="modulepreload" href="/js/rig/presets.js">
   <link rel="modulepreload" href="/data/hardware.js">
   <link rel="modulepreload" href="/data/content/defaults.js">
   <link rel="modulepreload" href="/data/content/eq-guides.js">
@@ -53,6 +58,16 @@
   <link rel="modulepreload" href="/js/portal/schema.js">
   <link rel="modulepreload" href="/js/portal/migrate.js">
   <link rel="modulepreload" href="/js/portal/state.js">
+  <link rel="modulepreload" href="/js/rig/editor.js">
+  <link rel="modulepreload" href="/js/portal/rig-editor.js">
+  <link rel="modulepreload" href="/js/portal/helpers.js">
+  <link rel="modulepreload" href="/js/portal/modules/planner.js">
+  <link rel="modulepreload" href="/js/portal/modules/rig-patch.js">
+  <link rel="modulepreload" href="/js/portal/modules/channels.js">
+  <link rel="modulepreload" href="/js/portal/modules/soundcheck.js">
+  <link rel="modulepreload" href="/js/portal/modules/recording-mastering.js">
+  <link rel="modulepreload" href="/js/portal/modules/reference.js">
+  <link rel="modulepreload" href="/js/portal/modules/gear.js">
   <link rel="modulepreload" href="/js/portal/main.js">
 </head>
 <body data-steady-nav>
@@ -60,7 +75,7 @@
 <header class="topnav" data-layout="header">
   <noscript>
     <div class="tn-brand"><a href="/" class="tn-home-link"><span class="brand-title">AGCM - KNUST</span><span class="brand-sub">Technical Department</span></a></div>
-    <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/executives.html"><span>Executives</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Audio Portal</span></a></nav>
+    <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Crew Portal</span></a></nav>
   </noscript>
 </header>
 
@@ -73,7 +88,7 @@
           <span class="pill">Internal Crew Workspace</span>
           <span class="pill amber">Saved on This Browser (localStorage)</span>
         </div>
-        <h1 class="page-title portal-banner__title">AGCM - KNUST Audio Engineering Portal</h1>
+        <h1 class="page-title portal-banner__title">AGCM - KNUST Crew Portal</h1>
       </div>
       <div class="portal-banner__actions">
         <button type="button" data-action="copy-run-sheet" class="btn-subtle"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Copy Roster for WhatsApp</span></button>
@@ -102,9 +117,9 @@
 
   <!-- DESKTOP 2-COLUMN SHELL -->
   <div class="portal-shell">
-    <aside class="portal-rail" aria-label="Audio Portal Modules">
+    <aside class="portal-rail" aria-label="Crew Portal Modules">
       <div class="portal-rail-head">
-        <div class="kicker" data-render="portal-module-count">10 Workspace Tools</div>
+        <div class="kicker" data-render="portal-module-count">7 Workspace Tools</div>
       </div>
       <div class="portal-rail-tabs" role="tablist" aria-orientation="vertical" aria-label="Portal modules" data-render="portal-rail"><!-- rendered from data/modules.js --></div>
       <div class="portal-rail-foot">
@@ -116,19 +131,565 @@
     <div id="portal-workspace-col">
       <!-- Filled by js/portal/main.js just before printing; shown only in print -->
       <div id="print-sheet-header" class="print-only print-sheet-header" aria-hidden="true"></div>
-      <section id="view-mastering" role="tabpanel" aria-labelledby="tab-btn-mastering" class="portal-view">
+      <!-- ===================================================================== -->
+      <!-- EVENT & SERVICE PLANNER + LIVE CUE RUNNER (NEW CORE WORKSPACE)        -->
+      <!-- ===================================================================== -->
+      <section id="view-planner" role="tabpanel" aria-labelledby="tab-btn-planner" class="portal-view active-view">
+        <div class="view-head">
+          <div>
+            <span class="eyebrow tone-blue">Plan &amp; Run Services</span>
+            <h2 class="view-title text-main">Event &amp; Service Planner</h2>
+            <p class="text-sec view-lede">
+              Create service plans, assign crew roles, and run your live Order of Service cue sheet from soundcheck to benediction.
+            </p>
+          </div>
+          <div class="cluster-md">
+            <select id="event-selector" data-change-action="select-event" class="dept-input emph-soft"></select>
+            <button type="button" data-action="open-new-event-modal" class="action-btn btn-solid animated">
+              + New Event / Service
+            </button>
+            <button type="button" data-action="copy-run-sheet" class="action-btn btn-solid-ok animated">
+              Copy Crew Run-Sheet
+            </button>
+          </div>
+        </div>
+
+        <!-- EVENT DETAILS & CREW ROSTER -->
+        <div class="grid-split">
+          <div class="span-5 stack-4 dept-card">
+            <div class="row-between">
+              <h3 class="card-title text-main">Service Details</h3>
+              <span id="planner-event-type" class="pill-sm chip-blue-deep">Sunday Service</span>
+            </div>
+            <div class="stack-3">
+              <div>
+                <label class="field-label text-mut">Event / Service Name</label>
+                <input id="ev-name" maxlength="120" type="text" data-input-action="update-event-meta" class="dept-input input-block emph-soft" />
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label class="field-label text-mut">Venue / Setup</label>
+                  <select id="ev-venue" data-change-action="update-event-meta" class="dept-input input-block emph-soft"></select>
+                </div>
+                <div>
+                  <label class="field-label text-mut">Date &amp; Call Time</label>
+                  <input id="ev-time" maxlength="120" type="text" data-input-action="update-event-meta" class="dept-input input-block" />
+                </div>
+              </div>
+              <div>
+                <label class="field-label text-mut">Technical Notes / Priorities</label>
+                <textarea id="ev-notes" maxlength="2000" rows="2" data-input-action="update-event-meta" class="dept-input input-block"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="span-7 stack-4 dept-card">
+            <div class="row-between">
+              <h3 class="card-title text-main">Crew Roster &amp; Responsibilities</h3>
+              <span class="caption text-mut">Auto-saved per event</span>
+            </div>
+            <div id="crew-roster-grid" class="grid-sm-halves"></div>
+          </div>
+        </div>
+
+        <!-- LIVE ORDER OF SERVICE CUE SHEET -->
+        <div class="dept-card table-card">
+          <div class="table-card-head">
+            <div>
+              <h3 class="card-title text-main">Live Order of Service &amp; Technical Cue Sheet</h3>
+              <p class="body-sm-kicked text-sec cue-sheet-hint">Click any status pill during the event to advance cues: <strong>Upcoming → LIVE NOW → Done</strong>.</p>
+            </div>
+            <div class="cluster">
+              <button type="button" data-action="print-sheet" data-arg="cues" class="modal-btn icon-label btn-subtle">
+                <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span>
+              </button>
+              <button type="button" data-action="open-add-cue-modal" class="modal-btn btn-solid">
+                + Add Cue / Segment
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table spacious-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Segment / Program Item</th>
+                  <th>Lead / Minister</th>
+                  <th>FOH &amp; Mic Cues</th>
+                  <th>Recording &amp; Logistics</th>
+                  <th>Status</th>
+                  <th>Remove</th>
+                </tr>
+              </thead>
+              <tbody id="cue-sheet-body" class="body-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- AUDIOLINK SNAKE & CONSOLE PATCH -->
+      <!-- ===================================================================== -->
+      <section id="view-patch" role="tabpanel" aria-labelledby="tab-btn-patch" class="portal-view">
+        <div class="view-head">
+          <div>
+            <span class="eyebrow tone-blue">Rig, Snake &amp; Console Routing</span>
+            <h2 class="view-title text-main">Rig &amp; Patch</h2>
+            <p class="text-sec view-lede" data-cfg-html="true" data-cfg-tpl="Full Physical {snakeBrand} {snakeSpec} Patch List (Inputs <strong>{inputRange}</strong>, Broken: <strong>{deadPortRanges}</strong>; Outputs <strong>{outputRange}</strong>) and Console Patch List (Inputs <strong>{channelRange}</strong>; Outputs <strong>{busRange}</strong>).">
+              Full physical stagebox patch list and console patch list.
+            </p>
+          </div>
+          <button type="button" id="btn-copy-whatsapp" data-action="copy-crew-patch" class="action-btn btn-solid-ok animated">
+            Copy WhatsApp Crew Patch List
+          </button>
+        </div>
+
+        <!-- ACTIVE RIG BAR + RIG EDITOR (rendered by js/portal/rig-editor.js) -->
+        <div id="rig-manager" class="stack-4"></div>
+
+        <!-- PHYSICAL STAGEBOX PATCH LIST (INPUTS & OUTPUTS OF THE ACTIVE RIG) -->
+        <div class="dept-card stack-6">
+          <div class="panel-bar">
+            <div>
+              <span class="eyebrow tone-blue" data-cfg-tpl="Physical {snakeBrand} Patch List">Physical Stagebox Patch List</span>
+              <h3 class="card-title-kicked text-main" data-cfg-tpl="{snakeBrand} {snakeSpec} Inputs (Ports {inputRangePadded}) & Outputs ({outputRange})">Stagebox Inputs &amp; Outputs</h3>
+            </div>
+            <div class="legend-row">
+              <span class="row-sm"><span class="legend-dot fill-ok"></span> <span data-cfg-tpl="Active Patch ({activePortCount})">Active Patch</span></span>
+              <span class="row-sm"><span class="legend-dot fill-blue"></span> <span data-cfg-tpl="Open Spare (Port {sparePortRanges})">Open Spare</span></span>
+              <span class="row-sm"><span class="legend-broken" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-circle-x"/></svg></span> <span data-cfg-tpl="Broken Port ({deadPortRanges})">Broken Port</span></span>
+            </div>
+          </div>
+
+          <!-- [html-validate-disable-next prefer-native-element -- items are rendered by js/portal/main.js as role=listitem tiles in a CSS grid; a ul would add list styling and change the layout] -->
+          <div id="snake-grid" class="port-grid tabular" role="list" aria-label="Stagebox input ports"></div>
+
+          <div class="stack-3 inset-top">
+            <h4 class="eyebrow-lg tone-blue" data-cfg-tpl="Physical {snakeBrand} Outputs (Returns {outputRange})">Physical Stagebox Outputs</h4>
+            <div id="snake-outputs-grid" class="grid-outputs tabular"></div>
+          </div>
+        </div>
+
+        <!-- CONSOLE OUTPUTS (MIX 1-8) -->
+        <div class="dept-card stack-4">
+          <div class="panel-bar-sm">
+            <div>
+              <span class="eyebrow tone-purple">Console Output Bus Routing</span>
+              <h3 class="card-title-kicked text-main" data-cfg-tpl="Console Patch List — Outputs ({busRange})">Console Patch List — Outputs</h3>
+            </div>
+            <span class="caption-strong text-mut" data-cfg-tpl="{busRoutingSummary}">Console bus routing</span>
+          </div>
+          <div id="console-outputs-grid" class="grid-outputs tabular"></div>
+        </div>
+
+        <!-- INTERACTIVE EVENT INPUT SELECTOR & DOWNLOADABLE PATCH GENERATOR -->
+        <div class="dept-card stack-6">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow tone-ok">Console Patch List &amp; Event Selector</span>
+              <h3 class="panel-title text-main" data-cfg-tpl="Select Event Channels (Ch {channelRangePadded}) & Generate Patch Sheet">Select Event Channels &amp; Generate Patch Sheet</h3>
+              <p class="body-sm-kicked text-sec" data-cfg-tpl="Choose the channels needed for your event below from the full master patch ({directPatchText}; {softPatchText}; Ch {openConsoleChRanges} Open).">
+                Choose the channels needed for your event below from the full master patch.
+              </p>
+            </div>
+            <div class="cluster panel-actions">
+              <button type="button" data-action="download-patch-html" class="action-btn btn-solid animated">
+                Download Printable Patch (.html)
+              </button>
+              <button type="button" data-action="download-patch-csv" class="action-btn btn-solid-ok animated">
+                Download Patch CSV (.csv)
+              </button>
+              <button type="button" data-action="print-sheet" data-arg="patch" class="action-btn icon-label btn-subtle">
+                <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Preset Templates & Stats Bar -->
+          <div class="bar dept-subtle-box">
+            <div class="cluster no-print">
+              <span class="filter-label text-mut">Event Patch Presets:</span>
+              <span id="patch-preset-buttons" class="cluster"></span>
+            </div>
+            <div class="legend tabular">
+              <span id="patch-active-count-badge" class="tag chip-ok"></span>
+              <span id="patch-spare-ports-badge" class="tag chip-blue"></span>
+            </div>
+          </div>
+
+          <!-- Channel toggle grid for service selection (one card per rig channel) -->
+          <div id="service-input-selector-grid" class="patch-select-grid tabular"></div>
+
+          <!-- Generated Live Service Patch Table -->
+          <div class="table-frame">
+            <table class="data-table spacious-table">
+              <thead>
+                <tr>
+                  <th>Console Ch</th>
+                  <th>Input Source &amp; Mic/DI</th>
+                  <th>Physical Port</th>
+                  <th>Console Patch Mode</th>
+                  <th>HPF • Polarity • Gate Key</th>
+                  <th>Bus &amp; Monitor Routing</th>
+                </tr>
+              </thead>
+              <tbody id="generated-service-patch-tbody" class="body-fluid tabular"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- CONSOLE CHANNEL STRIP & EQ VAULT -->
+      <!-- ===================================================================== -->
+      <section id="view-channels" role="tabpanel" aria-labelledby="tab-btn-channels" class="portal-view">
+        <div class="view-head">
+          <div>
+            <span class="eyebrow tone-blue" >Digital FOH Console Fat Channel</span>
+            <h2 class="view-title text-main" >Console Channel Strip &amp; Parametric EQ Vault</h2>
+            <p class="text-sec view-lede">
+              <span data-cfg-tpl="Select any channel below to inspect its Preamp, Gate, Compressor, {eqBands}-Band EQ, and {primaryVenue} stage placement tip.">Select any channel below to inspect its Preamp, Gate, Compressor, parametric EQ, and stage placement tip.</span>
+            </p>
+          </div>
+          <div class="cluster-md">
+            <span id="selected-channel-badge" class="channel-badge">—</span>
+            <button type="button" id="btn-toggle-problem-Ghost" data-action="toggle-problem-ghost" class="ghost-warn-btn">
+              Show Raw Problem Peak: ON
+            </button>
+            <button type="button" id="btn-reset-eq" data-action="reset-channel-eq" class="ghost-btn btn-subtle">
+              Reset Preset
+            </button>
+          </div>
+        </div>
+
+        <!-- Channel group filter + channel buttons: rendered by js/portal/main.js from the active rig -->
+        <div class="bar dept-subtle-box">
+          <div id="channel-group-filter" class="cluster">
+            <span class="filter-label text-mut" data-cfg-tpl="Filter {channelCount} Channels:">Filter Channels:</span>
+          </div>
+          <span class="caption-bold tone-blue tabular" data-cfg-tpl="Full {channelCount}-Channel Console Vault">Console Channel Vault</span>
+        </div>
+
+        <div id="channel-selector-bar" class="cluster"></div>
+
+        <div class="dept-card stack-6">
+          <div class="panel-head-lg">
+            <div>
+              <div class="cluster-lg">
+                <h3 id="ch-title" class="title-xl text-main">—</h3>
+                <span id="ch-routing-badge" class="tag-xs chip-indigo"></span>
+              </div>
+              <p id="ch-forensic-summary" class="text-sec view-lede-spaced"></p>
+            </div>
+            <div class="grid-stats-4 no-shrink tabular">
+              <div class="dept-subtle-box readout-box-lg">
+                <div class="micro-caps text-mut">True Peak</div>
+                <div id="ch-stat-peak" class="stat-value-sm text-main">—</div>
+              </div>
+              <div class="dept-subtle-box readout-box-lg">
+                <div class="micro-caps text-mut">Active RMS</div>
+                <div id="ch-stat-rms" class="stat-value-sm text-main">—</div>
+              </div>
+              <div class="dept-subtle-box readout-box-lg">
+                <div class="micro-caps text-mut">Gate &lt;-80dB</div>
+                <div id="ch-stat-gate" class="stat-value-sm text-main">—</div>
+              </div>
+              <div class="dept-subtle-box readout-box-lg">
+                <div class="micro-caps text-mut">Dom. Freq</div>
+                <div id="ch-stat-dom" class="stat-value-sm tone-warn">—</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-thirds">
+            <div class="dept-subtle-box stack-1h">
+              <div class="eyebrow tone-blue">Preamp, Trim &amp; Polarity (Ø)</div>
+              <div id="ch-preamp-val" class="body-sm-medium text-main"></div>
+            </div>
+            <div class="dept-subtle-box stack-1h">
+              <div class="eyebrow tone-ok">Noise Gate / Expander + Key Filter</div>
+              <div id="ch-gate-val" class="body-sm-medium text-main"></div>
+            </div>
+            <div class="dept-subtle-box stack-1h">
+              <div class="eyebrow tone-purple">Fat Channel Compressor / Limiter</div>
+              <div id="ch-comp-val" class="body-sm-medium text-main"></div>
+            </div>
+          </div>
+
+          <div class="stack-6 inset-top">
+            <!-- FULL-WIDTH INTERACTIVE PARAMETRIC EQ ANALYZER (band count = the active rig's console.eqBands) -->
+            <div class="eq-scope">
+              <div class="eq-scope-bar">
+                <span data-cfg-tpl="CONSOLE {eqBands}-BAND PARAMETRIC EQ + HPF ANALYZER (20 Hz — 20 kHz, ±15 dB)">CONSOLE PARAMETRIC EQ + HPF ANALYZER (20 Hz — 20 kHz, ±15 dB)</span>
+                <span class="eq-scope-hint" data-cfg-tpl="Drag nodes 1–{eqBands} for Freq & Gain • Scroll wheel (or Shift+Drag) on node for Q Width • Double-click node to reset">Drag band nodes for Freq &amp; Gain • Scroll wheel (or Shift+Drag) on node for Q Width • Double-click node to reset</span>
+              </div>
+              <canvas id="eq-curve-canvas" width="1120" height="400" class="eq-canvas"></canvas>
+            </div>
+
+            <!-- HPF CONTROL + STAGE PLACEMENT ACTION NOTE -->
+            <div class="grid-split-snug tabular">
+              <div class="span-5 col-center dept-subtle-box">
+                <div class="meter-head-spaced">
+                  <span class="text-mut">HIGH-PASS FILTER (18 dB/oct Slope • Node H)</span>
+                  <span id="lbl-hpf" class="heading-xs tone-blue">—</span>
+                </div>
+                <input id="slider-hpf" type="range" min="20" max="400" step="1" value="100" aria-label="High-Pass Filter Frequency" data-input-action="eq-slider-change" />
+              </div>
+              <div class="span-7 accent-left col-center dept-subtle-box">
+                <div class="callout-label tone-blue">Stage Placement &amp; FOH Action Note</div>
+                <p id="ch-stage-tip" class="body-sm-relaxed text-sec"></p>
+              </div>
+            </div>
+
+            <!-- PARAMETRIC EQ RACK: one card per rig.console.eqBands, rendered by js/portal/main.js -->
+            <div id="eq-band-rack" class="grid-quarters-snug tabular"></div>
+          </div>
+        </div>
+
+        <!-- CHANNEL REFERENCE LEVELS (measured stems of the reference recording) -->
+        <div class="dept-card stack-5">
+          <div>
+            <span class="eyebrow tone-blue">Channel Audio Reference Stats</span>
+            <h3 class="card-title-kicked text-main">Channel Active RMS vs. True Peak (dBFS)</h3>
+            <p class="body-sm-spaced text-sec">
+              Target -18 to -24 dBFS Active RMS with at least 6 dB peak headroom; watch Keys 2 (+10 dB hot) and Kick clipping.
+            </p>
+          </div>
+          <div id="chart-forensic-stems" class="stack-3 inset-top"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SOUNDCHECK CHECKLIST                                                  -->
+      <!-- ===================================================================== -->
+      <section id="view-checklist" role="tabpanel" aria-labelledby="tab-btn-checklist" class="portal-view">
+        <div class="view-head">
+          <div>
+            <span class="eyebrow tone-blue">Pre-Service Standard Operating Procedure</span>
+            <h2 class="view-title text-main">Pre-Service Soundcheck Checklist</h2>
+            <p class="text-sec view-lede">
+              Standard crew workflow from amp rack power-up and vocal color-tape verification to Capture multitrack arming.
+            </p>
+          </div>
+          <div class="cluster">
+            <button type="button" id="chk-filter-all" data-action="checklist-filter" data-arg="ALL" class="chip-btn is-on">All Steps</button>
+            <button type="button" id="chk-filter-todo" data-action="checklist-filter" data-arg="TODO" class="chip-btn btn-subtle">Remaining</button>
+            <button type="button" id="chk-filter-critical" data-action="checklist-filter" data-arg="CRITICAL" class="chip-btn soft-warn">Critical Rig Checks</button>
+            <button type="button" id="btn-reset-checklist" data-action="reset-checklist" class="chip-btn soft-danger">Reset Checks</button>
+          </div>
+        </div>
+
+        <div class="dept-card-compact resp-bar">
+          <div>
+            <div class="label-caps text-mut">Soundcheck Readiness Progress</div>
+            <div id="checklist-progress-text" class="stat-value-lg text-main tabular">0 / 21 Steps Completed (0%)</div>
+          </div>
+          <div class="progress-track-wide">
+            <div id="checklist-progress-bar" class="progress-bar"></div>
+          </div>
+        </div>
+
+        <div id="checklist-phases-container" class="grid-halves-snug"></div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- RECORDING & MASTERING (CAPTURE + AUDITION, FOH MIXING + MASTERING)    -->
+      <!-- ===================================================================== -->
+      <section id="view-recording" role="tabpanel" aria-labelledby="tab-btn-recording" class="portal-view">
         <div class="view-head">
           <div>
             <span class="view-eyebrow tone-blue">
-              <span>Universal Pro Audio Engineering</span>
+              <span data-cfg-tpl="{captureApp} 32×32 USB">PreSonus Capture 32×32 USB</span>
               <span>•</span>
-              <span>Live FOH &amp; Post-Production</span>
+              <span>Adobe Audition</span>
+              <span>•</span>
+              <span>Broadcast Mastering</span>
             </span>
-            <h2 class="view-title text-main">Live FOH Mixing &amp; Broadcast Mastering Blueprint</h2>
+            <h2 class="view-title text-main">Recording &amp; Mastering</h2>
             <p class="text-sec view-lede">
-              Hierarchical live Front-of-House mixing, subtractive EQ, bus subgrouping, and True-Peak broadcast loudness mastering.
+              24-bit multitrack stem capture via <strong data-cfg-tpl="{captureApp}">PreSonus Capture</strong>, surgical stem &amp; sermon editing in <strong>Adobe Audition</strong>, hierarchical live FOH mixing, and True-Peak broadcast mastering for <em>Dunamis Pod</em> (Spotify &amp; Telegram).
             </p>
           </div>
+          <div class="wrap-row">
+            <button type="button" data-action="download-doc" data-arg="recording_sop" class="preset-btn btn-solid-ok">
+              <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-download"/></svg> Capture &amp; Audition SOP
+            </button>
+          </div>
+        </div>
+
+        <nav class="section-jump no-print" aria-label="Recording &amp; Mastering sections" data-render="section-jump" data-module="recording"></nav>
+
+        <div id="rec-capture" class="portal-subsection">
+          <div class="view-head">
+            <div>
+              <span class="eyebrow tone-ok">Capture &amp; DAW</span>
+              <h3 class="subsection-title text-main">Recording &amp; Editing Studio</h3>
+            </div>
+            <div class="wrap-row">
+              <button type="button" data-action="audition-preset" data-arg="sermon" class="preset-btn btn-solid">
+                Sermon Rack (-16 LUFS)
+              </button>
+              <button type="button" data-action="audition-preset" data-arg="worship" class="preset-btn btn-subtle">
+                Worship Mixbus (-14 LUFS)
+              </button>
+            </div>
+          </div>
+
+        <!-- 4 HORIZONTAL RECORDING & EDITING BLUEPRINT CARDS -->
+        <div class="blueprint-horiz-list">
+          <div class="blueprint-horiz-card">
+            <div class="blueprint-horiz-head">
+              <div class="blueprint-horiz-meta">
+                <span class="eyebrow tone-ok">1. PreSonus Capture</span>
+                <span class="blueprint-pill chip-ok">24-Bit / 48 kHz USB</span>
+              </div>
+              <h3 class="blueprint-title text-main">Live Multitrack Stem Capture</h3>
+            </div>
+            <p class="blueprint-horiz-body">
+              Tap all active console channels <strong>Pre-EQ / Pre-Fader</strong> over USB 2.0 with <strong>-18 dBFS average RMS</strong> and at least <strong>6–12 dB peak headroom</strong> so drum transients never clip at 0.00 dBFS. Verify Ch 13 (LV) and Ch 17 (BV 4) show distinct waveforms during line check, engage <strong>Record Lock</strong>, and press <strong>M</strong> to drop live markers at Prayer, Worship, Choir, and Sermon start.
+            </p>
+          </div>
+
+          <div class="blueprint-horiz-card">
+            <div class="blueprint-horiz-head">
+              <div class="blueprint-horiz-meta">
+                <span class="eyebrow tone-blue">2. Virtual Soundcheck &amp; Archival</span>
+                <span class="blueprint-pill chip-blue">.capture + WAV Stems</span>
+              </div>
+              <h3 class="blueprint-title text-main">Stem Transfer &amp; Virtual Rehearsal</h3>
+            </div>
+            <p class="blueprint-horiz-body">
+              Use PreSonus Capture’s one-click <strong>Virtual Soundcheck</strong> (Digital Return mode on the console) to dial in Fat Channel gates, EQ, and monitor wedges before the band arrives. After service, save the <code>.capture</code> project and export discrete 24-bit <code>.wav</code> stems into <code>YYYY-MM-DD_Service_Venue/Raw_Stems/</code> before opening any DAW.
+            </p>
+          </div>
+
+          <div class="blueprint-horiz-card">
+            <div class="blueprint-horiz-head">
+              <div class="blueprint-horiz-meta">
+                <span class="eyebrow tone-warn">3. Adobe Audition Prep</span>
+                <span class="blueprint-pill chip-warn">Spectral + De-Bleed</span>
+              </div>
+              <h3 class="blueprint-title text-main">Surgical Stem &amp; Sermon Editing</h3>
+            </div>
+            <p class="blueprint-horiz-body">
+              Load stems into <strong>Adobe Audition Multitrack</strong>: run <strong>Diagnostics → DeClipper</strong> on any 0.00 dBFS drum/keys spikes (after -6 dB clip gain), use <strong>Adaptive Noise Reduction + DeHummer (50 Hz)</strong> on speech mics, run <strong>Diagnostics → Delete Silence (-38 dB)</strong> with 15 ms crossfades on idle Backing Vocal tracks, and nudge lagging drum/bass stems (+2.93 ms Tom 1, +4.04 ms Floor Tom, +1.79 ms Bass DI) into phase lock with Kick.
+            </p>
+          </div>
+
+          <div class="blueprint-horiz-card">
+            <div class="blueprint-horiz-head">
+              <div class="blueprint-horiz-meta">
+                <span class="eyebrow tone-purple">4. Broadcast Export</span>
+                <span class="blueprint-pill chip-purple">Spotify + Telegram</span>
+              </div>
+              <h3 class="blueprint-title text-main">Dunamis Pod Mixdown &amp; Delivery</h3>
+            </div>
+            <p class="blueprint-horiz-body">
+              Trim non-sermon announcements with ripple-delete crossfades, level dynamic preaching swings with manual Clip Gain + 3.2:1 Tube-Modeled Compression, and brickwall-limit via Adobe Audition’s <strong>Hard Limiter</strong> (<strong>-16 LUFS / -1.5 dBTP</strong> for sermons; <strong>-14 LUFS / -1.0 dBTP</strong> for full-band worship). Export <strong>320 kbps CBR MP3</strong> for <em>Dunamis Pod</em> on Spotify and <strong>96 kbps MP3/M4A</strong> for fast mobile streaming on Telegram.
+            </p>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE PRESONUS CAPTURE CALCULATOR + ADOBE AUDITION RACK INSPECTOR -->
+        <div class="grid-split">
+          <div class="span-5 stack-5 dept-card tabular">
+            <div>
+              <span class="eyebrow tone-ok" data-cfg-tpl="{captureApp} Storage Planner">PreSonus Capture Storage Planner</span>
+              <h3 class="card-title-kicked text-main">Multitrack Session Disk &amp; Bitrate Calculator</h3>
+              <p class="caption-spaced text-sec">Verify laptop SSD free space and USB sustained write speed before arming multitrack recording.</p>
+            </div>
+
+            <div class="grid-2-md">
+              <div class="dept-subtle-box">
+                <label for="rec-tracks" class="field-label text-mut" data-cfg-tpl="Active Stems (1–{channelCount})">Active Stems</label>
+                <input id="rec-tracks" type="number" min="1" value="24" data-input-action="update-rec-calc" class="dept-input input-block emph" />
+              </div>
+              <div class="dept-subtle-box">
+                <label for="rec-mins" class="field-label text-mut">Duration (Mins)</label>
+                <input id="rec-mins" type="number" min="5" max="360" step="5" value="120" data-input-action="update-rec-calc" class="dept-input input-block emph" />
+              </div>
+              <div class="dept-subtle-box">
+                <label for="rec-sr" class="field-label text-mut">Sample Rate</label>
+                <select id="rec-sr" data-change-action="update-rec-calc" class="dept-input input-block emph-soft">
+                  <option value="48000">48.0 kHz (Broadcast)</option>
+                  <option value="44100">44.1 kHz (Standard)</option>
+                </select>
+              </div>
+              <div class="dept-subtle-box">
+                <label for="rec-bits" class="field-label text-mut">Bit Depth</label>
+                <select id="rec-bits" data-change-action="update-rec-calc" class="dept-input input-block emph-soft">
+                  <option value="24" selected>24-Bit Uncompressed</option>
+                  <option value="16">16-Bit PCM</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="dept-subtle-box centered">
+                <div class="micro-label text-mut">Multitrack WAV Footprint</div>
+                <div id="rec-out-wav-gb" class="stat-value-lg tone-blue">23.18 GB</div>
+              </div>
+              <div class="dept-subtle-box centered">
+                <div class="micro-label text-mut">Sustained Write Speed</div>
+                <div id="rec-out-rate" class="stat-value-lg tone-ok">3.30 MB/s</div>
+              </div>
+              <div class="dept-subtle-box centered">
+                <div class="micro-label text-mut">Spotify 320k MP3</div>
+                <div id="rec-out-mp3-hi" class="stat-value text-main">274.7 MB</div>
+              </div>
+              <div class="dept-subtle-box centered">
+                <div class="micro-label text-mut">Telegram 96k Archive</div>
+                <div id="rec-out-mp3-tg" class="stat-value tone-warn">82.4 MB</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="span-7 stack-4 dept-card">
+            <div class="panel-bar">
+              <div>
+                <span class="eyebrow tone-purple">Adobe Audition Signal Chain</span>
+                <h3 class="card-title-kicked text-main">Interactive Effects Rack &amp; Restoration Inspector</h3>
+              </div>
+              <div id="audition-preset-pills" class="cluster-tight">
+                <button type="button" data-aud-btn="sermon" data-action="audition-preset" data-arg="sermon" class="seg-btn is-on">Sermon (-16 LUFS)</button>
+                <button type="button" data-aud-btn="worship" data-action="audition-preset" data-arg="worship" class="seg-btn btn-subtle">Worship (-14 LUFS)</button>
+                <button type="button" data-aud-btn="debleed" data-action="audition-preset" data-arg="debleed" class="seg-btn btn-subtle">BV/Tom De-Bleed</button>
+                <button type="button" data-aud-btn="declip" data-action="audition-preset" data-arg="declip" class="seg-btn btn-subtle">Clip/Capsule Rescue</button>
+              </div>
+            </div>
+
+            <div id="audition-rack-container" class="stack-3"></div>
+          </div>
+        </div>
+
+        <!-- RECORDING & POST-PRODUCTION CHECKLIST -->
+        <div class="dept-card stack-5">
+          <div class="panel-head-sm">
+            <div>
+              <span class="eyebrow tone-blue">Recording Team SOP</span>
+              <h3 class="card-title-kicked text-main">PreSonus Capture &amp; Adobe Audition Session Checklist</h3>
+              <div id="rec-checklist-progress-text" class="caption-bold-spaced text-sec tabular">0 / 8 Recording Steps Completed (0%)</div>
+            </div>
+            <div class="cluster-lg">
+              <div class="progress-track">
+                <div id="rec-checklist-progress-bar" class="progress-bar"></div>
+              </div>
+              <button type="button" data-action="reset-rec-checklist" class="chip-btn soft-danger">Reset Recording Checks</button>
+            </div>
+          </div>
+          <div id="rec-checklist-container" class="grid-md-halves-snug"></div>
+        </div>
+        </div>
+
+        <div id="rec-mastering" class="portal-subsection">
+          <div class="view-head">
+            <div>
+              <span class="eyebrow tone-blue">Live FOH &amp; Post-Production</span>
+              <h3 class="subsection-title text-main">Live FOH Mixing &amp; Broadcast Mastering Blueprint</h3>
+              <p class="text-sec view-lede">
+                Hierarchical live Front-of-House mixing, subtractive EQ, bus subgrouping, and True-Peak broadcast loudness mastering.
+              </p>
+            </div>
           <div class="wrap-row">
             <button type="button" data-action="mastering-preset" data-arg="streaming" class="preset-btn btn-solid">
               Streaming (-14 LUFS)
@@ -140,7 +701,7 @@
               Dynamic Live Master (-11 LUFS)
             </button>
           </div>
-        </div>
+          </div>
 
         <!-- HORIZONTAL MIXING & MASTERING BLUEPRINT CARDS -->
         <div class="blueprint-horiz-list">
@@ -270,291 +831,36 @@
             </div>
           </div>
         </div>
+        </div>
       </section>
 
       <!-- ===================================================================== -->
-      <!-- RECORDING & POST-PRODUCTION EDITING (PRESONUS CAPTURE + AUDITION)     -->
+      <!-- REFERENCE (AUDIO REFERENCE LAB, FREQUENCY MASKING, CALCULATORS,       -->
+      <!-- STRATEGY VAULT)                                                       -->
       <!-- ===================================================================== -->
-      <section id="view-recording" role="tabpanel" aria-labelledby="tab-btn-recording" class="portal-view">
+      <section id="view-reference" role="tabpanel" aria-labelledby="tab-btn-reference" class="portal-view">
         <div class="view-head">
           <div>
-            <span class="view-eyebrow tone-blue">
-              <span data-cfg-tpl="{captureApp} 32×32 USB">PreSonus Capture 32×32 USB</span>
-              <span>•</span>
-              <span>Adobe Audition Post-Production</span>
-            </span>
-            <h2 class="view-title text-main">Recording &amp; Editing Studio</h2>
+            <span class="eyebrow tone-blue">Benchmarks, Spectrum, Acoustics &amp; Playbook</span>
+            <h2 class="view-title text-main">Reference</h2>
             <p class="text-sec view-lede">
-              End-to-end 24-bit multitrack stem capture via <strong data-cfg-tpl="{captureApp}">PreSonus Capture</strong>, surgical stem &amp; sermon editing in <strong>Adobe Audition</strong>, and broadcast mastering for <em>Dunamis Pod</em> (Spotify &amp; Telegram).
-            </p>
-          </div>
-          <div class="wrap-row">
-            <button type="button" data-action="audition-preset" data-arg="sermon" class="preset-btn btn-solid">
-              Sermon Rack (-16 LUFS)
-            </button>
-            <button type="button" data-action="audition-preset" data-arg="worship" class="preset-btn btn-subtle">
-              Worship Mixbus (-14 LUFS)
-            </button>
-            <button type="button" data-action="download-doc" data-arg="recording_sop" class="preset-btn btn-solid-ok">
-              <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-download"/></svg> Capture &amp; Audition SOP
-            </button>
-          </div>
-        </div>
-
-        <!-- 4 HORIZONTAL RECORDING & EDITING BLUEPRINT CARDS -->
-        <div class="blueprint-horiz-list">
-          <div class="blueprint-horiz-card">
-            <div class="blueprint-horiz-head">
-              <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-ok">1. PreSonus Capture</span>
-                <span class="blueprint-pill chip-ok">24-Bit / 48 kHz USB</span>
-              </div>
-              <h3 class="blueprint-title text-main">Live Multitrack Stem Capture</h3>
-            </div>
-            <p class="blueprint-horiz-body">
-              Tap all active console channels <strong>Pre-EQ / Pre-Fader</strong> over USB 2.0 with <strong>-18 dBFS average RMS</strong> and at least <strong>6–12 dB peak headroom</strong> so drum transients never clip at 0.00 dBFS. Verify Ch 13 (LV) and Ch 17 (BV 4) show distinct waveforms during line check, engage <strong>Record Lock</strong>, and press <strong>M</strong> to drop live markers at Prayer, Worship, Choir, and Sermon start.
-            </p>
-          </div>
-
-          <div class="blueprint-horiz-card">
-            <div class="blueprint-horiz-head">
-              <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-blue">2. Virtual Soundcheck &amp; Archival</span>
-                <span class="blueprint-pill chip-blue">.capture + WAV Stems</span>
-              </div>
-              <h3 class="blueprint-title text-main">Stem Transfer &amp; Virtual Rehearsal</h3>
-            </div>
-            <p class="blueprint-horiz-body">
-              Use PreSonus Capture’s one-click <strong>Virtual Soundcheck</strong> (Digital Return mode on the console) to dial in Fat Channel gates, EQ, and monitor wedges before the band arrives. After service, save the <code>.capture</code> project and export discrete 24-bit <code>.wav</code> stems into <code>YYYY-MM-DD_Service_Venue/Raw_Stems/</code> before opening any DAW.
-            </p>
-          </div>
-
-          <div class="blueprint-horiz-card">
-            <div class="blueprint-horiz-head">
-              <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-warn">3. Adobe Audition Prep</span>
-                <span class="blueprint-pill chip-warn">Spectral + De-Bleed</span>
-              </div>
-              <h3 class="blueprint-title text-main">Surgical Stem &amp; Sermon Editing</h3>
-            </div>
-            <p class="blueprint-horiz-body">
-              Load stems into <strong>Adobe Audition Multitrack</strong>: run <strong>Diagnostics → DeClipper</strong> on any 0.00 dBFS drum/keys spikes (after -6 dB clip gain), use <strong>Adaptive Noise Reduction + DeHummer (50 Hz)</strong> on speech mics, run <strong>Diagnostics → Delete Silence (-38 dB)</strong> with 15 ms crossfades on idle Backing Vocal tracks, and nudge lagging drum/bass stems (+2.93 ms Tom 1, +4.04 ms Floor Tom, +1.79 ms Bass DI) into phase lock with Kick.
-            </p>
-          </div>
-
-          <div class="blueprint-horiz-card">
-            <div class="blueprint-horiz-head">
-              <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-purple">4. Broadcast Export</span>
-                <span class="blueprint-pill chip-purple">Spotify + Telegram</span>
-              </div>
-              <h3 class="blueprint-title text-main">Dunamis Pod Mixdown &amp; Delivery</h3>
-            </div>
-            <p class="blueprint-horiz-body">
-              Trim non-sermon announcements with ripple-delete crossfades, level dynamic preaching swings with manual Clip Gain + 3.2:1 Tube-Modeled Compression, and brickwall-limit via Adobe Audition’s <strong>Hard Limiter</strong> (<strong>-16 LUFS / -1.5 dBTP</strong> for sermons; <strong>-14 LUFS / -1.0 dBTP</strong> for full-band worship). Export <strong>320 kbps CBR MP3</strong> for <em>Dunamis Pod</em> on Spotify and <strong>96 kbps MP3/M4A</strong> for fast mobile streaming on Telegram.
+              Measured multitrack benchmarks, the frequency masking pocket guide, venue acoustic calculators, and our team’s FOH strategy vault.
             </p>
           </div>
         </div>
 
-        <!-- INTERACTIVE PRESONUS CAPTURE CALCULATOR + ADOBE AUDITION RACK INSPECTOR -->
-        <div class="grid-split">
-          <div class="span-5 stack-5 dept-card tabular">
+        <nav class="section-jump no-print" aria-label="Reference sections" data-render="section-jump" data-module="reference"></nav>
+
+        <!-- AUDIO REFERENCE LAB (MULTITRACK BENCHMARKS) -->
+        <div id="ref-audio" class="portal-subsection">
+          <div class="view-head">
             <div>
-              <span class="eyebrow tone-ok" data-cfg-tpl="{captureApp} Storage Planner">PreSonus Capture Storage Planner</span>
-              <h3 class="card-title-kicked text-main">Multitrack Session Disk &amp; Bitrate Calculator</h3>
-              <p class="caption-spaced text-sec">Verify laptop SSD free space and USB sustained write speed before arming multitrack recording.</p>
-            </div>
-
-            <div class="grid-2-md">
-              <div class="dept-subtle-box">
-                <label for="rec-tracks" class="field-label text-mut">Active Stems (1–32)</label>
-                <input id="rec-tracks" type="number" min="1" max="32" value="24" data-input-action="update-rec-calc" class="dept-input input-block emph" />
-              </div>
-              <div class="dept-subtle-box">
-                <label for="rec-mins" class="field-label text-mut">Duration (Mins)</label>
-                <input id="rec-mins" type="number" min="5" max="360" step="5" value="120" data-input-action="update-rec-calc" class="dept-input input-block emph" />
-              </div>
-              <div class="dept-subtle-box">
-                <label for="rec-sr" class="field-label text-mut">Sample Rate</label>
-                <select id="rec-sr" data-change-action="update-rec-calc" class="dept-input input-block emph-soft">
-                  <option value="48000" selected>48.0 kHz (Broadcast)</option>
-                  <option value="44100">44.1 kHz (Standard)</option>
-                </select>
-              </div>
-              <div class="dept-subtle-box">
-                <label for="rec-bits" class="field-label text-mut">Bit Depth</label>
-                <select id="rec-bits" data-change-action="update-rec-calc" class="dept-input input-block emph-soft">
-                  <option value="24" selected>24-Bit Uncompressed</option>
-                  <option value="16">16-Bit PCM</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="grid-2">
-              <div class="dept-subtle-box centered">
-                <div class="micro-label text-mut">Multitrack WAV Footprint</div>
-                <div id="rec-out-wav-gb" class="stat-value-lg tone-blue">23.18 GB</div>
-              </div>
-              <div class="dept-subtle-box centered">
-                <div class="micro-label text-mut">Sustained Write Speed</div>
-                <div id="rec-out-rate" class="stat-value-lg tone-ok">3.30 MB/s</div>
-              </div>
-              <div class="dept-subtle-box centered">
-                <div class="micro-label text-mut">Spotify 320k MP3</div>
-                <div id="rec-out-mp3-hi" class="stat-value text-main">274.7 MB</div>
-              </div>
-              <div class="dept-subtle-box centered">
-                <div class="micro-label text-mut">Telegram 96k Archive</div>
-                <div id="rec-out-mp3-tg" class="stat-value tone-warn">82.4 MB</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="span-7 stack-4 dept-card">
-            <div class="panel-bar">
-              <div>
-                <span class="eyebrow tone-purple">Adobe Audition Signal Chain</span>
-                <h3 class="card-title-kicked text-main">Interactive Effects Rack &amp; Restoration Inspector</h3>
-              </div>
-              <div id="audition-preset-pills" class="cluster-tight">
-                <button type="button" data-aud-btn="sermon" data-action="audition-preset" data-arg="sermon" class="seg-btn is-on">Sermon (-16 LUFS)</button>
-                <button type="button" data-aud-btn="worship" data-action="audition-preset" data-arg="worship" class="seg-btn btn-subtle">Worship (-14 LUFS)</button>
-                <button type="button" data-aud-btn="debleed" data-action="audition-preset" data-arg="debleed" class="seg-btn btn-subtle">BV/Tom De-Bleed</button>
-                <button type="button" data-aud-btn="declip" data-action="audition-preset" data-arg="declip" class="seg-btn btn-subtle">Clip/Capsule Rescue</button>
-              </div>
-            </div>
-
-            <div id="audition-rack-container" class="stack-3"></div>
-          </div>
-        </div>
-
-        <!-- RECORDING & POST-PRODUCTION CHECKLIST -->
-        <div class="dept-card stack-5">
-          <div class="panel-head-sm">
-            <div>
-              <span class="eyebrow tone-blue">Recording Team SOP</span>
-              <h3 class="card-title-kicked text-main">PreSonus Capture &amp; Adobe Audition Session Checklist</h3>
-              <div id="rec-checklist-progress-text" class="caption-bold-spaced text-sec tabular">0 / 8 Recording Steps Completed (0%)</div>
-            </div>
-            <div class="cluster-lg">
-              <div class="progress-track">
-                <div id="rec-checklist-progress-bar" class="progress-bar"></div>
-              </div>
-              <button type="button" data-action="reset-rec-checklist" class="chip-btn soft-danger">Reset Recording Checks</button>
-            </div>
-          </div>
-          <div id="rec-checklist-container" class="grid-md-halves-snug"></div>
-        </div>
-      </section>
-
-      <!-- ===================================================================== -->
-      <!-- EVENT & SERVICE PLANNER + LIVE CUE RUNNER (NEW CORE WORKSPACE)        -->
-      <!-- ===================================================================== -->
-      <section id="view-planner" role="tabpanel" aria-labelledby="tab-btn-planner" class="portal-view active-view">
-        <div class="view-head">
-          <div>
-            <span class="eyebrow tone-blue">Plan &amp; Run Services</span>
-            <h2 class="view-title text-main">Event &amp; Service Planner</h2>
-            <p class="text-sec view-lede">
-              Create service plans, assign crew roles, and run your live Order of Service cue sheet from soundcheck to benediction.
-            </p>
-          </div>
-          <div class="cluster-md">
-            <select id="event-selector" data-change-action="select-event" class="dept-input emph-soft"></select>
-            <button type="button" data-action="open-new-event-modal" class="action-btn btn-solid animated">
-              + New Event / Service
-            </button>
-            <button type="button" data-action="copy-run-sheet" class="action-btn btn-solid-ok animated">
-              Copy Crew Run-Sheet
-            </button>
-          </div>
-        </div>
-
-        <!-- EVENT DETAILS & CREW ROSTER -->
-        <div class="grid-split">
-          <div class="span-5 stack-4 dept-card">
-            <div class="row-between">
-              <h3 class="card-title text-main">Service Details</h3>
-              <span id="planner-event-type" class="pill-sm chip-blue-deep">Sunday Service</span>
-            </div>
-            <div class="stack-3">
-              <div>
-                <label class="field-label text-mut">Event / Service Name</label>
-                <input id="ev-name" maxlength="120" type="text" data-input-action="update-event-meta" class="dept-input input-block emph-soft" />
-              </div>
-              <div class="grid-2">
-                <div>
-                  <label class="field-label text-mut">Venue / Setup</label>
-                  <select id="ev-venue" data-change-action="update-event-meta" class="dept-input input-block emph-soft"></select>
-                </div>
-                <div>
-                  <label class="field-label text-mut">Date &amp; Call Time</label>
-                  <input id="ev-time" maxlength="120" type="text" data-input-action="update-event-meta" class="dept-input input-block" />
-                </div>
-              </div>
-              <div>
-                <label class="field-label text-mut">Technical Notes / Priorities</label>
-                <textarea id="ev-notes" maxlength="2000" rows="2" data-input-action="update-event-meta" class="dept-input input-block"></textarea>
-              </div>
-            </div>
-          </div>
-
-          <div class="span-7 stack-4 dept-card">
-            <div class="row-between">
-              <h3 class="card-title text-main">Crew Roster &amp; Responsibilities</h3>
-              <span class="caption text-mut">Auto-saved per event</span>
-            </div>
-            <div id="crew-roster-grid" class="grid-sm-halves"></div>
-          </div>
-        </div>
-
-        <!-- LIVE ORDER OF SERVICE CUE SHEET -->
-        <div class="dept-card table-card">
-          <div class="table-card-head">
-            <div>
-              <h3 class="card-title text-main">Live Order of Service &amp; Technical Cue Sheet</h3>
-              <p class="body-sm-kicked text-sec cue-sheet-hint">Click any status pill during the event to advance cues: <strong>Upcoming → LIVE NOW → Done</strong>.</p>
-            </div>
-            <div class="cluster">
-              <button type="button" data-action="print-sheet" data-arg="cues" class="modal-btn icon-label btn-subtle">
-                <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span>
-              </button>
-              <button type="button" data-action="open-add-cue-modal" class="modal-btn btn-solid">
-                + Add Cue / Segment
-              </button>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table class="data-table spacious-table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Segment / Program Item</th>
-                  <th>Lead / Minister</th>
-                  <th>FOH &amp; Mic Cues</th>
-                  <th>Recording &amp; Logistics</th>
-                  <th>Status</th>
-                  <th>Remove</th>
-                </tr>
-              </thead>
-              <tbody id="cue-sheet-body" class="body-sm"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===================================================================== -->
-      <!-- AUDIO REFERENCE LAB (MULTITRACK BENCHMARKS) -->
-      <!-- ===================================================================== -->
-      <section id="view-forensics" role="tabpanel" aria-labelledby="tab-btn-forensics" class="portal-view">
-        <div class="view-head">
-          <div>
-            <span class="eyebrow tone-blue" data-cfg-tpl="{primaryVenue} Multitrack Benchmarks">Venue Multitrack Benchmarks</span>
-            <h2 class="view-title text-main">Audio Reference Lab</h2>
+              <span class="eyebrow tone-blue" data-cfg-tpl="{primaryVenue} Multitrack Benchmarks">Venue Multitrack Benchmarks</span>
+              <h3 class="subsection-title text-main">Audio Reference Lab</h3>
             <p class="text-sec view-lede">
               <span data-cfg-tpl="Measured {primaryVenue} multitrack benchmarks (10m 43s • 44.1 kHz) showing gain staging targets, phase alignment, and spectral restoration.">Measured multitrack benchmarks (10m 43s • 44.1 kHz) showing gain staging targets, phase alignment, and spectral restoration.</span>
             </p>
-          </div>
+            </div>
           <div class="cluster-lg">
             <input id="forensic-search" type="text" data-input-action="render-forensic-table" placeholder="Search channel or fix..." class="dept-input" />
             <select id="forensic-band-filter" data-change-action="render-forensic-table" class="dept-input">
@@ -564,17 +870,6 @@
               <option value="VOCAL">Vocal Channels (LV &amp; BVs)</option>
             </select>
           </div>
-        </div>
-
-        <div class="grid-halves">
-          <div class="dept-card stack-5">
-            <div>
-              <h3 class="card-title text-main">Channel Active RMS vs. True Peak (dBFS)</h3>
-              <p class="body-sm-spaced text-sec">
-                Target -18 to -24 dBFS Active RMS with at least 6 dB peak headroom; watch Keys 2 (+10 dB hot) and Kick clipping.
-              </p>
-            </div>
-            <div id="chart-forensic-stems" class="stack-3 inset-top"></div>
           </div>
 
           <div class="dept-card stack-5">
@@ -596,7 +891,6 @@
             </div>
             <div id="chart-before-after" class="stack-3h inset-top"></div>
           </div>
-        </div>
 
         <div class="dept-card table-card">
           <div class="table-card-head">
@@ -623,298 +917,25 @@
             </table>
           </div>
         </div>
-      </section>
-
-      <!-- ===================================================================== -->
-      <!-- CONSOLE CHANNEL STRIP & EQ VAULT -->
-      <!-- ===================================================================== -->
-      <section id="view-channels" role="tabpanel" aria-labelledby="tab-btn-channels" class="portal-view">
-        <div class="view-head">
-          <div>
-            <span class="eyebrow tone-blue" >Digital FOH Console Fat Channel</span>
-            <h2 class="view-title text-main" >Console Channel Strip &amp; Parametric EQ Vault</h2>
-            <p class="text-sec view-lede">
-              <span data-cfg-tpl="Select any channel below to inspect its Preamp, Gate, Compressor, 4-Band EQ, and {primaryVenue} stage placement tip.">Select any channel below to inspect its Preamp, Gate, Compressor, 4-Band EQ, and stage placement tip.</span>
-            </p>
-          </div>
-          <div class="cluster-md">
-            <span id="selected-channel-badge" class="channel-badge">
-              Lead Vocal (LV)
-            </span>
-            <button type="button" id="btn-toggle-problem-Ghost" data-action="toggle-problem-ghost" class="ghost-warn-btn">
-              Show Raw Problem Peak: ON
-            </button>
-            <button type="button" id="btn-reset-eq" data-action="reset-channel-eq" class="ghost-btn btn-subtle">
-              Reset Preset
-            </button>
-          </div>
         </div>
 
-        <!-- Category Filter for All 32 Console Inputs -->
-        <div class="bar dept-subtle-box">
-          <div class="cluster">
-            <span class="filter-label text-mut">Filter 32 Channels:</span>
-            <button type="button" id="ch-grp-ALL" data-action="filter-channels" data-arg="ALL" class="seg-btn is-on">All 32 Channels</button>
-            <button type="button" id="ch-grp-DRUMS" data-action="filter-channels" data-arg="DRUMS" class="seg-btn btn-subtle">Drums (Ch 1–8)</button>
-            <button type="button" id="ch-grp-BAND" data-action="filter-channels" data-arg="BAND" class="seg-btn btn-subtle">Band, Horns &amp; Loops (Ch 9–15)</button>
-            <button type="button" id="ch-grp-VOCALS" data-action="filter-channels" data-arg="VOCALS" class="seg-btn btn-subtle">Lead &amp; BVs (Ch 17, 22–27)</button>
-            <button type="button" id="ch-grp-SPEECH" data-action="filter-channels" data-arg="SPEECH" class="seg-btn btn-subtle">Pastor, Playback &amp; Open</button>
-          </div>
-          <span class="caption-bold tone-blue tabular">Full 32-Channel Console Vault</span>
-        </div>
-
-        <div id="channel-selector-bar" class="cluster">
-          <button type="button" id="kick" data-grp="DRUMS" data-action="select-channel" data-arg="kick" class="ch-btn">Ch 01 • Kick In</button>
-          <button type="button" id="ch02" data-grp="DRUMS" data-action="select-channel" data-arg="ch02" class="ch-btn">Ch 02 • Kick Out</button>
-          <button type="button" id="ch11" data-grp="DRUMS" data-action="select-channel" data-arg="ch11" class="ch-btn">Ch 03 • Snare Top</button>
-          <button type="button" id="ch28" data-grp="DRUMS" data-action="select-channel" data-arg="ch28" class="ch-btn">Ch 04 • Snare Bottom (Ø)</button>
-          <button type="button" id="tom1" data-grp="DRUMS" data-action="select-channel" data-arg="tom1" class="ch-btn">Ch 05 • Rack Tom 1 (Ø)</button>
-          <button type="button" id="tom2" data-grp="DRUMS" data-action="select-channel" data-arg="tom2" class="ch-btn">Ch 06 • Rack Tom 2</button>
-          <button type="button" id="ch05" data-grp="DRUMS" data-action="select-channel" data-arg="ch05" class="ch-btn">Ch 07 • Rack Tom 3</button>
-          <button type="button" id="floortom" data-grp="DRUMS" data-action="select-channel" data-arg="floortom" class="ch-btn">Ch 08 • Floor Tom (Ø)</button>
-          <button type="button" id="bass" data-grp="BAND" data-action="select-channel" data-arg="bass" class="ch-btn">Ch 09 • Bass Guitar (Ø)</button>
-          <button type="button" id="guitar" data-grp="BAND" data-action="select-channel" data-arg="guitar" class="ch-btn">Ch 10 • Electric Guitar</button>
-          <button type="button" id="keys1" data-grp="BAND" data-action="select-channel" data-arg="keys1" class="ch-btn">Ch 11 • Main Keys</button>
-          <button type="button" id="keys2" data-grp="BAND" data-action="select-channel" data-arg="keys2" class="ch-btn">Ch 12 • Aux Keys</button>
-          <button type="button" id="ch22" data-grp="BAND" data-action="select-channel" data-arg="ch22" class="ch-btn">Ch 13 • Saxophone</button>
-          <button type="button" id="ch14" data-grp="BAND" data-action="select-channel" data-arg="ch14" class="ch-btn">Ch 14 • Trumpet</button>
-          <button type="button" id="ch30" data-grp="BAND" data-action="select-channel" data-arg="ch30" class="ch-btn">Ch 15 • Loops / Stems</button>
-          <button type="button" id="ch19" data-grp="SPEECH" data-action="select-channel" data-arg="ch19" class="ch-btn">Ch 16 • Pastor</button>
-          <button type="button" id="lv" data-grp="VOCALS" data-action="select-channel" data-arg="lv" class="ch-btn active">Ch 17 • Lead Vocal</button>
-          <button type="button" id="ch18" data-grp="SPEECH" data-action="select-channel" data-arg="ch18" class="ch-btn">Ch 18 • [Open]</button>
-          <button type="button" id="ch20" data-grp="SPEECH" data-action="select-channel" data-arg="ch20" class="ch-btn">Ch 19 • [Open]</button>
-          <button type="button" id="ch21" data-grp="SPEECH" data-action="select-channel" data-arg="ch21" class="ch-btn">Ch 20 • [Open]</button>
-          <button type="button" id="ch23" data-grp="SPEECH" data-action="select-channel" data-arg="ch23" class="ch-btn">Ch 21 • [Open]</button>
-          <button type="button" id="bv1" data-grp="VOCALS" data-action="select-channel" data-arg="bv1" class="ch-btn">Ch 22 • BV 1 (Soprano)</button>
-          <button type="button" id="ch24" data-grp="VOCALS" data-action="select-channel" data-arg="ch24" class="ch-btn">Ch 23 • BV 2 (Soprano)</button>
-          <button type="button" id="ch15" data-grp="VOCALS" data-action="select-channel" data-arg="ch15" class="ch-btn">Ch 24 • BV 3 (Alto)</button>
-          <button type="button" id="ch25" data-grp="VOCALS" data-action="select-channel" data-arg="ch25" class="ch-btn">Ch 25 • BV 4 (Alto)</button>
-          <button type="button" id="bv3" data-grp="VOCALS" data-action="select-channel" data-arg="bv3" class="ch-btn">Ch 26 • BV 5 (Tenor)</button>
-          <button type="button" id="bv4" data-grp="VOCALS" data-action="select-channel" data-arg="bv4" class="ch-btn">Ch 27 • BV 6 (Tenor)</button>
-          <button type="button" id="ch26" data-grp="SPEECH" data-action="select-channel" data-arg="ch26" class="ch-btn">Ch 28 • [Open Spare]</button>
-          <button type="button" id="ch27" data-grp="SPEECH" data-action="select-channel" data-arg="ch27" class="ch-btn">Ch 29 • [Open]</button>
-          <button type="button" id="ch29" data-grp="SPEECH" data-action="select-channel" data-arg="ch29" class="ch-btn">Ch 30 • [Open]</button>
-          <button type="button" id="ch12" data-grp="SPEECH" data-action="select-channel" data-arg="ch12" class="ch-btn">Ch 31 • [Open]</button>
-          <button type="button" id="ch31" data-grp="SPEECH" data-action="select-channel" data-arg="ch31" class="ch-btn">Ch 32 • Playback</button>
-        </div>
-
-        <div class="dept-card stack-6">
-          <div class="panel-head-lg">
+        <!-- FREQUENCY MASKING & INSTRUMENT POCKET GUIDE -->
+        <div id="ref-masking" class="portal-subsection">
+          <div class="view-head">
             <div>
-              <div class="cluster-lg">
-                <h3 id="ch-title" class="title-xl text-main">Lead Vocal (LV) — Ch 17</h3>
-                <span id="ch-routing-badge" class="tag-xs chip-indigo">
-                  Port 17 → Console Ch 17
-                </span>
-              </div>
-              <p id="ch-forensic-summary" class="text-sec view-lede-spaced"></p>
-            </div>
-            <div class="grid-stats-4 no-shrink tabular">
-              <div class="dept-subtle-box readout-box-lg">
-                <div class="micro-caps text-mut">True Peak</div>
-                <div id="ch-stat-peak" class="stat-value-sm text-main">-6.32 dBFS</div>
-              </div>
-              <div class="dept-subtle-box readout-box-lg">
-                <div class="micro-caps text-mut">Active RMS</div>
-                <div id="ch-stat-rms" class="stat-value-sm text-main">-19.20 dBFS</div>
-              </div>
-              <div class="dept-subtle-box readout-box-lg">
-                <div class="micro-caps text-mut">Gate &lt;-80dB</div>
-                <div id="ch-stat-gate" class="stat-value-sm text-main">13.2%</div>
-              </div>
-              <div class="dept-subtle-box readout-box-lg">
-                <div class="micro-caps text-mut">Dom. Freq</div>
-                <div id="ch-stat-dom" class="stat-value-sm tone-warn">786.0 Hz</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid-thirds">
-            <div class="dept-subtle-box stack-1h">
-              <div class="eyebrow tone-blue">Preamp, Trim &amp; Polarity (Ø)</div>
-              <div id="ch-preamp-val" class="body-sm-medium text-main"></div>
-            </div>
-            <div class="dept-subtle-box stack-1h">
-              <div class="eyebrow tone-ok">Noise Gate / Expander + Key Filter</div>
-              <div id="ch-gate-val" class="body-sm-medium text-main"></div>
-            </div>
-            <div class="dept-subtle-box stack-1h">
-              <div class="eyebrow tone-purple">Fat Channel Compressor / Limiter</div>
-              <div id="ch-comp-val" class="body-sm-medium text-main"></div>
-            </div>
-          </div>
-
-          <div class="stack-6 inset-top">
-            <!-- FULL-WIDTH ENLARGED INTERACTIVE 4-BAND PARAMETRIC EQ ANALYZER -->
-            <div class="eq-scope">
-              <div class="eq-scope-bar">
-                <span >CONSOLE 4-BAND PARAMETRIC EQ + HPF ANALYZER (20 Hz — 20 kHz, ±15 dB)</span>
-                <span class="eq-scope-hint">Drag nodes 1–4 for Freq &amp; Gain • Scroll wheel (or Shift+Drag) on node for Q Width • Double-click node to reset</span>
-              </div>
-              <canvas id="eq-curve-canvas" width="1120" height="400" class="eq-canvas"></canvas>
-            </div>
-
-            <!-- HPF CONTROL + STAGE PLACEMENT ACTION NOTE -->
-            <div class="grid-split-snug tabular">
-              <div class="span-5 col-center dept-subtle-box">
-                <div class="meter-head-spaced">
-                  <span class="text-mut">HIGH-PASS FILTER (18 dB/oct Slope • Node H)</span>
-                  <span id="lbl-hpf" class="heading-xs tone-blue">80 Hz</span>
-                </div>
-                <input id="slider-hpf" type="range" min="20" max="400" step="1" value="80" aria-label="High-Pass Filter Frequency" data-input-action="eq-slider-change" />
-              </div>
-              <div class="span-7 accent-left col-center dept-subtle-box">
-                <div class="callout-label tone-blue">Stage Placement &amp; FOH Action Note</div>
-                <p id="ch-stage-tip" class="body-sm-relaxed text-sec"></p>
-              </div>
-            </div>
-
-            <!-- 4-BAND PARAMETRIC EQ RACK (BOTTOM 4-COLUMN STRIP) -->
-            <div class="grid-quarters-snug tabular">
-              <div class="dept-subtle-box accent-top accent-top-ok stack-2h">
-                <div class="meter-head">
-                  <span id="lbl-b1-freq" class="tone-ok">Band 1: 240 Hz (Q 1.0)</span>
-                  <span id="lbl-b1-gain" class="text-main">+4.5 dB</span>
-                </div>
-                <p id="lbl-b1-desc" class="band-desc text-mut"></p>
-                <div class="eq-param-stack">
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Gain</span><b id="val-b1-gain">+4.5 dB</b></span>
-                    <input id="slider-b1" type="range" min="-15" max="15" step="0.5" value="4.5" aria-label="Band 1 Gain" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Frequency</span><b id="val-b1-freq">240 Hz</b></span>
-                    <input id="slider-b1-freq" type="range" min="20" max="1200" step="1" value="240" aria-label="Band 1 Frequency" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Q / Width</span><b id="val-b1-q">1.0</b></span>
-                    <input id="slider-b1-q" type="range" min="0.3" max="10" step="0.1" value="1.0" aria-label="Band 1 Q Width" data-input-action="eq-slider-change" />
-                  </div>
-                </div>
-              </div>
-
-              <div class="dept-subtle-box accent-top accent-top-warn stack-2h">
-                <div class="meter-head">
-                  <span id="lbl-b2-freq" class="tone-warn">Band 2: 786 Hz (Q 3.0)</span>
-                  <span id="lbl-b2-gain" class="text-main">-4.5 dB</span>
-                </div>
-                <p id="lbl-b2-desc" class="band-desc text-mut"></p>
-                <div class="eq-param-stack">
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Gain</span><b id="val-b2-gain">-4.5 dB</b></span>
-                    <input id="slider-b2" type="range" min="-15" max="15" step="0.5" value="-4.5" aria-label="Band 2 Gain" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Frequency</span><b id="val-b2-freq">786 Hz</b></span>
-                    <input id="slider-b2-freq" type="range" min="60" max="5000" step="1" value="786" aria-label="Band 2 Frequency" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Q / Width</span><b id="val-b2-q">3.0</b></span>
-                    <input id="slider-b2-q" type="range" min="0.3" max="10" step="0.1" value="3.0" aria-label="Band 2 Q Width" data-input-action="eq-slider-change" />
-                  </div>
-                </div>
-              </div>
-
-              <div class="dept-subtle-box accent-top accent-top-purple stack-2h">
-                <div class="meter-head">
-                  <span id="lbl-b3-freq" class="tone-purple">Band 3: 1150 Hz (Q 2.2)</span>
-                  <span id="lbl-b3-gain" class="text-main">-3.5 dB</span>
-                </div>
-                <p id="lbl-b3-desc" class="band-desc text-mut"></p>
-                <div class="eq-param-stack">
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Gain</span><b id="val-b3-gain">-3.5 dB</b></span>
-                    <input id="slider-b3" type="range" min="-15" max="15" step="0.5" value="-3.5" aria-label="Band 3 Gain" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Frequency</span><b id="val-b3-freq">1.15 kHz</b></span>
-                    <input id="slider-b3-freq" type="range" min="200" max="12000" step="5" value="1150" aria-label="Band 3 Frequency" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Q / Width</span><b id="val-b3-q">2.2</b></span>
-                    <input id="slider-b3-q" type="range" min="0.3" max="10" step="0.1" value="2.2" aria-label="Band 3 Q Width" data-input-action="eq-slider-change" />
-                  </div>
-                </div>
-              </div>
-
-              <div class="dept-subtle-box accent-top accent-blue stack-2h">
-                <div class="meter-head">
-                  <span id="lbl-b4-freq" class="tone-sky">Band 4: 8000 Hz (Q 0.7)</span>
-                  <span id="lbl-b4-gain" class="text-main">+3.5 dB</span>
-                </div>
-                <p id="lbl-b4-desc" class="band-desc text-mut"></p>
-                <div class="eq-param-stack">
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Gain</span><b id="val-b4-gain">+3.5 dB</b></span>
-                    <input id="slider-b4" type="range" min="-15" max="15" step="0.5" value="3.5" aria-label="Band 4 Gain" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Frequency</span><b id="val-b4-freq">8.00 kHz</b></span>
-                    <input id="slider-b4-freq" type="range" min="1000" max="20000" step="10" value="8000" aria-label="Band 4 Frequency" data-input-action="eq-slider-change" />
-                  </div>
-                  <div class="eq-param-col">
-                    <span class="eq-param-lbl"><span>Q / Width</span><b id="val-b4-q">0.7</b></span>
-                    <input id="slider-b4-q" type="range" min="0.3" max="10" step="0.1" value="0.7" aria-label="Band 4 Q Width" data-input-action="eq-slider-change" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===================================================================== -->
-      <!-- SOUNDCHECK CHECKLIST                                                  -->
-      <!-- ===================================================================== -->
-      <section id="view-checklist" role="tabpanel" aria-labelledby="tab-btn-checklist" class="portal-view">
-        <div class="view-head">
-          <div>
-            <span class="eyebrow tone-blue">Pre-Service Standard Operating Procedure</span>
-            <h2 class="view-title text-main">Pre-Service Soundcheck Checklist</h2>
-            <p class="text-sec view-lede">
-              Standard crew workflow from amp rack power-up and vocal color-tape verification to Capture multitrack arming.
-            </p>
-          </div>
-          <div class="cluster">
-            <button type="button" id="chk-filter-all" data-action="checklist-filter" data-arg="ALL" class="chip-btn is-on">All Steps</button>
-            <button type="button" id="chk-filter-todo" data-action="checklist-filter" data-arg="TODO" class="chip-btn btn-subtle">Remaining</button>
-            <button type="button" id="chk-filter-critical" data-action="checklist-filter" data-arg="CRITICAL" class="chip-btn soft-warn">Critical Rig Checks</button>
-            <button type="button" id="btn-reset-checklist" data-action="reset-checklist" class="chip-btn soft-danger">Reset Checks</button>
-          </div>
-        </div>
-
-        <div class="dept-card-compact resp-bar">
-          <div>
-            <div class="label-caps text-mut">Soundcheck Readiness Progress</div>
-            <div id="checklist-progress-text" class="stat-value-lg text-main tabular">0 / 21 Steps Completed (0%)</div>
-          </div>
-          <div class="progress-track-wide">
-            <div id="checklist-progress-bar" class="progress-bar"></div>
-          </div>
-        </div>
-
-        <div id="checklist-phases-container" class="grid-halves-snug"></div>
-      </section>
-
-      <!-- ===================================================================== -->
-      <!-- FREQUENCY CONFLICT MATRIX                                             -->
-      <!-- ===================================================================== -->
-      <section id="view-matrix" role="tabpanel" aria-labelledby="tab-btn-matrix" class="portal-view">
-        <div class="view-head">
-          <div>
-            <span class="eyebrow tone-blue">Spectral Unmasking &amp; Octave Allocation</span>
-            <h2 class="view-title text-main">Frequency Masking &amp; Instrument Pocket Guide</h2>
+              <span class="eyebrow tone-blue">Spectral Unmasking &amp; Octave Allocation</span>
+              <h3 class="subsection-title text-main">Frequency Masking &amp; Instrument Pocket Guide</h3>
             <p class="text-sec view-lede">
               <span data-cfg-tpl="Live {primaryVenue} &amp; studio frequency allocation guide showing which instrument owns each octave band, what causes spectral masking, and how to carve clean pockets with complementary EQ and sidechain ducking.">Live FOH &amp; studio frequency allocation guide showing which instrument owns each octave band, what causes spectral masking, and how to carve clean pockets with complementary EQ and sidechain ducking.</span>
             </p>
-          </div>
+            </div>
           <div id="matrix-band-pills" class="wrap-row">
             <button type="button" data-matrix-grp="ALL" data-action="matrix-filter" data-arg="ALL" class="chip-btn is-on">All 7 Spectrum Zones</button>
             <button type="button" data-matrix-grp="LOW" data-action="matrix-filter" data-arg="LOW" class="chip-btn btn-subtle">Sub &amp; Bass (30–160 Hz)</button>
             <button type="button" data-matrix-grp="MID" data-action="matrix-filter" data-arg="MID" class="chip-btn btn-subtle">Low-Mid &amp; Box (160–800 Hz)</button>
             <button type="button" data-matrix-grp="HIGH" data-action="matrix-filter" data-arg="HIGH" class="chip-btn btn-subtle">Presence &amp; Air (800 Hz–16 kHz)</button>
           </div>
-        </div>
+          </div>
 
         <!-- 7-BAND AUDIO SPECTRUM POCKET MAP -->
         <div class="dept-card stack-4">
@@ -962,131 +983,17 @@
         </div>
 
         <div id="matrix-cards-container" class="grid-md-halves"></div>
-      </section>
+        </div>
 
-      <!-- ===================================================================== -->
-      <!-- AUDIOLINK SNAKE & CONSOLE PATCH -->
-      <!-- ===================================================================== -->
-      <section id="view-patch" role="tabpanel" aria-labelledby="tab-btn-patch" class="portal-view">
-        <div class="view-head">
+        <!-- VENUE ACOUSTIC CALCULATORS -->
+        <div id="ref-calculators" class="portal-subsection">
           <div>
-            <span class="eyebrow tone-blue">Analog Snake &amp; Console Routing</span>
-            <h2 class="view-title text-main">AudioLink &amp; Console Patch</h2>
-            <p class="text-sec view-lede" data-cfg-html="true" data-cfg-tpl="Full Physical AudioLink 32×8 Patch List (Inputs <strong>1–32</strong>, Broken: <strong>{deadPortRanges}</strong>; Outputs <strong>A–H</strong>) and Console Patch List (Inputs <strong>1–32</strong>; Outputs <strong>MIX 1–8</strong>).">
-              Full Physical AudioLink 32×8 Patch List (Inputs <strong>1–32</strong>; Outputs <strong>A–H</strong>) and Console Patch List (Inputs <strong>1–32</strong>; Outputs <strong>MIX 1–8</strong>).
+            <span class="eyebrow tone-blue">System Optimization</span>
+            <h3 class="subsection-title text-main" data-cfg-tpl="{primaryVenue} Acoustic Calculators">Venue Acoustic Calculators</h3>
+            <p class="text-sec view-lede">
+              Acoustic delay, sub/top crossover wavelength, and BPM vocal reverb timing.
             </p>
           </div>
-          <button type="button" id="btn-copy-whatsapp" data-action="copy-crew-patch" class="action-btn btn-solid-ok animated">
-            Copy WhatsApp Crew Patch List
-          </button>
-        </div>
-
-        <!-- PHYSICAL AUDIOLINK PATCH LIST (INPUTS 1-32 & OUTPUTS A-H) -->
-        <div class="dept-card stack-6">
-          <div class="panel-bar">
-            <div>
-              <span class="eyebrow tone-blue">Physical AudioLink Patch List</span>
-              <h3 class="card-title-kicked text-main">AudioLink 32×8 Inputs (Ports 01–32) &amp; Outputs (A–H)</h3>
-            </div>
-            <div class="legend-row">
-              <span class="row-sm"><span class="legend-dot fill-ok"></span> <span data-cfg-tpl="Active Patch ({activePortCount})">Active Patch</span></span>
-              <span class="row-sm"><span class="legend-dot fill-blue"></span> <span data-cfg-tpl="Open Spare (Port {sparePortRanges})">Open Spare</span></span>
-              <span class="row-sm"><span class="legend-broken" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-circle-x"/></svg></span> <span data-cfg-tpl="Broken Port ({deadPortRanges})">Broken Port</span></span>
-            </div>
-          </div>
-
-          <!-- [html-validate-disable-next prefer-native-element -- items are rendered by js/portal/main.js as role=listitem tiles in a CSS grid; a ul would add list styling and change the layout] -->
-          <div id="snake-grid" class="port-grid tabular" role="list" aria-label="AudioLink input ports 1 to 32"></div>
-
-          <div class="stack-3 inset-top">
-            <h4 class="eyebrow-lg tone-blue">Physical AudioLink Outputs (Returns A – H)</h4>
-            <div id="snake-outputs-grid" class="grid-outputs tabular"></div>
-          </div>
-        </div>
-
-        <!-- CONSOLE OUTPUTS (MIX 1-8) -->
-        <div class="dept-card stack-4">
-          <div class="panel-bar-sm">
-            <div>
-              <span class="eyebrow tone-purple">Console Output Bus Routing</span>
-              <h3 class="card-title-kicked text-main">Console Patch List — Outputs (MIX 1 – MIX 8)</h3>
-            </div>
-            <span class="caption-strong text-mut" data-cfg-tpl="{brokenMix} is left Open • MIX 5/6 feed Main PA L/R • MIX 7/8 feed Delay L/R">MIX 5/6 feed Main PA L/R • MIX 7/8 feed Delay L/R</span>
-          </div>
-          <div id="console-outputs-grid" class="grid-outputs tabular"></div>
-        </div>
-
-        <!-- INTERACTIVE EVENT INPUT SELECTOR & DOWNLOADABLE PATCH GENERATOR -->
-        <div class="dept-card stack-6">
-          <div class="panel-head">
-            <div>
-              <span class="eyebrow tone-ok">Console Patch List &amp; Event Selector</span>
-              <h3 class="panel-title text-main">Select Event Channels (Ch 01–32) &amp; Generate Patch Sheet</h3>
-              <p class="body-sm-kicked text-sec" data-cfg-tpl="Choose the channels needed for your event below from the full master patch ({directPatchText}; {softPatchText}; Ch {openConsoleChRanges} Open).">
-                Choose the channels needed for your event below from the full master patch.
-              </p>
-            </div>
-            <div class="cluster no-shrink">
-              <button type="button" data-action="download-patch-html" class="action-btn btn-solid animated">
-                Download Printable Patch (.html)
-              </button>
-              <button type="button" data-action="download-patch-csv" class="action-btn btn-solid-ok animated">
-                Download Patch CSV (.csv)
-              </button>
-              <button type="button" data-action="print-sheet" data-arg="patch" class="action-btn icon-label btn-subtle">
-                <svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Preset Templates & Stats Bar -->
-          <div class="bar dept-subtle-box">
-            <div class="cluster no-print">
-              <span class="filter-label text-mut">Event Patch Presets:</span>
-              <button type="button" data-action="patch-preset" data-arg="full_sunday" class="seg-btn is-on">Full Master Patch (24 Inputs)</button>
-              <button type="button" data-action="patch-preset" data-arg="midweek_compact" class="seg-btn btn-subtle">Midweek / Dining Hall (17 Inputs)</button>
-              <button type="button" data-action="patch-preset" data-arg="acoustic_prayer" class="seg-btn btn-subtle">Prayer / Acoustic Set (9 Inputs)</button>
-              <button type="button" data-action="patch-preset" data-arg="all_31" class="seg-btn btn-subtle">Full + Port 28 Spare (25 Inputs)</button>
-            </div>
-            <div class="legend tabular">
-              <span id="patch-active-count-badge" class="tag chip-ok">24 Inputs Active</span>
-              <span id="patch-spare-ports-badge" class="tag chip-blue">1 / 25 Healthy Snake Ports Free</span>
-            </div>
-          </div>
-
-          <!-- 32-Channel Toggle Grid for Service Selection -->
-          <div id="service-input-selector-grid" class="patch-select-grid tabular"></div>
-
-          <!-- Generated Live Service Patch Table -->
-          <div class="table-frame">
-            <table class="data-table spacious-table">
-              <thead>
-                <tr>
-                  <th>Console Ch</th>
-                  <th>Input Source &amp; Mic/DI</th>
-                  <th>Physical Port</th>
-                  <th>Console Patch Mode</th>
-                  <th>HPF • Polarity • Gate Key</th>
-                  <th>Bus &amp; Monitor Routing</th>
-                </tr>
-              </thead>
-              <tbody id="generated-service-patch-tbody" class="body-fluid tabular"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===================================================================== -->
-      <!-- VENUE ACOUSTIC CALCULATORS & PLAYBOOK -->
-      <!-- ===================================================================== -->
-      <section id="view-calculators" role="tabpanel" aria-labelledby="tab-btn-calculators" class="portal-view-roomy">
-        <div>
-          <span class="eyebrow tone-blue">System Optimization &amp; Knowledge Base</span>
-          <h2 class="view-title text-main" data-cfg-tpl="{primaryVenue} Calculators & Strategy Vault">Venue Calculators &amp; Strategy Vault</h2>
-          <p class="text-sec view-lede">
-            Acoustic delay, sub/top crossover wavelength, BPM vocal reverb timing, and our team’s FOH strategy playbook.
-          </p>
-        </div>
 
         <div class="grid-halves">
           <div class="dept-card stack-5">
@@ -1094,15 +1001,15 @@
             <div class="grid-sm-thirds tabular">
               <div class="dept-subtle-box">
                 <label class="field-label text-mut">Distance (m)</label>
-                <input id="calc-dist" type="number" step="0.1" value="3.2" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
+                <input id="calc-dist" type="number" step="0.1" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
               </div>
               <div class="dept-subtle-box">
                 <label class="field-label text-mut">Hall Temp (°C)</label>
-                <input id="calc-temp" type="number" step="0.5" value="28" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
+                <input id="calc-temp" type="number" step="0.5" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
               </div>
               <div class="dept-subtle-box">
                 <label class="field-label text-mut">Sub X-Over (Hz)</label>
-                <input id="calc-xover" type="number" step="1" value="90" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
+                <input id="calc-xover" type="number" step="1" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
               </div>
             </div>
 
@@ -1111,19 +1018,19 @@
             <div class="grid-stats-4 tabular">
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">Delay Time</div>
-                <div id="out-delay-ms" class="calc-value-lg tone-blue">9.19 ms</div>
+                <div id="out-delay-ms" class="calc-value-lg tone-blue">—</div>
               </div>
               <div class="dept-subtle-box centered">
-                <div class="caption text-mut">44.1kHz Samples</div>
-                <div id="out-delay-smp" class="calc-value-lg text-main">405 smp</div>
+                <div class="caption text-mut" data-cfg-tpl="{sampleRateKhz} kHz Samples">Samples</div>
+                <div id="out-delay-smp" class="calc-value-lg text-main">—</div>
               </div>
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">Speed of Sound</div>
-                <div id="out-speed" class="calc-value-lg text-main">348.2 m/s</div>
+                <div id="out-speed" class="calc-value-lg text-main">—</div>
               </div>
               <div class="dept-subtle-box centered">
-                <div class="caption text-mut">90Hz Wavelength</div>
-                <div id="out-wavelength" class="calc-value-lg tone-ok">3.87 m</div>
+                <div id="out-wavelength-label" class="caption text-mut">Crossover Wavelength</div>
+                <div id="out-wavelength" class="calc-value-lg tone-ok">—</div>
               </div>
             </div>
           </div>
@@ -1138,7 +1045,7 @@
             <div class="dept-subtle-box row-lg tabular">
               <div class="bpm-field">
                 <label class="field-label text-mut">Song BPM</label>
-                <input id="calc-bpm" type="number" min="40" max="220" value="76" data-input-action="update-bpm-calc" class="dept-input input-block emph" />
+                <input id="calc-bpm" type="number" min="40" max="220" data-input-action="update-bpm-calc" class="dept-input input-block emph" />
               </div>
               <div class="grow">
                 <input id="slider-bpm" type="range" min="50" max="180" value="76" data-input-action="update-bpm-calc" />
@@ -1147,28 +1054,31 @@
             <div class="grid-stats-5 tabular">
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">1/4 Note</div>
-                <div id="bpm-quarter" class="calc-value text-main">789 ms</div>
+                <div id="bpm-quarter" class="calc-value text-main">—</div>
               </div>
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">Dotted 1/8</div>
-                <div id="bpm-dotted8" class="calc-value tone-blue">592 ms</div>
+                <div id="bpm-dotted8" class="calc-value tone-blue">—</div>
               </div>
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">1/8 Slap</div>
-                <div id="bpm-eighth" class="calc-value text-main">395 ms</div>
+                <div id="bpm-eighth" class="calc-value text-main">—</div>
               </div>
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">Hall Pre-Delay</div>
-                <div id="bpm-predelay" class="calc-value tone-ok">49 ms</div>
+                <div id="bpm-predelay" class="calc-value tone-ok">—</div>
               </div>
               <div class="dept-subtle-box centered">
                 <div class="caption text-mut">Safe Decay</div>
-                <div id="bpm-decay" class="calc-value tone-purple">1.53 s</div>
+                <div id="bpm-decay" class="calc-value tone-purple">—</div>
               </div>
             </div>
           </div>
         </div>
+        </div>
 
+        <!-- DEPARTMENT FOH STRATEGY VAULT -->
+        <div id="ref-strategies" class="portal-subsection">
         <div class="stack-5">
           <div class="bar-lg">
             <h3 class="section-title text-main">Department FOH Strategy Vault</h3>
@@ -1186,12 +1096,13 @@
           </div>
           <div id="strategy-cards-grid" class="grid-cards"></div>
         </div>
+        </div>
       </section>
 
       <!-- ===================================================================== -->
-      <!-- STAGE MIC COLOR-CODE SOP & DEPARTMENT GEAR HEALTH TRACKER             -->
+      <!-- GEAR: STAGE MIC COLOR-CODE SOP & DEPARTMENT GEAR HEALTH TRACKER       -->
       <!-- ===================================================================== -->
-      <section id="view-sop" role="tabpanel" aria-labelledby="tab-btn-sop" class="portal-view-roomy">
+      <section id="view-gear" role="tabpanel" aria-labelledby="tab-btn-gear" class="portal-view-roomy">
         <div>
           <span class="eyebrow tone-ok">Department Standard &amp; Inventory</span>
           <h2 class="view-title text-main">Department Gear Registry &amp; Stage Mic Standard</h2>
@@ -1208,61 +1119,7 @@
             </p>
           </div>
 
-          <div class="grid-cards-sm">
-            <div class="dept-subtle-box accent-top accent-top-danger stack-2">
-              <div class="row-between">
-                <span class="ref-badge fill-danger">RED TAPE</span>
-                <span class="caption-strong text-mut">Port 17 • Ch 17</span>
-              </div>
-              <h4 class="item-title text-main">Lead Vocal (LV)</h4>
-              <p class="caption text-sec">Primary capsule (SM58 / Beta 58A). Center stage stand on Port 17 → Console Ch 17.</p>
-            </div>
-
-            <div class="dept-subtle-box accent-top accent-blue stack-2">
-              <div class="row-between">
-                <span class="ref-badge fill-blue">PASTOR MIC</span>
-                <span class="caption-strong text-mut">Port 16 • Ch 16</span>
-              </div>
-              <h4 class="item-title text-main">Pastor Wireless / Pulpit</h4>
-              <p class="caption text-sec">Dedicated speech channel on Port 16 → Console Ch 16. Keep 100% dry with HPF at 125 Hz.</p>
-            </div>
-
-            <div class="dept-subtle-box accent-top accent-blue stack-2">
-              <div class="row-between">
-                <span class="ref-badge fill-blue">BLUE TAPE</span>
-                <span class="caption-strong text-mut">Ports 22–23 • Ch 22–23</span>
-              </div>
-              <h4 class="item-title text-main">BV 1 &amp; BV 2 (Soprano)</h4>
-              <p class="caption text-sec">Matched cardioid dynamics on Ports 22–23 → Ch 22–23. HPF at 135 Hz + Expander at -36 dB.</p>
-            </div>
-
-            <div class="dept-subtle-box accent-top accent-top-ok stack-2">
-              <div class="row-between">
-                <span class="ref-badge fill-ok">GREEN TAPE</span>
-                <span class="caption-strong text-mut">Ports 24–25 • Ch 24–25</span>
-              </div>
-              <h4 class="item-title text-main">BV 3 &amp; BV 4 (Alto)</h4>
-              <p class="caption text-sec">Matched cardioid dynamics on Ports 24–25 → Ch 24–25. Assigned to BV DCA &amp; MIX 4 (Out F).</p>
-            </div>
-
-            <div class="dept-subtle-box accent-top accent-top-warn stack-2">
-              <div class="row-between">
-                <span class="ref-badge fill-amber">YELLOW TAPE</span>
-                <span class="caption-strong text-mut">Port 26 • Ch 26</span>
-              </div>
-              <h4 class="item-title text-main">BV 5 (Tenor)</h4>
-              <p class="caption text-sec">Port 26 → Console Ch 26. Add +6 dB preamp boost to balance Tenor output + -5.5 dB cut at 700 Hz.</p>
-            </div>
-
-            <div class="dept-subtle-box accent-top accent-top-purple stack-2">
-              <div class="row-between">
-                <span class="ref-badge fill-purple">PURPLE TAPE</span>
-                <span class="caption-strong text-mut">Port 27 • Ch 27</span>
-              </div>
-              <h4 class="item-title text-main">BV 6 (Tenor)</h4>
-              <p class="caption text-sec">Port 27 → Console Ch 27. Keep strictly on Tenor stand; if LV swaps mics, run Console Soft-Swap below.</p>
-            </div>
-          </div>
+          <div id="mic-color-grid" class="grid-cards-sm"></div>
         </div>
 
         <div class="dept-card stack-6">
@@ -1316,8 +1173,7 @@
           </div>
         </div>
 
-        <!-- DEPARTMENT DOCUMENTS & MEDIA GALLERY IN SOP TAB -->
-        <div class="grid-halves">
+        <!-- DEPARTMENT DOCUMENTS IN SOP TAB -->
           <div class="dept-card stack-4">
             <h3 class="card-title text-main">Official Department Handbooks &amp; SOP Downloads</h3>
             <p class="caption text-sec">Download standard markdown guides for crew training and campus venue conveyance.</p>
@@ -1333,27 +1189,6 @@
               </button>
             </div>
           </div>
-
-          <div class="dept-card stack-4">
-            <div class="row-between-sm">
-              <div>
-                <h3 class="card-title text-main">Crew &amp; Rig Photo Previewer</h3>
-                <p class="caption text-sec">Test uploading a department group photo or rig setup image.</p>
-              </div>
-              <label class="preset-btn btn-solid-flat upload-btn">
-                + Preview Crew / Rig Photo
-                <input id="home-photo-upload" type="file" accept="image/*" hidden data-change-action="preview-photo" />
-              </label>
-            </div>
-            <div class="dept-subtle-box row-lg">
-              <img id="gallery-preview-img" src="/assets/logo-224.webp" width="64" height="64" loading="lazy" decoding="async" alt="Department Preview" class="upload-thumb" />
-              <div>
-                <div id="gallery-preview-title" class="heading-xs text-main">AGCM Technical Crew</div>
-                <div class="caption text-mut">Selected photo previews here before committing to the repository</div>
-              </div>
-            </div>
-          </div>
-        </div>
       </section>
 
     </div>
@@ -1435,6 +1270,24 @@
       <div class="actions-end">
         <button type="button" data-action="close-import-modal" class="modal-btn btn-subtle">Cancel</button>
         <button type="button" data-action="confirm-import-json" class="modal-btn is-on">Restore State</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-rig-import" class="portal-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-rig-import-title">
+    <div class="dept-card modal-panel-wide">
+      <div class="row-between">
+        <h3 id="modal-rig-import-title" class="card-title text-main">Import Rig Preset JSON</h3>
+        <button type="button" data-re-modal="close" class="modal-x text-mut portal-modal-close" aria-label="Close rig import dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
+      </div>
+      <p class="caption-relaxed text-sec">Paste an exported rig file (format "agcm-rig") or choose one. It is checked in full first; it is saved as a new editable preset and never overwrites an existing rig (a taken name or id gets a suffix).</p>
+      <label for="rig-import-file" class="field-label text-mut">Rig file (.json)</label>
+      <input id="rig-import-file" type="file" accept=".json,application/json" class="dept-input input-block" />
+      <label for="rig-import-text" class="sr-only">Rig preset JSON</label>
+      <textarea id="rig-import-text" rows="6" maxlength="500000" placeholder="…or paste the rig JSON here" class="dept-input import-textarea"></textarea>
+      <div id="rig-import-errors" class="import-errors" role="alert" hidden></div>
+      <div class="actions-end">
+        <button type="button" data-re-modal="close" class="modal-btn btn-subtle">Cancel</button>
+        <button type="button" data-re-modal="confirm" class="modal-btn is-on">Import Rig</button>
       </div>
     </div>
   </div>

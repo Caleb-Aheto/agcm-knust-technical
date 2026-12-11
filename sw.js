@@ -16,7 +16,7 @@
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
 // Must equal 'agcm-v' + APP_VERSION in js/version.js (a classic worker cannot import it); scripts/check-release.mjs enforces this.
-const VERSION = 'agcm-v1.10.0';
+const VERSION = 'agcm-v1.15.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -24,7 +24,6 @@ const ASSET_TIMEOUT_MS = 3000;
 const PRECACHE = [
   '/',
   '/index.html',
-  '/executives.html',
   '/404.html',
   '/tools/foh-portal.html',
   '/css/styles.css',
@@ -36,13 +35,27 @@ const PRECACHE = [
   '/js/layout.js',
   '/js/site.js',
   '/js/pages/home.js',
-  '/js/pages/executives.js',
   '/js/portal/main.js',
   '/js/portal/schema.js',
   '/js/portal/migrate.js',
   '/js/portal/state.js',
+  '/js/portal/rig-editor.js',
+  '/js/portal/helpers.js',
+  '/js/portal/modules/planner.js',
+  '/js/portal/modules/rig-patch.js',
+  '/js/portal/modules/channels.js',
+  '/js/portal/modules/soundcheck.js',
+  '/js/portal/modules/recording-mastering.js',
+  '/js/portal/modules/reference.js',
+  '/js/portal/modules/gear.js',
   '/data/modules.js',
   '/data/site.js',
+  '/data/rigs/agcm-default.js',
+  '/js/rig/tokens.js',
+  '/js/rig/schema.js',
+  '/js/rig/derive.js',
+  '/js/rig/presets.js',
+  '/js/rig/editor.js',
   '/data/hardware.js',
   '/data/content/defaults.js',
   '/data/content/eq-guides.js',
@@ -50,7 +63,7 @@ const PRECACHE = [
   '/data/content/strategies.js',
   '/data/content/sops.js',
   '/data/content/roles.js',
-  '/data/content/executives.js',
+  '/data/content/leadership.js',
   '/manifest.webmanifest',
   '/assets/fonts/inter-var-latin-v4.woff2',
   '/assets/favicon.png',
@@ -191,7 +204,7 @@ const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"
 <link rel="stylesheet" href="/css/styles.css"></head><body><main id="main"><div class="dept-card">
 <h1 class="page-title">You're offline</h1>
 <p class="text-sec offline-note">This page hasn't been saved on this device yet. The saved pages still work:</p>
-<p class="offline-actions"><a class="btn" href="/tools/foh-portal.html">Open the Audio Portal</a> <a class="btn-subtle" href="/">Home</a></p>
+<p class="offline-actions"><a class="btn" href="/tools/foh-portal.html">Open the Crew Portal</a> <a class="btn-subtle" href="/">Home</a></p>
 </div></main></body></html>`;
 
 async function handleNavigation(event) {

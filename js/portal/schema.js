@@ -1,6 +1,6 @@
 /* =========================================================
    AGCM - KNUST Audio Portal  |  js/portal/schema.js
-   PORTAL STATE SCHEMA & VALIDATION — one schema for three jobs:
+   PORTAL STATE SCHEMA & VALIDATION (schemaVersion 2) — one schema for three jobs:
    • the saved PortalState document (localStorage "agcm_portal_state"),
    • JSON backup export, and
    • JSON backup restore.
@@ -9,24 +9,36 @@
     • Lenient (startup, migration): invalid fields/items are dropped, valid data is kept.
    Validators push to ctx.errors (bad data) or ctx.warnings (safely ignored data) and return the
    cleaned value, or undefined when the value cannot be kept.
+
+   v2 document (v1 → v2 is js/portal/migrate.js):
+     rigs      { activeRigId, presets: { [id]: agcm-rig preset } }   built-ins are never stored here
+     rigState  { [rigId]: { selectedChannels?: channel id[], eqOverrides?: { [channel id]: { hpf, gains, freqs, qs } } } }  (gains/freqs/qs: one per rig.console.eqBands)
+     eventsList [{ id, name, rigId, type, venue, time, notes,
+                   crew: [{ roleId, role, person }], cues: [{ id, time, seg, lead, audio, media, status }] }]
+     … plus the unchanged v1 sections (checklists, strategies, gear, mastering, calculators, notes, prefs).
+   Channel references are stable channel ids (js/rig) validated against THAT rig's channel list, never a
+   fixed 1–32 range. Missing cue ids, crew roleIds and plan rigIds are filled in deterministically (they
+   are derivable, not bad data); malformed or duplicate ones are errors (strict) or replaced (lenient).
    No DOM and no storage access here, so scripts/test-state.mjs can run it under Node.
    ========================================================= */
-import { CHANNELS, BEFORE_AFTER_DATA } from '../../data/content/eq-guides.js';
+import { BEFORE_AFTER_DATA, CHANNELS } from '../../data/content/eq-guides.js';
 import { CHECKLIST_PHASES, RECORDING_CHECKLIST } from '../../data/content/checklists.js';
 import { DEFAULT_STRATEGIES, AUDITION_RACK_PRESETS } from '../../data/content/strategies.js';
 import { ROLES } from '../../data/content/roles.js';
-import { isPatchableChannel } from '../../data/hardware.js';
-import { PORTAL_MODULE_IDS } from '../../data/modules.js';
+import { PORTAL_MODULE_IDS, resolvePortalRoute } from '../../data/modules.js';
+import {
+  DEFAULT_RIG_ID, MAX_SAVED_RIGS, emptyRigs, isBuiltInRigId, getRigPreset, deriveRigCached, derivedRigFor, savedPresetProblems
+} from '../rig/presets.js';
 
-// Backup schema: additive changes keep version 1, so older portals can still restore newer backups
-// (they ignore unknown sections with a warning). Bump only for a breaking change.
-export const BACKUP_SCHEMA_VERSION = 1;
+// Backup / document schema. v2 (rig-aware) is a breaking change from v1: v1 and legacy v0 backups are
+// upgraded on restore (js/portal/migrate.js); a portal that reads only v1 refuses v2 backups.
+export const BACKUP_SCHEMA_VERSION = 2;
 export const BACKUP_APP_ID = 'agcm-knust-audio-portal';
 export const BACKUP_MAX_CHARS = 1000000;
 export const LIMITS = Object.freeze({
   eventId: 64, eventName: 120, eventField: 120, eventNotes: 2000, maxEvents: 50,
-  crewRole: 80, crewPerson: 80, maxCrew: 30,
-  cueTime: 40, cueSeg: 120, cueLead: 120, cueText: 300, maxCues: 100,
+  crewRole: 80, crewPerson: 80, maxCrew: 30, roleId: 40,
+  cueId: 40, cueTime: 40, cueSeg: 120, cueLead: 120, cueText: 300, maxCues: 100,
   stratTitle: 120, stratBody: 2000, maxStrats: 100,
   gearId: 40, gearName: 120, gearRole: 200, gearNote: 500, maxGear: 200,
   noteText: 20000, noteTime: 40
@@ -37,9 +49,14 @@ export const STRATEGY_CATS = [...new Set(['VOCALS', 'LOWEND', 'ROUTING', ...DEFA
 export const CHECKLIST_FILTERS = ['ALL', 'TODO', 'CRITICAL'];
 export const MATRIX_FILTERS = ['ALL', 'LOW', 'MID', 'HIGH'];
 const SAFE_ID_RE = /^[A-Za-z0-9_.-]+$/;
+const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const CHECKLIST_IDS = new Set(CHECKLIST_PHASES.flatMap(p => (p.items || []).map(it => it.id)));
 const REC_CHECKLIST_IDS = new Set(RECORDING_CHECKLIST.map(it => it.id));
 export const ROLE_IDS = new Set(ROLES.map(r => r.id));
+
+/* "Stage / Mic Runner" → "stage-mic-runner" (a crew roleId when none is given). */
+export const slugify = (text, max = LIMITS.roleId) => String(text ?? '').toLowerCase()
+  .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max).replace(/-+$/, '');
 
 export const newValidationCtx = (lenient = false) => ({ errors: [], warnings: [], lenient });
 export const clipText = (v, max) => String(v ?? '').slice(0, max);
@@ -82,6 +99,44 @@ function vArray(v, path, ctx, max, itemFn) {
   return out;
 }
 
+/* Rig context: the rigs section validated earlier in the same pass (or the caller's current rigs). */
+const rigsOf = ctx => ctx.rigs || emptyRigs();
+const activeRigOf = ctx => derivedRigFor(rigsOf(ctx), rigsOf(ctx).activeRigId);
+const rigExists = (ctx, id) => getRigPreset(rigsOf(ctx), id) !== null;
+
+/* First free id: base, base-2, base-3 … (within `taken`, which is updated). */
+function claimId(base, taken, max) {
+  let id = base.slice(0, max);
+  for (let n = 2; taken.has(id); n++) id = `${base.slice(0, max - String(n).length - 1)}-${n}`;
+  taken.add(id);
+  return id;
+}
+
+/* Keep valid, unique ids; fill missing ones; malformed/duplicate ids are errors (strict) or replaced
+   (lenient). makeBase(item, i) gives the base for a generated id. Mutates items[*][field]. */
+function assignIds(items, path, ctx, { field, re, max, what, makeBase }) {
+  const taken = new Set();
+  const pending = [];
+  items.forEach((item, i) => {
+    const raw = item.src[field];
+    if (raw === undefined || raw === null || raw === '') { pending.push(i); return; }
+    const p = `${path}[${item.index}].${field}`;
+    if (typeof raw !== 'string' || raw.length > max || !re.test(raw)) {
+      ctx.errors.push(`${p} is not a valid ${what}`);
+      if (ctx.lenient) pending.push(i); else item.bad = true;
+      return;
+    }
+    if (taken.has(raw)) {
+      ctx.errors.push(`${p} duplicates ${what} "${raw}"`);
+      if (ctx.lenient) pending.push(i); else item.bad = true;
+      return;
+    }
+    taken.add(raw);
+    item.out[field] = raw;
+  });
+  pending.forEach(i => { items[i].out[field] = claimId(makeBase(items[i], i), taken, max); });
+}
+
 function vCrew(c, path, ctx) {
   if (!isPlainObject(c)) { ctx.errors.push(`${path} must be an object`); return undefined; }
   const role = vStr(c.role, `${path}.role`, ctx, LIMITS.crewRole, { required: true });
@@ -102,6 +157,18 @@ function vCue(c, path, ctx) {
     status: vEnum(c.status, `${path}.status`, ctx, CUE_STATUSES, 'Upcoming')
   };
 }
+/* List of items that each get a stable id: validates every item, then assigns ids. */
+function vIdentifiedList(v, path, ctx, max, itemFn, idOpts, shape) {
+  if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
+  if (v.length > max) ctx.errors.push(`${path} has ${v.length} entries (max ${max}); extra entries ignored`);
+  const items = [];
+  v.slice(0, max).forEach((src, index) => {
+    const out = itemFn(src, `${path}[${index}]`, ctx);
+    if (out !== undefined) items.push({ src, index, out });
+  });
+  assignIds(items, path, ctx, idOpts);
+  return items.filter(it => !it.bad).map(it => shape(it.out));
+}
 function vEvent(e, path, ctx) {
   if (!isPlainObject(e)) { ctx.errors.push(`${path} must be an object`); return undefined; }
   const id = vId(e.id, `${path}.id`, ctx, LIMITS.eventId);
@@ -109,10 +176,30 @@ function vEvent(e, path, ctx) {
   // Lenient (startup): keep a plan whose title is blank/too long instead of dropping its cues and crew.
   if (name === undefined && ctx.lenient && id !== undefined) name = typeof e.name === 'string' && e.name.trim() ? clipText(e.name, LIMITS.eventName) : 'Untitled plan';
   if (id === undefined || name === undefined) return undefined;
-  const crew = e.crew === undefined ? [] : vArray(e.crew, `${path}.crew`, ctx, LIMITS.maxCrew, vCrew);
-  const cues = e.cues === undefined ? [] : vArray(e.cues, `${path}.cues`, ctx, LIMITS.maxCues, vCue);
+
+  // rigId: the rig this plan was built for. Missing → the active rig; unknown → error / default rig.
+  let rigId = rigsOf(ctx).activeRigId;
+  if (e.rigId !== undefined && e.rigId !== null) {
+    if (typeof e.rigId === 'string' && rigExists(ctx, e.rigId)) rigId = e.rigId;
+    else {
+      ctx.errors.push(`${path}.rigId "${String(e.rigId).slice(0, 64)}" is not a known rig`);
+      if (!ctx.lenient) return undefined;
+      rigId = DEFAULT_RIG_ID;
+    }
+  }
+  const rigRoles = derivedRigFor(rigsOf(ctx), rigId).crewRoles;
+  const crew = e.crew === undefined ? [] : vIdentifiedList(e.crew, `${path}.crew`, ctx, LIMITS.maxCrew, vCrew, {
+    field: 'roleId', re: SLUG_RE, max: LIMITS.roleId, what: 'role id',
+    // A missing roleId comes from the rig's crew role with the same label, else from the label itself.
+    makeBase: it => (rigRoles.find(r => r.role === it.out.role) || {}).id || slugify(it.out.role) || 'role'
+  }, c => ({ roleId: c.roleId, role: c.role, person: c.person }));
+  const cues = e.cues === undefined ? [] : vIdentifiedList(e.cues, `${path}.cues`, ctx, LIMITS.maxCues, vCue, {
+    field: 'id', re: SAFE_ID_RE, max: LIMITS.cueId, what: 'cue id',
+    makeBase: it => `cue-${it.index + 1}`
+  }, c => ({ id: c.id, time: c.time, seg: c.seg, lead: c.lead, audio: c.audio, media: c.media, status: c.status }));
+  if (crew === undefined || cues === undefined) { if (!ctx.lenient) return undefined; }
   return {
-    id, name,
+    id, name, rigId,
     type: vStr(e.type, `${path}.type`, ctx, LIMITS.eventField),
     venue: vStr(e.venue, `${path}.venue`, ctx, LIMITS.eventField),
     time: vStr(e.time, `${path}.time`, ctx, LIMITS.eventField),
@@ -165,34 +252,96 @@ function vGear(g, path, ctx) {
     status: vEnum(g.status, `${path}.status`, ctx, GEAR_STATUSES, 'Healthy')
   };
 }
-function vChannelSelection(v, path, ctx) {
-  if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
-  const out = [];
-  v.slice(0, 64).forEach((ch, i) => {
-    if (!Number.isInteger(ch) || ch < 1 || ch > 32) { ctx.errors.push(`${path}[${i}] must be a channel number from 1 to 32`); return; }
-    if (!isPatchableChannel(ch)) { ctx.warnings.push(`${path}: dropped Ch ${ch} (open slot — its AudioLink port is broken)`); return; }
-    if (!out.includes(ch)) out.push(ch);
-  });
-  return out.sort((a, b) => a - b);
+/* rigs { activeRigId, presets }. Saved presets must be valid agcm-rig presets with builtIn: false, stored
+   under their own id; built-in presets are never stored (a stored copy is ignored). */
+function vRigs(v, path, ctx) {
+  if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+  const presets = {};
+  if (v.presets !== undefined && v.presets !== null) {
+    if (!isPlainObject(v.presets)) ctx.errors.push(`${path}.presets must be an object`);
+    else {
+      const entries = Object.entries(v.presets);
+      if (entries.length > MAX_SAVED_RIGS) ctx.errors.push(`${path}.presets has ${entries.length} rigs (max ${MAX_SAVED_RIGS}); extra rigs ignored`);
+      entries.slice(0, MAX_SAVED_RIGS).forEach(([key, preset]) => {
+        const p = `${path}.presets.${String(key).slice(0, 64)}`;
+        if (isBuiltInRigId(key)) { ctx.warnings.push(`${p}: built-in rigs are not stored; ignored the saved copy`); return; }
+        if (!isPlainObject(preset)) { ctx.errors.push(`${p} must be an object`); return; }
+        if (preset.builtIn !== false) { ctx.errors.push(`${p}.builtIn must be false (built-in rigs cannot be stored or overwritten)`); return; }
+        if (preset.id !== key) { ctx.errors.push(`${p}.id must equal its key "${String(key).slice(0, 64)}"`); return; }
+        const problems = savedPresetProblems(preset);
+        if (problems.length) { problems.slice(0, 10).forEach(e => ctx.errors.push(`${p}: ${e}`)); if (problems.length > 10) ctx.errors.push(`${p}: …and ${problems.length - 10} more`); return; }
+        presets[key] = JSON.parse(JSON.stringify(preset));
+      });
+    }
+  }
+  const out = { activeRigId: DEFAULT_RIG_ID, presets };
+  if (v.activeRigId !== undefined && v.activeRigId !== null) {
+    if (typeof v.activeRigId === 'string' && getRigPreset(out, v.activeRigId)) out.activeRigId = v.activeRigId;
+    else ctx[ctx.lenient ? 'warnings' : 'errors'].push(`${path}.activeRigId "${String(v.activeRigId).slice(0, 64)}" is not a known rig${ctx.lenient ? `; using ${DEFAULT_RIG_ID}` : ''}`);
+  }
+  return out;
 }
-function vNumList(v, path, ctx, min, max) {
-  if (!Array.isArray(v) || v.length !== 4) { ctx.errors.push(`${path} must be a list of 4 numbers`); return undefined; }
+function vNumList(v, path, ctx, min, max, count = 4) {
+  if (!Array.isArray(v) || v.length !== count) { ctx.errors.push(`${path} must be a list of ${count} numbers`); return undefined; }
   const out = v.map((n, i) => vNum(n, `${path}[${i}]`, ctx, min, max));
   return out.includes(undefined) ? undefined : out;
 }
-function vEqOverrides(v, path, ctx) {
+/* Patch-builder selection for one rig: channel ids of THAT rig, sorted by channel number. */
+function vSelectedChannels(v, path, ctx, rig) {
+  if (!Array.isArray(v)) { ctx.errors.push(`${path} must be a list`); return undefined; }
+  const max = rig.channels.length;
+  if (v.length > max) ctx.errors.push(`${path} has ${v.length} entries (the rig has ${max} channels); extra entries ignored`);
+  const out = [];
+  v.slice(0, max).forEach((id, i) => {
+    const c = typeof id === 'string' ? rig.channels.find(x => x.id === id) : null;
+    if (!c) { ctx.errors.push(`${path}[${i}] must be a channel id of rig "${rig.id}" (got ${JSON.stringify(id)?.slice(0, 40)})`); return; }
+    if (!c.patchable) { ctx.warnings.push(`${path}: dropped Ch ${c.ch} "${c.id}" (open slot with no healthy stagebox port)`); return; }
+    if (!out.includes(c)) out.push(c);
+  });
+  return out.sort((a, b) => a.ch - b.ch).map(c => c.id);
+}
+/* Channel-strip EQ edits for one rig, keyed by that rig's channel ids. */
+function vEqOverrides(v, path, ctx, rig) {
   if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
   const out = {};
   Object.entries(v).forEach(([chId, ov]) => {
     const p = `${path}.${chId}`;
-    if (!CHANNELS[chId]) { ctx.warnings.push(`${path}: ignored unknown channel "${chId}"`); return; }
+    if (!rig.channels.some(c => c.id === chId)) { ctx.warnings.push(`${path}: ignored unknown channel "${String(chId).slice(0, 40)}"`); return; }
     if (!isPlainObject(ov)) { ctx.errors.push(`${p} must be an object`); return; }
+    // One value per EQ band of THAT rig's console (rig.console.eqBands; 4 on the built-in rig).
+    const bands = rig.console.eqBands || 4;
     const hpf = vNum(ov.hpf, `${p}.hpf`, ctx, 20, 400);
-    const gains = vNumList(ov.gains, `${p}.gains`, ctx, -15, 15);
-    const freqs = vNumList(ov.freqs, `${p}.freqs`, ctx, 20, 20000);
-    const qs = vNumList(ov.qs, `${p}.qs`, ctx, 0.3, 10);
+    const gains = vNumList(ov.gains, `${p}.gains`, ctx, -15, 15, bands);
+    const freqs = vNumList(ov.freqs, `${p}.freqs`, ctx, 20, 20000, bands);
+    const qs = vNumList(ov.qs, `${p}.qs`, ctx, 0.3, 10, bands);
     if ([hpf, gains, freqs, qs].includes(undefined)) return;
     out[chId] = { hpf, gains, freqs, qs };
+  });
+  return out;
+}
+/* rigState { [rigId]: { selectedChannels?, eqOverrides? } } — each rig validated against its own channels,
+   so two rigs never share (or clobber) a selection. State for an unknown rig is dropped with a warning. */
+function vRigState(v, path, ctx) {
+  if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+  const out = {};
+  Object.entries(v).forEach(([rigId, st]) => {
+    const p = `${path}.${String(rigId).slice(0, 64)}`;
+    const preset = getRigPreset(rigsOf(ctx), rigId);
+    if (!preset) { ctx.warnings.push(`${path}: ignored state for unknown rig "${String(rigId).slice(0, 64)}"`); return; }
+    const rig = deriveRigCached(preset);
+    if (!rig) { ctx.warnings.push(`${p}: rig does not derive; state ignored`); return; }
+    if (!isPlainObject(st)) { ctx.errors.push(`${p} must be an object`); return; }
+    const clean = {};
+    Object.keys(st).forEach(k => { if (!['selectedChannels', 'eqOverrides'].includes(k)) ctx.warnings.push(`${p}: ignored unknown field "${String(k).slice(0, 40)}"`); });
+    if (st.selectedChannels !== undefined && st.selectedChannels !== null) {
+      const sel = vSelectedChannels(st.selectedChannels, `${p}.selectedChannels`, ctx, rig);
+      if (sel !== undefined) clean.selectedChannels = sel;
+    }
+    if (st.eqOverrides !== undefined && st.eqOverrides !== null) {
+      const eq = vEqOverrides(st.eqOverrides, `${p}.eqOverrides`, ctx, rig);
+      if (eq !== undefined) clean.eqOverrides = eq;
+    }
+    if (Object.keys(clean).length) out[rigId] = clean;
   });
   return out;
 }
@@ -208,9 +357,11 @@ function vNumberFields(v, path, ctx, ranges) {
 }
 const vMasteringState = (v, path, ctx) => vNumberFields(v, path, ctx, { drive: [-6, 12], comp: [1, 6], width: [80, 150], ceil: [-3, -0.1] });
 const vCalcState = (v, path, ctx) => vNumberFields(v, path, ctx, { dist: [0, 10000], temp: [-50, 70], xover: [1, 40000], bpm: [40, 220] });
-// Recording storage calculator (new optional section). Sample rate and bit depth are the <select> options.
+// Recording storage calculator. Sample rate and bit depth are the <select> options; the track count is
+// bounded by the ACTIVE rig's console channel count (not a fixed 32).
 function vRecCalcState(v, path, ctx) {
-  const out = vNumberFields(v, path, ctx, { tracks: [1, 32], mins: [1, 600], sr: [44100, 48000], bits: [16, 24] });
+  const maxTracks = activeRigOf(ctx).console.channelCount;
+  const out = vNumberFields(v, path, ctx, { tracks: [1, maxTracks], mins: [1, 600], sr: [44100, 48000], bits: [16, 24] });
   if (out === undefined) return undefined;
   if (out.tracks !== undefined && !Number.isInteger(out.tracks)) { ctx.errors.push(`${path}.tracks must be a whole number`); delete out.tracks; }
   if (out.sr !== undefined && ![44100, 48000].includes(out.sr)) { ctx.errors.push(`${path}.sr must be 44100 or 48000`); delete out.sr; }
@@ -247,6 +398,8 @@ function vPrefs(v, path, ctx) {
   const out = {};
   Object.entries(v).forEach(([k, val]) => {
     if (!PREF_RULES[k]) { ctx.warnings.push(`${path}: ignored unknown preference "${String(k).slice(0, 40)}"`); return; }
+    // A module id of an earlier layout (e.g. "mastering", "matrix") is kept as the module that holds it now.
+    if (k === 'view' && typeof val === 'string' && !PREF_RULES.view(val)) val = (resolvePortalRoute(val) || {}).view ?? val;
     if (!PREF_RULES[k](val)) { ctx.warnings.push(`${path}.${k}: ignored invalid value`); return; }
     out[k] = val;
   });
@@ -254,14 +407,16 @@ function vPrefs(v, path, ctx) {
 }
 
 // Sections → validators: the import/export contract (and the contract for a future backend).
+// Order matters: `rigs` is validated first, so rigState, plan rigIds and rig-bounded fields can check
+// against the rigs this same document defines.
 export const BACKUP_SECTIONS = Object.freeze({
+  rigs: vRigs,
+  rigState: vRigState,
   eventsList: vEventsList,
   checkedItems: (v, p, c) => vBoolMap(v, p, c, CHECKLIST_IDS),
   recCheckedItems: (v, p, c) => vBoolMap(v, p, c, REC_CHECKLIST_IDS),
   customStrategies: (v, p, c) => vArray(v, p, c, LIMITS.maxStrats, vStrategy),
   gearInventory: (v, p, c) => vArray(v, p, c, LIMITS.maxGear, vGear),
-  selectedServiceChannels: vChannelSelection,
-  channelEqOverrides: vEqOverrides,
   masteringState: vMasteringState,
   calcState: vCalcState,
   handoverNotes: vHandoverNotes,
@@ -269,69 +424,64 @@ export const BACKUP_SECTIONS = Object.freeze({
   prefs: vPrefs
 });
 export const SECTION_KEYS = Object.freeze(Object.keys(BACKUP_SECTIONS));
+// v1 sections replaced by rigState (js/portal/migrate.js upgrades them).
+export const V1_ONLY_SECTION_KEYS = Object.freeze(['selectedServiceChannels', 'channelEqOverrides']);
 // Top-level keys that are not sections. activeEventId is checked against the plans.
 export const META_KEYS = Object.freeze(['activeEventId', 'schemaVersion', 'app', 'exportedAt', 'stateVersion', 'appVersion', 'savedAt']);
 
-/* Strict validation of a pasted backup. Returns { ok, value, errors, warnings, legacy }.
-   currentEvents: the plans in use now, for checking activeEventId when the backup has no plans. */
-export function validateBackup(text, currentEvents = []) {
-  const ctx = newValidationCtx();
-  const fail = msg => ({ ok: false, value: null, errors: [msg], warnings: [], legacy: false });
-  if (typeof text !== 'string' || !text.trim()) return fail('Paste a backup first.');
-  if (text.length > BACKUP_MAX_CHARS) return fail(`Backup is too large (${text.length.toLocaleString()} characters; max ${BACKUP_MAX_CHARS.toLocaleString()}).`);
-  let data;
-  try { data = JSON.parse(text); } catch (e) { return fail('This is not valid JSON. Paste the whole backup exactly as exported.'); }
-  if (!isPlainObject(data)) return fail('The backup must be a JSON object ({ ... }).');
-
-  let legacy = false;
-  if (data.schemaVersion === undefined) {
-    legacy = true;
-    ctx.warnings.push('Legacy backup (no schemaVersion) — imported as version 0. Re-export to upgrade it.');
-  } else if (!Number.isInteger(data.schemaVersion) || data.schemaVersion < 1) {
-    ctx.errors.push('schemaVersion must be a whole number of 1 or more.');
-  } else if (data.schemaVersion > BACKUP_SCHEMA_VERSION) {
-    return fail(`This backup was made by a newer portal (schema v${data.schemaVersion}; this portal reads up to v${BACKUP_SCHEMA_VERSION}). Update the portal first.`);
-  }
-  if (data.app !== undefined && data.app !== BACKUP_APP_ID) ctx.warnings.push(`Backup "app" is "${String(data.app).slice(0, 40)}", not ${BACKUP_APP_ID}.`);
-
-  const known = new Set([...SECTION_KEYS, ...META_KEYS]);
-  Object.keys(data).forEach(k => { if (!known.has(k)) ctx.warnings.push(`Ignored unknown section "${k.slice(0, 40)}".`); });
-
+/* Validate every present section of a v2 document into ctx. Returns the clean sections. */
+function validateSections(data, ctx, { currentRigs, fallbackEvents = [] } = {}) {
   const value = {};
+  ctx.rigs = currentRigs || emptyRigs();
   SECTION_KEYS.forEach(key => {
     if (data[key] === undefined || data[key] === null) return; // null = "nothing saved" in older exports
     const clean = BACKUP_SECTIONS[key](data[key], key, ctx);
-    if (clean !== undefined) value[key] = clean;
+    // An empty rigState (nothing readable) is not stored: the portal then uses each rig's defaults.
+    if (clean !== undefined && !(key === 'rigState' && !Object.keys(clean).length)) value[key] = clean;
+    if (key === 'rigs' && clean !== undefined) ctx.rigs = clean;
   });
-  if (!SECTION_KEYS.some(k => k !== 'prefs' && data[k] !== undefined && data[k] !== null)) ctx.errors.push('No portal data found in this backup.');
-
-  if (data.activeEventId !== undefined) {
-    const events = value.eventsList || currentEvents;
+  if (data.activeEventId !== undefined && data.activeEventId !== null) {
+    const events = value.eventsList || fallbackEvents;
     if (typeof data.activeEventId === 'string' && events.some(e => e.id === data.activeEventId)) value.activeEventId = data.activeEventId;
-    else ctx.warnings.push('activeEventId did not match a plan — the first plan will be selected.');
+    else ctx.warnings.push(ctx.lenient ? 'activeEventId did not match a plan; dropped' : 'activeEventId did not match a plan — the first plan will be selected.');
   }
-  return { ok: ctx.errors.length === 0, value, errors: ctx.errors, warnings: ctx.warnings, legacy };
+  return value;
 }
 
-/* Lenient clean-up of a whole stored document (or of a document assembled from legacy keys).
-   Keeps every valid section/field, drops the rest. Only sections that are present are returned, so a
-   device that never edited (say) the gear log keeps receiving updated defaults.
-   Returns { doc, issues, changed }. */
+/* Strict validation of a parsed v2 backup object (js/portal/migrate.js validateBackup() parses the
+   text and upgrades v0/v1 first). Returns { ok, value, errors, warnings }.
+   opts.currentEvents / opts.currentRigs: what is in use now, for references when the backup lacks them.
+   opts.notes: { errors, warnings } produced while upgrading an older backup. */
+export function validateBackupDocument(data, { currentEvents = [], currentRigs, notes } = {}) {
+  const ctx = newValidationCtx();
+  if (notes) { ctx.errors.push(...notes.errors); ctx.warnings.push(...notes.warnings); }
+  if (!isPlainObject(data)) return { ok: false, value: null, errors: ['The backup must be a JSON object ({ ... }).'], warnings: [] };
+  if (data.app !== undefined && data.app !== BACKUP_APP_ID) ctx.warnings.push(`Backup "app" is "${String(data.app).slice(0, 40)}", not ${BACKUP_APP_ID}.`);
+  const known = new Set([...SECTION_KEYS, ...META_KEYS]);
+  Object.keys(data).forEach(k => { if (!known.has(k)) ctx.warnings.push(`Ignored unknown section "${k.slice(0, 40)}".`); });
+  const value = validateSections(data, ctx, { currentRigs, fallbackEvents: currentEvents });
+  if (!SECTION_KEYS.some(k => k !== 'prefs' && data[k] !== undefined && data[k] !== null)) ctx.errors.push('No portal data found in this backup.');
+  return { ok: ctx.errors.length === 0, value, errors: ctx.errors, warnings: ctx.warnings };
+}
+
+/* Lenient clean-up of a whole stored v2 document. Keeps every valid section/field, drops the rest. Only
+   sections that are present are returned, so a device that never edited (say) the gear log keeps
+   receiving updated defaults. Returns { doc, issues, changed }. */
 export function sanitizeDocument(raw, { defaultEvents = [] } = {}) {
   const ctx = newValidationCtx(true);
-  const doc = {};
-  if (!isPlainObject(raw)) return { doc, issues: ['document is not an object'], changed: true };
-  SECTION_KEYS.forEach(key => {
-    if (raw[key] === undefined || raw[key] === null) return;
-    const clean = BACKUP_SECTIONS[key](raw[key], key, ctx);
-    if (clean !== undefined) doc[key] = clean;
-  });
-  if (raw.activeEventId !== undefined && raw.activeEventId !== null) {
-    const events = doc.eventsList || defaultEvents;
-    if (typeof raw.activeEventId === 'string' && events.some(e => e.id === raw.activeEventId)) doc.activeEventId = raw.activeEventId;
-    else ctx.warnings.push('activeEventId did not match a plan; dropped');
-  }
+  if (!isPlainObject(raw)) return { doc: {}, issues: ['document is not an object'], changed: true };
+  const doc = validateSections(raw, ctx, { fallbackEvents: defaultEvents });
   const issues = ctx.errors.concat(ctx.warnings);
   const sameAsRaw = SECTION_KEYS.concat('activeEventId').every(k => JSON.stringify(doc[k] ?? null) === JSON.stringify(raw[k] ?? null));
   return { doc, issues, changed: issues.length > 0 || !sameAsRaw };
+}
+
+/* Lenient clean-up of ONE section against the given rigs (PortalState uses it to normalize what the portal
+   hands it — e.g. fill cue ids and rigIds — before writing). Returns { value, issues }. */
+export function sanitizeSection(key, value, { rigs } = {}) {
+  if (!BACKUP_SECTIONS[key]) throw new Error('Unknown section: ' + key);
+  const ctx = newValidationCtx(true);
+  ctx.rigs = rigs || emptyRigs();
+  const clean = value === undefined || value === null ? undefined : BACKUP_SECTIONS[key](value, key, ctx);
+  return { value: clean, issues: ctx.errors.concat(ctx.warnings) };
 }

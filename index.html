@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- AGCM-KNUST v1.5.0 • 2026-11-18 -->
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
@@ -40,8 +39,15 @@
   <link rel="modulepreload" href="/js/core.js">
   <link rel="modulepreload" href="/js/version.js">
   <link rel="modulepreload" href="/data/modules.js">
+  <link rel="modulepreload" href="/data/site.js">
   <link rel="modulepreload" href="/js/layout.js">
   <link rel="modulepreload" href="/js/site.js">
+  <link rel="modulepreload" href="/data/rigs/agcm-default.js">
+  <link rel="modulepreload" href="/js/rig/tokens.js">
+  <link rel="modulepreload" href="/js/rig/schema.js">
+  <link rel="modulepreload" href="/js/rig/derive.js">
+  <link rel="modulepreload" href="/data/hardware.js">
+  <link rel="modulepreload" href="/data/content/leadership.js">
   <link rel="modulepreload" href="/js/pages/home.js">
 </head>
 <body>
@@ -49,7 +55,7 @@
 <header class="topnav" data-layout="header">
   <noscript>
     <div class="tn-brand"><a href="/" class="tn-home-link"><span class="brand-title">AGCM - KNUST</span><span class="brand-sub">Technical Department</span></a></div>
-    <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/executives.html"><span>Executives</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Audio Portal</span></a></nav>
+    <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Crew Portal</span></a></nav>
   </noscript>
 </header>
 
@@ -69,9 +75,9 @@
           Welcome to the official home of the <strong>Assemblies of God Campus Ministry (AGCM KNUST) Technical Department</strong>—the ministry’s audio engineering team dedicated to clear Front-of-House (FOH) mixing, multitrack service recording, sermon mastering, and event sound reinforcement across KNUST.
         </p>
         <div class="hero-actions">
-          <a class="btn" href="/executives.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-users"/></svg><span>Meet the Team</span></a>
+          <a class="btn" href="#request"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg><span>Request Event Setup</span></a>
           <a class="btn gold" href="https://open.spotify.com/show/7yP4q9iGgVjvg5EUyvI6Ou?si=8f37a0052dcd4a3e" target="_blank" rel="noopener noreferrer"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-headphones"/></svg><span>Listen on Spotify</span></a>
-          <a class="btn-subtle" href="mailto:agcmtechnicaldepartment2021@gmail.com?subject=AGCM%20Technical%20Department%20-%20Event%20Setup%20Request"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mail"/></svg><span>Request Event Setup</span></a>
+          <a class="btn-subtle" href="#leadership"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-users"/></svg><span>Leadership &amp; Contact</span></a>
         </div>
       </div>
     </div>
@@ -128,75 +134,190 @@
     </div>
   </section>
 
-  <!-- ===================== SERVICES + PODCAST / SOCIALS ===================== -->
-  <div class="two">
-
-    <section class="dept-card" aria-labelledby="services-heading">
-      <div class="kicker em">Fellowship &amp; Ministry Schedule</div>
-      <h2 id="services-heading" class="title">Weekly Services &amp; Flagship Productions</h2>
+  <!-- ===================== SHOWCASE: SOUND REINFORCEMENT & RECORDING ===================== -->
+  <section class="dept-card" id="showcase" aria-labelledby="showcase-heading">
+    <div>
+      <div class="kicker cyan">Sound Reinforcement &amp; Recording</div>
+      <h2 id="showcase-heading" class="page-title page-title--section">In the Room and On the Record</h2>
       <p class="sm text-sec">
-        <strong>AGCM KNUST</strong> (<em>"Our Mission is Missions"</em>) gathers weekly for worship, discipleship, and major campus productions including <strong>Feast of Talents</strong> and <strong>Anointed Theatre Ministry</strong>.
+        The same crew that mixes the room records every service, so the sound you hear in the hall is the sound that reaches Spotify and Telegram.
       </p>
-      <div class="tiles">
-        <div class="dept-subtle-box">
-          <b>Sunday Worship Services</b>
-          6:00 AM (1st) &amp; 8:30 AM (2nd)<br>Great Hall Foyer / KNUST Great Hall
+    </div>
+    <div class="two">
+      <article class="showcase-panel" aria-labelledby="live-heading">
+        <div class="kicker">Live Sound Reinforcement</div>
+        <h3 id="live-heading" class="title">Every Service, Every Venue</h3>
+        <p class="sm text-sec">
+          A digital FOH console and stage snake feed time-aligned main, delay-fill, sub and monitor mixes, set up and struck by the crew for each service and campus production.
+        </p>
+        <!-- Figures rendered from the department rig (data/hardware.js) by js/pages/home.js. Faults are never shown here. -->
+        <dl class="stat-tiles" data-render="rig-stats"></dl>
+        <div class="stack-tight">
+          <h4 class="micro-kicker">Venues we serve</h4>
+          <ul class="chip-list" data-render="venues"><li class="chip">KNUST Great Hall</li></ul>
         </div>
-        <div class="dept-subtle-box">
-          <b>Thursday Midweek Service</b>
-          6:30 PM Evening Fellowship<br>Independence (Indece) Dining Hall
+      </article>
+      <article class="showcase-panel" aria-labelledby="podcast-heading">
+        <div class="kicker amb">Recorded &amp; Mastered by Our Team</div>
+        <h3 id="podcast-heading" class="title">Dunamis Pod AGCM KNUST</h3>
+        <p class="sm text-sec">
+          Stream recent sermons recorded live during service and mastered by the AGCM - KNUST Technical Department on Spotify, or join our Telegram channel for full audio archives.
+        </p>
+        <iframe
+          class="spotify-embed"
+          src="https://open.spotify.com/embed/show/7yP4q9iGgVjvg5EUyvI6Ou?utm_source=generator"
+          title="Dunamis Pod AGCM KNUST on Spotify"
+          loading="lazy"
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture">
+        </iframe>
+        <div class="tabs">
+          <a class="btn-subtle" href="https://t.me/agcmknust_tg" target="_blank" rel="noopener noreferrer"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-send"/></svg><span>Open Telegram Audio Archive</span></a>
         </div>
-      </div>
-      <div class="social-links" role="group" aria-label="Official AGCM KNUST Channels">
-        <a class="social-pill tg" href="https://t.me/agcmknust_tg" target="_blank" rel="noopener noreferrer" title="THE CHURCH AGCM-KNUST on Telegram">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
-          <span>Telegram</span>
-        </a>
-        <a class="social-pill sp" href="https://open.spotify.com/show/7yP4q9iGgVjvg5EUyvI6Ou?si=8f37a0052dcd4a3e" target="_blank" rel="noopener noreferrer" title="Dunamis Pod AGCM KNUST on Spotify">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
-          <span>Spotify</span>
-        </a>
-        <a class="social-pill ig" href="https://instagram.com/agcmknust" target="_blank" rel="noopener noreferrer" title="@agcmknust on Instagram">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zm0 10.162a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/></svg>
-          <span>Instagram</span>
-        </a>
-        <a class="social-pill x" href="https://x.com/agcmKNUST" target="_blank" rel="noopener noreferrer" title="@agcmKNUST on X">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-          <span>X / Twitter</span>
-        </a>
-      </div>
-    </section>
+      </article>
+    </div>
+  </section>
 
-    <section class="dept-card" aria-labelledby="podcast-heading">
-      <div class="kicker amb">Recorded &amp; Mastered by Our Team</div>
-      <h2 id="podcast-heading" class="title">Dunamis Pod AGCM KNUST</h2>
+  <!-- ===================== EVENT SETUP REQUEST ===================== -->
+  <section class="dept-card" id="request" aria-labelledby="request-heading">
+    <div>
+      <div class="kicker em">Event Setup Request</div>
+      <h2 id="request-heading" class="page-title page-title--section">Request Sound for Your Event</h2>
       <p class="sm text-sec">
-        Stream recent sermons recorded live during service and mastered by the AGCM - KNUST Technical Department on Spotify, or join our Telegram channel for full audio archives.
+        Fill in what you know and we’ll get back to you. The button opens your email app with the details filled in; nothing is sent until you press Send there. Send requests as early as you can so the crew can plan transport and setup.
       </p>
-      <iframe
-        class="spotify-embed"
-        src="https://open.spotify.com/embed/show/7yP4q9iGgVjvg5EUyvI6Ou?utm_source=generator"
-        title="Dunamis Pod AGCM KNUST on Spotify"
-        loading="lazy"
-        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture">
-      </iframe>
+    </div>
+    <!-- No action: js/pages/home.js turns the fields into an email (or copies them). The fieldset stays disabled
+         without JavaScript, so the form can never submit personal details into a URL. -->
+    <form id="setup-request" class="request-form" novalidate>
+      <fieldset id="setup-request-fields" class="request-grid" disabled>
+        <legend class="visually-hidden">Event setup details</legend>
+        <div class="field">
+          <label for="rq-name">Your name <span class="req" aria-hidden="true">*</span></label>
+          <input id="rq-name" name="name" type="text" class="dept-input" maxlength="80" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="rq-phone">Phone / WhatsApp</label>
+          <input id="rq-phone" name="phone" type="tel" class="dept-input" maxlength="40" autocomplete="tel">
+        </div>
+        <div class="field">
+          <label for="rq-group">Ministry or group</label>
+          <input id="rq-group" name="group" type="text" class="dept-input" maxlength="80" autocomplete="organization">
+        </div>
+        <div class="field">
+          <label for="rq-event">Event name <span class="req" aria-hidden="true">*</span></label>
+          <input id="rq-event" name="event" type="text" class="dept-input" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="rq-date">Date <span class="req" aria-hidden="true">*</span></label>
+          <input id="rq-date" name="date" type="date" class="dept-input" required>
+        </div>
+        <div class="field">
+          <label for="rq-time">Start time</label>
+          <input id="rq-time" name="time" type="time" class="dept-input">
+        </div>
+        <div class="field">
+          <label for="rq-venue">Venue <span class="req" aria-hidden="true">*</span></label>
+          <select id="rq-venue" name="venue" class="dept-input" required>
+            <option value="">Choose a venue…</option>
+            <option value="__other">Other venue (type it below)</option>
+          </select>
+        </div>
+        <div class="field" id="rq-venue-other-field" hidden>
+          <label for="rq-venue-other">Other venue <span class="req" aria-hidden="true">*</span></label>
+          <input id="rq-venue-other" name="venueOther" type="text" class="dept-input" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="rq-setup">What do you need?</label>
+          <select id="rq-setup" name="setup" class="dept-input">
+            <option>Not sure yet — please advise</option>
+            <option>Speech only (microphones for speakers)</option>
+            <option>Small worship band</option>
+            <option>Full band and choir</option>
+            <option>Recording only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rq-inputs">Expected microphones / instruments</label>
+          <input id="rq-inputs" name="inputs" type="number" class="dept-input" min="1" max="99" step="1" inputmode="numeric">
+        </div>
+        <div class="field field--full">
+          <label for="rq-notes">Anything else we should know?</label>
+          <textarea id="rq-notes" name="notes" class="dept-input" maxlength="1000" rows="4"></textarea>
+        </div>
+        <div class="field--full request-actions">
+          <button type="submit" class="btn"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mail"/></svg><span>Compose Request Email</span></button>
+          <button type="button" class="btn-subtle" id="rq-copy"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Copy Request Text</span></button>
+          <p class="sm text-mut request-status" id="rq-status" role="status" aria-live="polite"></p>
+        </div>
+      </fieldset>
+    </form>
+    <noscript><p class="sm text-sec">Please email the department at <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a> with your event name, date, venue and what you need.</p></noscript>
+  </section>
+
+  <!-- ===================== WEEKLY SERVICES & CHANNELS ===================== -->
+  <section class="dept-card" aria-labelledby="services-heading">
+    <div class="kicker em">Fellowship &amp; Ministry Schedule</div>
+    <h2 id="services-heading" class="title">Weekly Services &amp; Flagship Productions</h2>
+    <p class="sm text-sec">
+      <strong>AGCM KNUST</strong> (<em>"Our Mission is Missions"</em>) gathers weekly for worship, discipleship, and major campus productions including <strong>Feast of Talents</strong> and <strong>Anointed Theatre Ministry</strong>.
+    </p>
+    <div class="tiles">
+      <div class="dept-subtle-box">
+        <b>Sunday Worship Services</b>
+        6:00 AM (1st) &amp; 8:30 AM (2nd)<br>Great Hall Foyer / KNUST Great Hall
+      </div>
+      <div class="dept-subtle-box">
+        <b>Thursday Midweek Service</b>
+        6:30 PM Evening Fellowship<br>Independence (Indece) Dining Hall
+      </div>
+    </div>
+    <div class="social-links" role="group" aria-label="Official AGCM KNUST Channels">
+      <a class="social-pill tg" href="https://t.me/agcmknust_tg" target="_blank" rel="noopener noreferrer" title="THE CHURCH AGCM-KNUST on Telegram">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+        <span>Telegram</span>
+      </a>
+      <a class="social-pill sp" href="https://open.spotify.com/show/7yP4q9iGgVjvg5EUyvI6Ou?si=8f37a0052dcd4a3e" target="_blank" rel="noopener noreferrer" title="Dunamis Pod AGCM KNUST on Spotify">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+        <span>Spotify</span>
+      </a>
+      <a class="social-pill ig" href="https://instagram.com/agcmknust" target="_blank" rel="noopener noreferrer" title="@agcmknust on Instagram">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zm0 10.162a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/></svg>
+        <span>Instagram</span>
+      </a>
+      <a class="social-pill x" href="https://x.com/agcmKNUST" target="_blank" rel="noopener noreferrer" title="@agcmKNUST on X">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        <span>X / Twitter</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ===================== LEADERSHIP & CONTACT ===================== -->
+  <section class="dept-card" id="leadership" aria-labelledby="leadership-heading">
+    <div class="section-head">
+      <div>
+        <div class="kicker">Department Leadership</div>
+        <h2 id="leadership-heading" class="page-title page-title--section">Leadership &amp; Contact</h2>
+        <p class="sm text-sec">
+          The Technical and Console Heads coordinate live sound, recording and crew deployment for every service. <span class="text-mut" data-render="leadership-year">2025 / 2026 Academic Year</span>
+        </p>
+      </div>
       <div class="tabs">
-        <a class="btn-subtle" href="https://t.me/agcmknust_tg" target="_blank" rel="noopener noreferrer"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-send"/></svg><span>Open Telegram Audio Archive</span></a>
+        <a class="btn" id="contact-leadership" href="#request"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mail"/></svg><span>Contact Leadership</span></a>
       </div>
-    </section>
+    </div>
+    <!-- Rendered from data/content/leadership.js by js/pages/home.js. -->
+    <div class="leader-grid" data-render="leaders"></div>
+  </section>
 
-  </div>
-
-  <!-- ===================== MODULE GRID ===================== -->
-  <div class="mod-head">
-    <h2>Department Modules</h2>
-    <p class="text-mut sm">All <span data-render="portal-module-count">10</span> internal engineering modules inside the Audio Portal</p>
-  </div>
-
-  <!-- Rendered from data/modules.js by js/pages/home.js (same registry as the portal's rail and mobile bar). -->
-  <div class="modules" data-render="portal-modules">
-    <noscript><a class="module m-blue" href="/tools/foh-portal.html"><h3>Open the Audio Portal</h3><p>All department modules: service planner, channels, soundcheck, patch, mastering, recording and more.</p></a></noscript>
-  </div>
+  <!-- ===================== CREW PORTAL ===================== -->
+  <section class="portal-cta" aria-labelledby="portal-cta-heading">
+    <span class="portal-cta__ico" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg></span>
+    <div class="portal-cta__body">
+      <h2 id="portal-cta-heading" class="title">Crew Portal</h2>
+      <p class="sm text-sec">Service planning, patch sheets, soundcheck and channel tools for the technical crew. Works offline at the desk.</p>
+    </div>
+    <a class="btn-subtle" href="/tools/foh-portal.html"><span>Open Crew Portal</span><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chevron-right"/></svg></a>
+  </section>
 
 </main>
 
@@ -211,5 +332,3 @@
 <script type="module" src="/js/pages/home.js"></script>
 </body>
 </html>
-
-

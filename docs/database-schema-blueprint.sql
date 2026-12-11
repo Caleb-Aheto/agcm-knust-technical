@@ -1,5 +1,6 @@
 -- AGCM - KNUST Technical Department Portal
 -- PostgreSQL Backend Blueprint for Java Spring Boot
+-- Blueprint only: nothing in the site reads this file (moved from backend/schema.sql in v1.11.0). Not deployed (.vercelignore).
 
 CREATE TABLE venues (
     id SERIAL PRIMARY KEY,
@@ -40,8 +41,8 @@ CREATE TABLE channel_patches (
 );
 
 -- Seed known hardware faults bypassed by Smart Stagebox Auto-Patch Allocator.
--- KEEP IN SYNC with data/hardware.js (deadSnakePorts, brokenFaderCh, brokenMix),
--- which is the single source of truth for the live portal. scripts/check-data.mjs (CI) fails if they differ.
+-- KEEP IN SYNC with data/rigs/agcm-default.js (faults.deadInputs, faults.brokenFaders, faults.faultyBuses),
+-- the built-in rig preset the live portal derives everything from (read through data/hardware.js). scripts/check-data.mjs (CI) fails if they differ.
 INSERT INTO hardware_faults (device_name, port_or_fader, fault_status, notes) VALUES
 ('AudioLink Stagebox', 'Port 18', 'DEAD', 'Bypassed by Auto-Patch Allocator'),
 ('AudioLink Stagebox', 'Port 19', 'DEAD', 'Bypassed by Auto-Patch Allocator'),

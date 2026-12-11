@@ -1,37 +1,74 @@
 /* =========================================================
    AGCM - KNUST Audio Portal module registry — SINGLE SOURCE OF TRUTH
-   Drives the home-page module cards, the portal's desktop rail (tablist),
-   the mobile module bar ("Module X / 10" + label) and the mobile module grid.
-   • id     — must match the portal's <section id="view-{id}"> and the URL hash.
-   • icon   — a symbol name from assets/icons/ui-v1.svg (without the "i-" prefix).
-   • label  — short name: rail, mobile bar and mobile grid.
-   • title  — long name: home-page card heading.
-   • kicker — home-page card kicker; tone — card colour (blue|purp|em|cyan|ind|rose|amb).
+   Drives the portal's desktop rail (tablist), the mobile module bar ("Module X / 7" + label), the
+   mobile module grid, each module's in-page section jump bar, and URL-hash routing (including the
+   legacy hashes of the v1.14 ten-module layout).
+   • id       — must match the portal's <section id="view-{id}"> and the URL hash.
+   • icon     — a symbol name from assets/icons/ui-v1.svg (without the "i-" prefix).
+   • label    — short name: rail, mobile bar and mobile grid.
+   • title    — long name.
+   • kicker   — short category caption; tone — colour (blue|purp|em|cyan|ind|rose|amb).
+   • sections — optional in-page sections ({ id, label }); each id is an element inside view-{id}.
+                The module renders a jump bar from them, and #<section id> deep-links to it.
+   • js       — the module's controller in js/portal/modules/.
    Order here is the tab order everywhere.
    ========================================================= */
 export const PORTAL_MODULES = Object.freeze([
-  { id: 'planner', icon: 'calendar', label: 'Service Planner', title: 'Service Planner', kicker: 'PLAN & RUN', tone: 'blue',
+  { id: 'planner', icon: 'calendar', label: 'Planner', title: 'Service Planner', kicker: 'PLAN & RUN', tone: 'blue', js: 'planner.js',
     desc: 'Coordinate service setups, assign crew leads, run Order of Service cues, and share duty rosters to WhatsApp.' },
-  { id: 'channels', icon: 'sliders-horizontal', label: 'Channels', title: 'Channels', kicker: 'CONSOLE VAULT', tone: 'purp',
-    desc: 'Interactive 4-band parametric EQ, high-pass filters, gate key filters, and dynamics presets across 32 inputs.' },
-  { id: 'checklist', icon: 'list-checks', label: 'Soundcheck', title: 'Soundcheck', kicker: 'PRE-SERVICE', tone: 'em',
+  { id: 'patch', icon: 'cable', label: 'Rig & Patch', title: 'Rig & Patch', kicker: 'RIG, SNAKE & PATCH', tone: 'cyan', js: 'rig-patch.js',
+    desc: 'Switch or customize the rig (channels, ports, buses, DCAs, faults), map healthy stagebox inputs, and export printable patch sheets.' },
+  { id: 'channels', icon: 'sliders-horizontal', label: 'Channels', title: 'Channels', kicker: 'CONSOLE VAULT', tone: 'purp', js: 'channels.js',
+    desc: 'Interactive parametric EQ, high-pass filters, gate key filters and dynamics presets for every rig channel, with measured reference levels.' },
+  { id: 'checklist', icon: 'list-checks', label: 'Soundcheck', title: 'Soundcheck', kicker: 'PRE-SERVICE', tone: 'em', js: 'soundcheck.js',
     desc: 'Step-by-step pre-service verification from power-up sequencing and line check to multitrack arming.' },
-  { id: 'patch', icon: 'cable', label: 'Patch', title: 'AudioLink & Console Patch', kicker: 'SNAKE & PATCH', tone: 'cyan',
-    desc: 'Select active service inputs, map healthy AudioLink 32×8 snake channels, and export printable patch sheets.' },
-  { id: 'mastering', icon: 'sliders-vertical', label: 'Mixing & Mastering', title: 'Mixing & Mastering', kicker: 'PRO AUDIO LAB', tone: 'ind',
-    desc: 'Core live Front-of-House mixing layers with an interactive broadcast loudness simulator.' },
-  { id: 'recording', icon: 'mic', label: 'Recording & Editing', title: 'Recording & Editing', kicker: 'CAPTURE & DAW', tone: 'em',
-    desc: 'PreSonus Capture 32-track USB stem recording, Adobe Audition surgical cleanup, and Dunamis Pod export.' },
-  { id: 'matrix', icon: 'audio-waveform', label: 'Frequency Masking', title: 'Frequency Masking', kicker: 'UNMASKING', tone: 'rose',
-    desc: '20 Hz–20 kHz octave allocation and complementary EQ rules to unmask Kick vs. Bass, Keys, and Vocals.' },
-  { id: 'forensics', icon: 'chart-column', label: 'Audio Reference', title: 'Audio Reference Lab', kicker: 'BENCHMARKS', tone: 'blue',
-    desc: 'Measured multitrack stem benchmarks showing active RMS, peak headroom, phase polarity, and spectral fixes.' },
-  { id: 'calculators', icon: 'ruler', label: 'Venue Calculators', title: 'Venue Acoustic Calculators', kicker: 'ACOUSTIC TOOLS', tone: 'amb',
-    desc: 'Delay speaker timing, subwoofer crossover wavelength alignment, and BPM reverb/delay calculators.' },
-  { id: 'sop', icon: 'mic-vocal', label: 'Gear', title: 'Gear', kicker: 'STANDARD & GEAR', tone: 'em',
+  { id: 'recording', icon: 'mic', label: 'Recording & Mastering', title: 'Recording & Mastering', kicker: 'CAPTURE, DAW & MASTER', tone: 'ind', js: 'recording-mastering.js',
+    desc: 'Multitrack stem capture, Adobe Audition cleanup and export, live FOH mixing layers and a broadcast loudness simulator.',
+    sections: [
+      { id: 'rec-capture', label: 'Recording & Editing' },
+      { id: 'rec-mastering', label: 'Mixing & Mastering' }
+    ] },
+  { id: 'reference', icon: 'chart-column', label: 'Reference', title: 'Reference', kicker: 'BENCHMARKS & TOOLS', tone: 'rose', js: 'reference.js',
+    desc: 'Measured stem benchmarks, frequency masking guide, venue acoustic calculators and the department strategy vault.',
+    sections: [
+      { id: 'ref-audio', label: 'Audio Reference' },
+      { id: 'ref-masking', label: 'Frequency Masking' },
+      { id: 'ref-calculators', label: 'Calculators' },
+      { id: 'ref-strategies', label: 'Strategies' }
+    ] },
+  { id: 'gear', icon: 'mic-vocal', label: 'Gear', title: 'Gear', kicker: 'STANDARD & GEAR', tone: 'em', js: 'gear.js',
     desc: 'Wireless mic color-tape standard, rapid console swap procedure, handbooks, and equipment log.' }
-].map(m => Object.freeze(m)));
+].map(m => Object.freeze({ ...m, sections: Object.freeze((m.sections || []).map(s => Object.freeze(s))) })));
 
 export const PORTAL_MODULE_IDS = Object.freeze(PORTAL_MODULES.map(m => m.id));
 export const portalModule = id => PORTAL_MODULES.find(m => m.id === id) || null;
 export const PORTAL_PATH = '/tools/foh-portal.html';
+
+/* Hashes (and saved "view" preferences) of earlier layouts → where that content lives now. Old bookmarks,
+   shared links and saved preferences therefore always open a real panel, scrolled to the right section. */
+export const LEGACY_PORTAL_ROUTES = Object.freeze({
+  mastering: { view: 'recording', section: 'rec-mastering' },
+  mixing: { view: 'recording', section: 'rec-mastering' },
+  editing: { view: 'recording', section: 'rec-capture' },
+  forensics: { view: 'reference', section: 'ref-audio' },
+  'audio-reference': { view: 'reference', section: 'ref-audio' },
+  matrix: { view: 'reference', section: 'ref-masking' },
+  masking: { view: 'reference', section: 'ref-masking' },
+  calculators: { view: 'reference', section: 'ref-calculators' },
+  strategies: { view: 'reference', section: 'ref-strategies' },
+  sop: { view: 'gear', section: null },
+  soundcheck: { view: 'checklist', section: null },
+  rig: { view: 'patch', section: null },
+  eq: { view: 'channels', section: null }
+});
+
+/* A hash or saved view id → { view, section } (section is null for the top of the module), or null when
+   it names nothing. Accepts current module ids, in-page section ids and legacy ids. */
+export function resolvePortalRoute(id) {
+  const key = String(id || '').replace(/^#/, '').trim().toLowerCase();
+  if (!key) return null;
+  if (PORTAL_MODULE_IDS.includes(key)) return { view: key, section: null };
+  const owner = PORTAL_MODULES.find(m => m.sections.some(s => s.id === key));
+  if (owner) return { view: owner.id, section: key };
+  return Object.prototype.hasOwnProperty.call(LEGACY_PORTAL_ROUTES, key) ? { ...LEGACY_PORTAL_ROUTES[key] } : null;
+}

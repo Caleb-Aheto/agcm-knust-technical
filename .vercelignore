@@ -1,8 +1,7 @@
 # Files that exist in the repo but must not be served from Vercel.
 # Everything else (HTML pages, css/, js/, data/, assets/, tools/) is public by design.
 
-# Internal docs & backend blueprint
-backend/
+# Internal docs (including the database-schema blueprint)
 docs/
 *.md
 *.sql

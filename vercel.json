@@ -3,7 +3,8 @@
   "cleanUrls": false,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/gallery.html", "destination": "/", "permanent": false }
+    { "source": "/gallery.html", "destination": "/", "permanent": false },
+    { "source": "/executives.html", "destination": "/#leadership", "permanent": false }
   ],
   "headers": [
     {

@@ -2,16 +2,34 @@
 /* =========================================================
    AGCM - KNUST PortalState tests (developer-only; not deployed). No dependencies: node:test + node:assert.
    Usage:  node scripts/test-state.mjs
-   Covers the one-time migration from the pre-v1.9 localStorage keys (zero data loss, idempotency,
-   full/blocked storage, stale keys from an old tab, unreadable documents), multi-tab saves, and
-   restoring old JSON backups (legacy v0 and v1) plus the new export round-trip.
+   Covers:
+   • the one-time migration from the pre-v1.9 localStorage keys (zero data loss, idempotency, full/blocked
+     storage, stale keys from an old tab, unreadable documents);
+   • the v1 → v2 document upgrade (legacy channel keys and numeric channels → stable channel ids, cue ids,
+     crew roleIds, backup-before-write, failed writes, partial/corrupt v1 data);
+   • multi-tab saves, multi-rig state isolation and rig-bounded validation;
+   • restoring JSON backups (legacy v0, v1 and v2) and the export round-trip;
+   • rig preset files: export/import, strict validation, id/name auto-suffixing, built-in protection;
+   • rig editor saves: renaming, and editor operations saved over a preset keeping its per-rig state;
+   • the 7-tool module registry: legacy hashes / saved views of the 10-module layout resolve to a real module.
    ========================================================= */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PortalState } from '../js/portal/state.js';
-import { loadOrMigrate, STATE_KEY, LEGACY_BACKUP_KEY, LEGACY_JSON_KEYS, LEGACY_PREF_KEYS } from '../js/portal/migrate.js';
-import { validateBackup, BACKUP_APP_ID } from '../js/portal/schema.js';
+import {
+  loadOrMigrate, validateBackup, upgradeV1ToV2, STATE_KEY, LEGACY_BACKUP_KEY, LEGACY_JSON_KEYS, LEGACY_PREF_KEYS,
+  LEGACY_CHANNEL_KEY_TO_ID, LEGACY_CHANNEL_NUMBER_TO_ID
+} from '../js/portal/migrate.js';
+import { BACKUP_APP_ID, BACKUP_SCHEMA_VERSION, SECTION_KEYS, sanitizeDocument } from '../js/portal/schema.js';
+import {
+  BUILT_IN_RIGS, DEFAULT_RIG_ID, RIG_FILE_FORMAT, RIG_FILE_FORMAT_VERSION, emptyRigs, exportRigPreset, rigPresetFileText,
+  parseRigPresetFile, importRigPreset, saveRigPreset, deleteRigPreset, duplicateRigPreset, setActiveRig, listRigPresets
+} from '../js/rig/presets.js';
+import { validateRig } from '../js/rig/schema.js';
+import * as Ed from '../js/rig/editor.js';
+import { AGCM_DEFAULT_RIG } from '../data/rigs/agcm-default.js';
 import { DEFAULT_EVENTS } from '../data/content/defaults.js';
+import { PORTAL_MODULES, PORTAL_MODULE_IDS, LEGACY_PORTAL_ROUTES, resolvePortalRoute } from '../data/modules.js';
 import { CHECKLIST_PHASES } from '../data/content/checklists.js';
 
 /* localStorage double: optional quota (characters), failure injection and write log. */
@@ -40,23 +58,31 @@ class FakeStorage {
 const now = () => '2026-12-05T10:00:00.000Z';
 const opts = { appVersion: 'test', defaultEvents: DEFAULT_EVENTS, now };
 const FIRST_CHECK_ID = CHECKLIST_PHASES[0].items[0].id;
+const clone = v => JSON.parse(JSON.stringify(v));
+const EQ = (hpf = 90) => ({ hpf, gains: [1, -2, 3, 0], freqs: [200, 800, 3000, 9000], qs: [1, 2, 1.5, 0.7] });
 
-const customEvents = [
+// v1 plans as the pre-v2 portal stored them (no rigId, no cue ids, no crew roleIds).
+const customEventsV1 = [
   { id: 'ev_custom', name: 'Youth Night', type: 'Special Event', venue: 'Great Hall', time: '7pm', notes: 'Bring spare XLRs',
     crew: [{ role: 'FOH', person: 'Ama' }], cues: [{ time: '7:00', seg: 'Opening', lead: 'MC', audio: 'Ch 16', media: '-', status: 'LIVE NOW' }] },
+  (({ rigId, ...e }) => ({ ...e, crew: e.crew.map(({ roleId, ...c }) => c), cues: e.cues.map(({ id, ...c }) => c) }))(DEFAULT_EVENTS[1])
+];
+// …and the same plans after the v2 upgrade.
+const customEventsV2 = [
+  { ...customEventsV1[0], rigId: DEFAULT_RIG_ID, crew: [{ roleId: 'foh', role: 'FOH', person: 'Ama' }], cues: [{ id: 'cue-1', ...customEventsV1[0].cues[0] }] },
   DEFAULT_EVENTS[1]
 ];
 /* Every pre-v1.9 key a real browser may hold. */
 function legacyKeys() {
   return {
-    agcm_events_v4: JSON.stringify(customEvents),
+    agcm_events_v4: JSON.stringify(customEventsV1),
     agcm_active_ev_v4: 'ev_custom',
     sdu_checked_v35: JSON.stringify({ [FIRST_CHECK_ID]: true, p2_1: false }),
     agcm_rec_checked_v1: JSON.stringify({ rec_1: true }),
     sdu_custom_strats_v35: JSON.stringify([{ id: 'cust_1', cat: 'VOCALS', title: 'My trick', body: 'Cut 300 Hz' }]),
     sdu_gear_v35: JSON.stringify([{ id: 'MIC-1', name: 'Spare SM58', role: 'Spare', note: '', status: 'Needs Attention' }]),
     agcm_sel_ch_v6: JSON.stringify([1, 3, 16, 17]),
-    agcm_eq_overrides_v1: JSON.stringify({ lv: { hpf: 90, gains: [1, -2, 3, 0], freqs: [200, 800, 3000, 9000], qs: [1, 2, 1.5, 0.7] } }),
+    agcm_eq_overrides_v1: JSON.stringify({ lv: EQ() }),
     agcm_mastering_v1: JSON.stringify({ drive: 3, comp: 2, width: 110, ceil: -1 }),
     agcm_calc_v1: JSON.stringify({ dist: 18.5, temp: 30, xover: 90, bpm: 72 }),
     agcm_rec_calc_v1: JSON.stringify({ tracks: 24, mins: 120, sr: 48000, bits: 24 }),
@@ -82,6 +108,46 @@ function legacyKeys() {
 }
 const legacyOnly = store => [...store.map.keys()].filter(k => k in LEGACY_JSON_KEYS || k in LEGACY_PREF_KEYS || /^(agcm_note_|note-)/.test(k) || k === 'agcm_active_ev_v4' || k === 'agcm_active_role_v1');
 
+/* A v1 "agcm_portal_state" document exactly as v1.9–v1.12 wrote it. */
+function v1Document(extra = {}) {
+  return {
+    app: BACKUP_APP_ID, schemaVersion: 1, stateVersion: 1, appVersion: '1.12.0', savedAt: '2026-12-01T08:00:00.000Z',
+    eventsList: [
+      { id: 'ev_a', name: 'Sunday', type: '', venue: '', time: '', notes: '',
+        crew: [{ role: 'FOH Console Engineer', person: 'Kofi' }, { role: 'Stage / Mic Runner', person: 'Esi' }, { role: 'Stage / Mic Runner', person: 'Yaw' }, { role: 'Lights & Video', person: '' }],
+        cues: [{ time: '1', seg: 'A', lead: '', audio: '', media: '', status: 'Done' }, { time: '2', seg: 'B', lead: '', audio: '', media: '', status: 'Upcoming' }] }
+    ],
+    activeEventId: 'ev_a',
+    checkedItems: { [FIRST_CHECK_ID]: true },
+    selectedServiceChannels: [1, 3, 4, 18, 17],
+    channelEqOverrides: { ch11: EQ(110), ch28: EQ(160), lv: EQ(), bogus_key: EQ() },
+    recCalcState: { tracks: 24, mins: 90, sr: 48000, bits: 24 },
+    prefs: { view: 'patch', activeChannel: 'ch11' },
+    ...extra
+  };
+}
+
+/* A valid 16-channel saved rig (the first half of the built-in rig). */
+function miniRig(id = 'mini-rig', name = 'Mini Rig') {
+  const p = clone(AGCM_DEFAULT_RIG);
+  Object.assign(p, { id, name, builtIn: false });
+  p.channels = p.channels.slice(0, 16);
+  const ids = new Set(p.channels.map(c => c.id));
+  const keys = new Set(p.channels.map(c => c.key));
+  p.console.channelCount = 16;
+  p.console.rescueChannel = 'pastor';
+  p.stagebox.inputCount = 16;
+  p.faults.deadInputs = [];
+  p.faults.brokenFaders = [];
+  p.dcas = p.dcas.map(d => ({ ...d, channels: d.channels.filter(c => ids.has(c)) }));
+  Object.values(p.patchPresets).forEach(pp => { if (Array.isArray(pp.channels)) pp.channels = pp.channels.filter(c => ids.has(c)); });
+  p.eqPresets = Object.fromEntries(Object.entries(p.eqPresets).filter(([k]) => keys.has(k)));
+  return p;
+}
+const rigFile = preset => JSON.stringify({ format: RIG_FILE_FORMAT, formatVersion: RIG_FILE_FORMAT_VERSION, preset });
+
+// ───────────────────────── Pre-v1.9 keys → v2 ─────────────────────────
+
 test('fresh device: nothing migrated, nothing written', () => {
   const st = new FakeStorage();
   const r = loadOrMigrate(st, opts);
@@ -91,24 +157,27 @@ test('fresh device: nothing migrated, nothing written', () => {
   assert.deepEqual(st.writes, []);
 });
 
-test('full legacy set migrates with zero data loss and backs up every raw key first', () => {
+test('full legacy set migrates to v2 with zero data loss and backs up every raw key first', () => {
   const raw = legacyKeys();
   const st = new FakeStorage(raw);
   const r = loadOrMigrate(st, opts);
   assert.equal(r.migrated, true);
   assert.equal(r.persisted, true);
   const doc = st.json(STATE_KEY);
-  assert.equal(doc.stateVersion, 1);
-  assert.equal(doc.schemaVersion, 1);
+  assert.equal(doc.stateVersion, 2);
+  assert.equal(doc.schemaVersion, 2);
   assert.equal(doc.app, BACKUP_APP_ID);
-  assert.deepEqual(doc.eventsList, customEvents);
+  assert.deepEqual(doc.rigs, { activeRigId: DEFAULT_RIG_ID, presets: {} });
+  assert.deepEqual(doc.eventsList, customEventsV2);
   assert.equal(doc.activeEventId, 'ev_custom');
   assert.deepEqual(doc.checkedItems, JSON.parse(raw.sdu_checked_v35));
   assert.deepEqual(doc.recCheckedItems, { rec_1: true });
   assert.deepEqual(doc.customStrategies, JSON.parse(raw.sdu_custom_strats_v35));
   assert.deepEqual(doc.gearInventory, JSON.parse(raw.sdu_gear_v35));
-  assert.deepEqual(doc.selectedServiceChannels, [1, 3, 16, 17]);
-  assert.deepEqual(doc.channelEqOverrides, JSON.parse(raw.agcm_eq_overrides_v1));
+  // Numeric channels and legacy EQ keys → stable channel ids under the built-in rig.
+  assert.deepEqual(doc.rigState, { [DEFAULT_RIG_ID]: { selectedChannels: ['kick-in', 'snare-top', 'pastor', 'lead-vocal'], eqOverrides: { 'lead-vocal': EQ() } } });
+  assert.equal(doc.selectedServiceChannels, undefined, 'v1 section names are not stored');
+  assert.equal(doc.channelEqOverrides, undefined);
   assert.deepEqual(doc.masteringState, JSON.parse(raw.agcm_mastering_v1));
   assert.deepEqual(doc.calcState, JSON.parse(raw.agcm_calc_v1));
   assert.deepEqual(doc.recCalcState, JSON.parse(raw.agcm_rec_calc_v1));
@@ -143,6 +212,7 @@ test('migration is idempotent: a second load writes nothing', () => {
   st.writes = [];
   const second = loadOrMigrate(st, opts);
   assert.equal(second.migrated, false);
+  assert.equal(second.upgraded, false);
   assert.deepEqual(second.doc, first.doc);
   assert.deepEqual(st.writes, []);
   assert.equal(st.getItem(STATE_KEY), docText);
@@ -152,19 +222,22 @@ test('migration is idempotent: a second load writes nothing', () => {
 test('corrupt or invalid legacy values: valid sections kept, raw kept in the backup', () => {
   const raw = legacyKeys();
   raw.sdu_gear_v35 = '{not json';
-  raw.agcm_sel_ch_v6 = JSON.stringify([1, 18, 'x', 17]); // 18 = open slot behind a dead port
+  raw.agcm_sel_ch_v6 = JSON.stringify([1, 18, 'x', 17, 99]); // 18 = open slot behind a dead port; 99 = no such channel
   raw.agcm_events_v4 = JSON.stringify([{ id: 'ok_1', name: '', cues: [{ seg: 'Cue', status: 'Weird' }] }, { id: 'bad id!', name: 'x' }]);
   const st = new FakeStorage(raw);
   const r = loadOrMigrate(st, opts);
   const doc = st.json(STATE_KEY);
   assert.equal(doc.gearInventory, undefined, 'unreadable gear falls back to defaults');
-  assert.deepEqual(doc.selectedServiceChannels, [1, 17]);
+  assert.deepEqual(doc.rigState[DEFAULT_RIG_ID].selectedChannels, ['kick-in', 'lead-vocal']);
   assert.equal(doc.eventsList.length, 1);
   assert.equal(doc.eventsList[0].name, 'Untitled plan');
-  assert.equal(doc.eventsList[0].cues[0].status, 'Upcoming');
+  assert.equal(doc.eventsList[0].rigId, DEFAULT_RIG_ID);
+  assert.deepEqual(doc.eventsList[0].cues.map(c => [c.id, c.status]), [['cue-1', 'Upcoming']]);
   assert.equal(doc.activeEventId, undefined, 'active plan no longer exists');
   assert.deepEqual(doc.checkedItems, JSON.parse(raw.sdu_checked_v35), 'other sections untouched');
-  assert.ok(r.issues.length > 0);
+  assert.ok(r.issues.some(i => i.includes('selectedServiceChannels[2]')));
+  assert.ok(r.issues.some(i => i.includes('selectedServiceChannels[4]') && i.includes('1 to 32')));
+  assert.ok(r.issues.some(i => i.includes('open-18')), 'unpatchable channel reported');
   const keys = st.json(LEGACY_BACKUP_KEY).entries[0].keys;
   assert.equal(keys.sdu_gear_v35, '{not json');
   assert.equal(keys.agcm_sel_ch_v6, raw.agcm_sel_ch_v6);
@@ -176,7 +249,7 @@ test('storage full before the backup can be written: nothing removed, runs from 
   const st = new FakeStorage(raw, { failSet: k => k === LEGACY_BACKUP_KEY });
   const r = loadOrMigrate(st, opts);
   assert.equal(r.persisted, false);
-  assert.deepEqual(r.doc.eventsList, customEvents, 'migrated copy available in memory');
+  assert.deepEqual(r.doc.eventsList, customEventsV2, 'migrated copy available in memory');
   assert.equal(st.getItem(STATE_KEY), null);
   for (const k of Object.keys(raw)) assert.equal(st.getItem(k), raw[k], k + ' still there');
   st.failSet = null;
@@ -239,19 +312,158 @@ test('unreadable document: copy kept, rebuilt from old keys', () => {
   const st = new FakeStorage(raw);
   const r = loadOrMigrate(st, opts);
   assert.equal(r.migrated, true);
-  assert.deepEqual(st.json(STATE_KEY).eventsList, customEvents);
+  assert.deepEqual(st.json(STATE_KEY).eventsList, customEventsV2);
   const bak = st.json(LEGACY_BACKUP_KEY);
   assert.equal(bak.entries[0].reason, 'unreadable-portal-state');
   assert.equal(bak.entries[0].keys[STATE_KEY], raw[STATE_KEY]);
 });
 
-test('invalid fields in a stored document are dropped; the original is kept once', () => {
-  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ stateVersion: 1, checkedItems: { [FIRST_CHECK_ID]: true, p2_1: 'yes' }, prefs: { view: 'nope', matrixFilter: 'LOW' } }) });
+test('invalid fields in a stored v2 document are dropped; the original is kept once', () => {
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, checkedItems: { [FIRST_CHECK_ID]: true, p2_1: 'yes' }, prefs: { view: 'nope', matrixFilter: 'LOW' } }) });
   const r = loadOrMigrate(st, opts);
+  assert.equal(r.upgraded, false);
   assert.deepEqual(r.doc.checkedItems, { [FIRST_CHECK_ID]: true });
   assert.deepEqual(r.doc.prefs, { matrixFilter: 'LOW' });
   assert.ok(JSON.parse(st.getItem('agcm_sanitize_backup_v1'))[STATE_KEY].includes('"yes"'));
 });
+
+// ───────────────────────── v1 document → v2 ─────────────────────────
+
+test('v1 → v2: legacy channel keys, numeric channels, cue ids and crew roleIds; raw v1 backed up before the write', () => {
+  const v1 = v1Document();
+  const v1Text = JSON.stringify(v1);
+  const st = new FakeStorage({ [STATE_KEY]: v1Text });
+  const r = loadOrMigrate(st, opts);
+  assert.equal(r.upgraded, true);
+  assert.equal(r.migrated, false);
+  assert.equal(r.persisted, true);
+  // Backup-before-write: the raw v1 document is recoverable and was written first.
+  const bak = st.json(LEGACY_BACKUP_KEY);
+  assert.equal(bak.entries.length, 1);
+  assert.equal(bak.entries[0].reason, 'schema-v1-to-v2');
+  assert.equal(bak.entries[0].keys[STATE_KEY], v1Text);
+  assert.ok(st.writes.indexOf(LEGACY_BACKUP_KEY) < st.writes.indexOf(STATE_KEY));
+
+  const doc = st.json(STATE_KEY);
+  assert.equal(doc.schemaVersion, 2);
+  assert.equal(doc.stateVersion, 2);
+  assert.deepEqual(doc.rigs, { activeRigId: DEFAULT_RIG_ID, presets: {} });
+  assert.deepEqual(doc.rigState, {
+    [DEFAULT_RIG_ID]: {
+      // Ch 18 is an open slot behind a dead port: dropped (with a warning); the rest sorted by channel.
+      selectedChannels: ['kick-in', 'snare-top', 'snare-bottom', 'lead-vocal'],
+      eqOverrides: { 'snare-top': EQ(110), 'snare-bottom': EQ(160), 'lead-vocal': EQ() }
+    }
+  });
+  assert.ok(r.issues.some(i => i.includes('bogus_key')), 'unknown legacy EQ key reported');
+  assert.ok(r.issues.some(i => i.includes('open-18')), 'unpatchable channel reported');
+  const ev = doc.eventsList[0];
+  assert.equal(ev.rigId, DEFAULT_RIG_ID);
+  assert.deepEqual(ev.cues.map(c => c.id), ['cue-1', 'cue-2']);
+  // roleIds come from the rig's crew roles by label; repeats get a suffix; unknown roles are slugged.
+  assert.deepEqual(ev.crew.map(c => c.roleId), ['foh-engineer', 'mic-runner', 'mic-runner-2', 'lights-and-video']);
+  assert.deepEqual(ev.crew.map(c => c.person), ['Kofi', 'Esi', 'Yaw', '']);
+  assert.equal(doc.activeEventId, 'ev_a');
+  assert.deepEqual(doc.checkedItems, v1.checkedItems);
+  assert.deepEqual(doc.recCalcState, v1.recCalcState);
+  assert.deepEqual(doc.prefs, v1.prefs);
+  assert.equal(doc.selectedServiceChannels, undefined);
+  assert.equal(doc.channelEqOverrides, undefined);
+
+  // Idempotent: the second load writes nothing.
+  st.writes = [];
+  const again = loadOrMigrate(st, opts);
+  assert.equal(again.upgraded, false);
+  assert.deepEqual(st.writes, []);
+  assert.deepEqual(again.doc, r.doc);
+
+  // The portal's v1-shaped view still works (numbers / legacy keys of the active rig).
+  const ps = new PortalState(st, opts); ps.load();
+  assert.deepEqual(ps.get('selectedServiceChannels'), [1, 3, 4, 17]);
+  assert.deepEqual(Object.keys(ps.get('channelEqOverrides')).sort(), ['ch11', 'ch28', 'lv']);
+});
+
+test('v1 → v2 legacy maps come from the rig data (ch11 → snare-top, ch28 → snare-bottom, Ch 17 → lead-vocal)', () => {
+  assert.equal(LEGACY_CHANNEL_KEY_TO_ID.ch11, 'snare-top');
+  assert.equal(LEGACY_CHANNEL_KEY_TO_ID.ch28, 'snare-bottom');
+  assert.equal(LEGACY_CHANNEL_KEY_TO_ID.lv, 'lead-vocal');
+  assert.equal(LEGACY_CHANNEL_NUMBER_TO_ID[17], 'lead-vocal');
+  assert.equal(LEGACY_CHANNEL_NUMBER_TO_ID[32], 'playback');
+  for (const c of AGCM_DEFAULT_RIG.channels) {
+    assert.equal(LEGACY_CHANNEL_KEY_TO_ID[c.key], c.id);
+    assert.equal(LEGACY_CHANNEL_NUMBER_TO_ID[c.ch], c.id);
+  }
+});
+
+test('v1 → v2: the backup cannot be written → v1 document untouched, v2 runs from memory, next load retries', () => {
+  const v1Text = JSON.stringify(v1Document());
+  const st = new FakeStorage({ [STATE_KEY]: v1Text }, { failSet: k => k === LEGACY_BACKUP_KEY });
+  const r = loadOrMigrate(st, opts);
+  assert.equal(r.upgraded, true);
+  assert.equal(r.persisted, false);
+  assert.equal(st.getItem(STATE_KEY), v1Text, 'v1 document not replaced without a backup');
+  assert.deepEqual(r.doc.rigState[DEFAULT_RIG_ID].selectedChannels, ['kick-in', 'snare-top', 'snare-bottom', 'lead-vocal']);
+  st.failSet = null;
+  const again = loadOrMigrate(st, opts);
+  assert.equal(again.persisted, true);
+  assert.equal(st.json(STATE_KEY).schemaVersion, 2);
+});
+
+test('v1 → v2: the v2 write fails or reads back wrong → the v1 document is put back exactly', () => {
+  const v1Text = JSON.stringify(v1Document());
+  const failing = new FakeStorage({ [STATE_KEY]: v1Text }, { failSet: k => k === STATE_KEY });
+  assert.equal(loadOrMigrate(failing, opts).persisted, false);
+  assert.equal(failing.getItem(STATE_KEY), v1Text);
+
+  let mangle = true;
+  const mangled = new FakeStorage({ [STATE_KEY]: v1Text }, { mangle: (k, v) => (k === STATE_KEY && mangle ? v.slice(0, -3) : v) });
+  const r = loadOrMigrate(mangled, opts);
+  assert.equal(r.persisted, false);
+  mangle = false;
+  // The restore write went through the mangler too; what matters is that no half-written v2 remains
+  // and the raw v1 text is recoverable from the backup.
+  assert.notEqual(mangled.getItem(STATE_KEY)?.includes('"schemaVersion":2'), true);
+  assert.equal(mangled.json(LEGACY_BACKUP_KEY).entries[0].keys[STATE_KEY], v1Text);
+});
+
+test('v1 → v2: partial / corrupt v1 payloads keep every readable section', () => {
+  const doc = v1Document({
+    selectedServiceChannels: 'not a list',
+    channelEqOverrides: ['nope'],
+    eventsList: [null, 'x', { id: 'ok', name: 'Kept', crew: 'bad', cues: [{ id: 'c-1', seg: 'A' }, { id: 'c-1', seg: 'B' }, { id: 'bad id!', seg: 'C' }, { seg: 'D' }] }],
+    customStrategies: [{ id: 's1', cat: 'NOPE', title: 'x', body: 'y' }],
+    rigState: { ghost: { selectedChannels: ['kick-in'] } }
+  });
+  delete doc.recCalcState;
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify(doc) });
+  const r = loadOrMigrate(st, opts);
+  assert.equal(r.persisted, true);
+  const out = st.json(STATE_KEY);
+  assert.equal(out.rigState, undefined, 'nothing readable for rigState');
+  assert.deepEqual(out.eventsList.map(e => e.id), ['ok']);
+  assert.deepEqual(out.eventsList[0].crew, []);
+  // A valid id is kept; a duplicate or malformed id is replaced; a missing one is filled.
+  assert.deepEqual(out.eventsList[0].cues.map(c => [c.id, c.seg]), [['c-1', 'A'], ['cue-2', 'B'], ['cue-3', 'C'], ['cue-4', 'D']]);
+  assert.deepEqual(out.customStrategies, []);
+  assert.deepEqual(out.checkedItems, doc.checkedItems);
+  assert.equal(out.activeEventId, undefined);
+  for (const what of ['selectedServiceChannels must be a list', 'channelEqOverrides must be an object', 'duplicates cue id', 'ghost']) {
+    assert.ok(r.issues.some(i => i.includes(what)), `issue reported: ${what}`);
+  }
+  // Non-object input never throws.
+  assert.deepEqual(upgradeV1ToV2(null), { schemaVersion: 2 });
+});
+
+test('a document from a newer portal is backed up before this portal cleans it up', () => {
+  const v3 = JSON.stringify({ schemaVersion: 3, stateVersion: 3, checkedItems: { [FIRST_CHECK_ID]: true }, futureSection: { a: 1 } });
+  const st = new FakeStorage({ [STATE_KEY]: v3 });
+  const r = loadOrMigrate(st, opts);
+  assert.deepEqual(r.doc.checkedItems, { [FIRST_CHECK_ID]: true });
+  assert.equal(st.json(LEGACY_BACKUP_KEY).entries[0].reason, 'newer-schema-v3');
+  assert.equal(st.json(LEGACY_BACKUP_KEY).entries[0].keys[STATE_KEY], v3);
+});
+
+// ───────────────────────── PortalState ─────────────────────────
 
 test('blocked storage: the portal still loads (memory only)', () => {
   const st = new FakeStorage(legacyKeys(), { blocked: true });
@@ -268,10 +480,10 @@ test('two tabs: each save replaces only its own section', () => {
   const tabA = new PortalState(st, opts); tabA.load();
   const tabB = new PortalState(st, opts); tabB.load();
   tabA.set('checkedItems', { [FIRST_CHECK_ID]: true });
-  tabB.set('eventsList', customEvents); // tabB never saw tabA's change in memory
+  tabB.set('eventsList', customEventsV1); // tabB never saw tabA's change in memory
   const doc = st.json(STATE_KEY);
   assert.deepEqual(doc.checkedItems, { [FIRST_CHECK_ID]: true });
-  assert.deepEqual(doc.eventsList, customEvents);
+  assert.deepEqual(doc.eventsList, customEventsV2, 'plans are normalized (rigId, cue ids, roleIds) on save');
   tabA.setPref('view', 'patch');
   tabB.setPref('matrixFilter', 'LOW');
   assert.deepEqual(st.json(STATE_KEY).prefs, { view: 'patch', matrixFilter: 'LOW' });
@@ -282,57 +494,416 @@ test('unchanged saves are skipped (no storage event ping-pong between tabs)', ()
   const ps = new PortalState(st, opts); ps.load();
   ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
   ps.setPref('view', 'channels');
+  ps.set('selectedServiceChannels', [1, 2]);
+  ps.set('eventsList', customEventsV1);
   st.writes = [];
   ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
   ps.setPref('view', 'channels');
+  ps.set('selectedServiceChannels', [2, 1]);
+  ps.set('eventsList', customEventsV1); // same plans without ids: normalize to the same stored copy
   assert.deepEqual(st.writes, []);
 });
 
+test('a cue added without an id gets a stable id that survives later saves of the same in-memory list', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  const list = clone(customEventsV2);
+  list[0].cues.push({ time: '8:00', seg: 'Closing', lead: '', audio: '', media: '', status: 'Upcoming' });
+  ps.set('eventsList', list);
+  const ids = st.json(STATE_KEY).eventsList[0].cues.map(c => c.id);
+  assert.deepEqual(ids, ['cue-1', 'cue-2']);
+  list[0].crew.push({ role: 'Video Switcher', person: 'Ama' });
+  ps.set('eventsList', list);
+  const ev = st.json(STATE_KEY).eventsList[0];
+  assert.deepEqual(ev.cues.map(c => c.id), ids);
+  assert.deepEqual(ev.crew.map(c => c.roleId), ['foh', 'video-switcher']);
+});
+
+test('multi-rig: selections and EQ edits are isolated per rig; switching back restores the first rig', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  ps.set('selectedServiceChannels', [1, 3, 17, 32]);
+  ps.set('channelEqOverrides', { lv: EQ() });
+  assert.ok(ps.saveRigPreset(miniRig()).ok);
+  assert.equal(ps.setActiveRig('mini-rig').stored, true);
+  assert.equal(ps.activeRigId(), 'mini-rig');
+  assert.equal(ps.get('selectedServiceChannels'), undefined, 'the new rig starts with its own (empty) state');
+  ps.set('selectedServiceChannels', [1, 2]);
+  ps.set('channelEqOverrides', { kick: EQ(40) });
+  const doc = st.json(STATE_KEY);
+  assert.deepEqual(doc.rigState[DEFAULT_RIG_ID], { selectedChannels: ['kick-in', 'snare-top', 'lead-vocal', 'playback'], eqOverrides: { 'lead-vocal': EQ() } });
+  assert.deepEqual(doc.rigState['mini-rig'], { selectedChannels: ['kick-in', 'kick-out'], eqOverrides: { 'kick-in': EQ(40) } });
+  ps.setActiveRig(DEFAULT_RIG_ID);
+  assert.deepEqual(ps.get('selectedServiceChannels'), [1, 3, 17, 32]);
+  assert.deepEqual(ps.get('channelEqOverrides'), { lv: EQ() });
+  // Channel ids are validated against THAT rig: Ch 32 "playback" does not exist on the 16-channel rig.
+  ps.setRigState('mini-rig', { selectedChannels: ['kick-in', 'playback'] });
+  assert.deepEqual(st.json(STATE_KEY).rigState['mini-rig'].selectedChannels, ['kick-in']);
+  assert.deepEqual(st.json(STATE_KEY).rigState[DEFAULT_RIG_ID].selectedChannels, ['kick-in', 'snare-top', 'lead-vocal', 'playback']);
+  // A second tab sees the same isolation after reload.
+  const other = new PortalState(st, opts); other.load();
+  assert.deepEqual(other.getRigState('mini-rig').eqOverrides, { 'kick-in': EQ(40) });
+});
+
+test('EQ edits carry one value per band of THAT rig\'s console (console.eqBands)', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  const six = miniRig('six-band', 'Six Band'); six.console.eqBands = 6;
+  assert.equal(ps.saveRigPreset(six).ok, true);
+  ps.setActiveRig('six-band');
+  const ov6 = { hpf: 80, gains: [1, 2, 3, 4, 5, 6], freqs: [60, 150, 400, 1000, 3000, 9000], qs: [1, 1, 1, 1, 1, 0.7] };
+  ps.set('channelEqOverrides', { kick: ov6 });
+  assert.deepEqual(st.json(STATE_KEY).rigState['six-band'].eqOverrides, { 'kick-in': ov6 });
+  // A 4-value edit does not fit a 6-band console: the next load drops it (and keeps the rest).
+  ps.set('channelEqOverrides', { kick: EQ(40), bass: ov6 });
+  const reloaded = new PortalState(st, opts); reloaded.load();
+  assert.deepEqual(reloaded.getRigState('six-band').eqOverrides, { bass: ov6 });
+  assert.deepEqual(reloaded.get('channelEqOverrides'), { bass: ov6 });
+});
+
+test('multi-rig: deleting a saved rig drops its state, moves its plans to the default rig, never touches built-ins', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  ps.saveRigPreset(miniRig());
+  ps.setActiveRig('mini-rig');
+  ps.set('selectedServiceChannels', [1]);
+  ps.set('eventsList', [{ id: 'ev_m', name: 'Mini plan', crew: [], cues: [] }]);
+  assert.equal(st.json(STATE_KEY).eventsList[0].rigId, 'mini-rig', 'a new plan is built for the active rig');
+  const del = ps.deleteRigPreset('mini-rig');
+  assert.equal(del.ok, true);
+  const doc = st.json(STATE_KEY);
+  assert.deepEqual(doc.rigs, { activeRigId: DEFAULT_RIG_ID, presets: {} });
+  assert.equal(doc.rigState, undefined);
+  assert.equal(doc.eventsList[0].rigId, DEFAULT_RIG_ID);
+  assert.equal(ps.deleteRigPreset(DEFAULT_RIG_ID).ok, false);
+});
+
+test('rig-bounded fields: recording track count is checked against the active rig, not a fixed 32', () => {
+  const rigs = { activeRigId: 'mini-rig', presets: { 'mini-rig': miniRig() } };
+  const base = { schemaVersion: 2, rigs, recCalcState: { tracks: 24, mins: 60, sr: 48000, bits: 24 } };
+  const small = validateBackup(JSON.stringify(base));
+  assert.equal(small.ok, false);
+  assert.ok(small.errors.some(e => e.includes('recCalcState.tracks must be between 1 and 16')));
+  const big = validateBackup(JSON.stringify({ ...base, rigs: { ...rigs, activeRigId: DEFAULT_RIG_ID } }));
+  assert.equal(big.ok, true, big.errors.join('; '));
+  assert.equal(validateBackup(JSON.stringify({ ...base, rigs: undefined, recCalcState: { tracks: 33 } })).ok, false);
+  // Lenient load drops the out-of-range field and keeps the rest.
+  const { doc } = sanitizeDocument(base);
+  assert.deepEqual(doc.recCalcState, { mins: 60, sr: 48000, bits: 24 });
+});
+
+// ───────────────────────── Backups ─────────────────────────
+
 test('restore: legacy v0 backup (no schemaVersion)', () => {
-  const v0 = JSON.stringify({ eventsList: customEvents, activeEventId: 'ev_custom', checkedItems: { [FIRST_CHECK_ID]: true },
+  const v0 = JSON.stringify({ eventsList: customEventsV1, activeEventId: 'ev_custom', checkedItems: { [FIRST_CHECK_ID]: true },
     customStrategies: null, gearInventory: [], handoverNotes: { techhead: { text: 'note', savedAt: '1' } } });
   const r = validateBackup(v0);
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.equal(r.legacy, true);
+  assert.equal(r.upgradedFrom, 0);
   const st = new FakeStorage();
   const ps = new PortalState(st, opts); ps.load();
   ps.set('gearInventory', [{ id: 'G', name: 'Old', role: '', note: '', status: 'Healthy' }]);
   const v = { ...r.value, gearInventory: undefined }; // the portal maps an empty gear list to "use defaults"
   assert.equal(ps.applyBackup(v), true);
   const doc = st.json(STATE_KEY);
-  assert.deepEqual(doc.eventsList, customEvents);
+  assert.deepEqual(doc.eventsList, customEventsV2);
   assert.equal(doc.activeEventId, 'ev_custom');
   assert.equal(doc.gearInventory, undefined);
   assert.deepEqual(doc.handoverNotes, { techhead: { text: 'note', savedAt: '1' } });
 });
 
-test('restore: v1 backup exported by the v1.8 portal', () => {
+test('restore: v1 backup exported by the v1.8–v1.12 portal is upgraded; other rigs keep their state', () => {
   const v1 = JSON.stringify({ schemaVersion: 1, app: BACKUP_APP_ID, exportedAt: '2026-11-30T08:00:00.000Z',
-    eventsList: customEvents, activeEventId: 'ev_custom', checkedItems: {}, recCheckedItems: { rec_2: true },
+    eventsList: customEventsV1, activeEventId: 'ev_custom', checkedItems: {}, recCheckedItems: { rec_2: true },
     customStrategies: [], gearInventory: JSON.parse(legacyKeys().sdu_gear_v35), selectedServiceChannels: [1, 2, 3],
-    channelEqOverrides: {}, masteringState: null, calcState: { dist: 3.2, temp: 28, xover: 90, bpm: null }, handoverNotes: {} });
+    channelEqOverrides: { ch28: EQ(150) }, masteringState: null, calcState: { dist: 3.2, temp: 28, xover: 90, bpm: null }, handoverNotes: {} });
   const r = validateBackup(v1);
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.equal(r.legacy, false);
+  assert.equal(r.upgradedFrom, 1);
   assert.deepEqual(r.warnings, []);
   assert.deepEqual(r.value.calcState, { dist: 3.2, temp: 28, xover: 90 });
+  assert.deepEqual(r.value.eventsList, customEventsV2);
+  assert.equal(r.value.rigs, undefined, 'an old backup does not reset the saved rigs');
+  assert.deepEqual(r.value.rigState, { [DEFAULT_RIG_ID]: { selectedChannels: ['kick-in', 'kick-out', 'snare-top'], eqOverrides: { 'snare-bottom': EQ(150) } } });
+
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  ps.saveRigPreset(miniRig());
+  ps.setRigState('mini-rig', { selectedChannels: ['bass'] });
+  assert.equal(ps.applyBackup(r.value), true);
+  const doc = st.json(STATE_KEY);
+  assert.deepEqual(doc.rigState['mini-rig'], { selectedChannels: ['bass'] });
+  assert.deepEqual(doc.rigState[DEFAULT_RIG_ID].selectedChannels, ['kick-in', 'kick-out', 'snare-top']);
+  assert.ok(doc.rigs.presets['mini-rig']);
+
+  // v1 numeric channels are still bounded: an out-of-range channel rejects the backup.
+  const bad = validateBackup(JSON.stringify({ schemaVersion: 1, selectedServiceChannels: [1, 40] }));
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some(e => e.includes('selectedServiceChannels[1]')));
 });
 
-test('restore: new export round-trips; prefs alone are not a backup; newer schema rejected; bad backup rejected whole', () => {
+test('restore: v2 export round-trips (custom rig + per-rig state); prefs alone are not a backup; newer schema rejected; bad backup rejected whole', () => {
   const st = new FakeStorage(legacyKeys());
   const ps = new PortalState(st, opts); ps.load();
-  const exported = JSON.stringify(ps.exportDocument({ eventsList: customEvents }));
-  const r = validateBackup(exported);
+  ps.saveRigPreset(miniRig());
+  ps.setRigState('mini-rig', { selectedChannels: ['bass', 'pastor'] });
+  const exported = ps.exportDocument({ eventsList: customEventsV1, selectedServiceChannels: [1, 17], channelEqOverrides: {} });
+  assert.equal(exported.schemaVersion, BACKUP_SCHEMA_VERSION);
+  assert.equal(exported.selectedServiceChannels, undefined, 'v1 view names are exported as rigState');
+  assert.deepEqual(exported.rigState[DEFAULT_RIG_ID], { selectedChannels: ['kick-in', 'lead-vocal'], eqOverrides: {} });
+  assert.deepEqual(exported.eventsList, customEventsV2);
+  const r = validateBackup(JSON.stringify(exported));
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.deepEqual(r.warnings, []);
+  assert.equal(r.upgradedFrom, null);
   assert.deepEqual(r.value.recCalcState, JSON.parse(legacyKeys().agcm_rec_calc_v1));
-  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 1, prefs: { view: 'patch' } })).ok, false);
-  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 2, eventsList: customEvents })).ok, false);
-  const bad = validateBackup(JSON.stringify({ schemaVersion: 1, eventsList: customEvents, checkedItems: { [FIRST_CHECK_ID]: 'yes' } }));
+  assert.deepEqual(r.value.rigs.presets['mini-rig'], miniRig());
+  assert.deepEqual(r.value.rigState['mini-rig'], { selectedChannels: ['bass', 'pastor'] });
+  // Restoring on a fresh device brings the custom rig and its state along.
+  const st2 = new FakeStorage();
+  const ps2 = new PortalState(st2, opts); ps2.load();
+  assert.equal(ps2.applyBackup(r.value), true);
+  assert.deepEqual(ps2.listRigs().map(x => x.id), [DEFAULT_RIG_ID, 'mini-rig']);
+  assert.deepEqual(ps2.getRigState('mini-rig'), { selectedChannels: ['bass', 'pastor'] });
+
+  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 2, prefs: { view: 'patch' } })).ok, false);
+  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 3, eventsList: customEventsV2 })).ok, false);
+  const bad = validateBackup(JSON.stringify({ schemaVersion: 2, eventsList: customEventsV2, checkedItems: { [FIRST_CHECK_ID]: 'yes' } }));
   assert.equal(bad.ok, false);
   assert.ok(bad.errors.some(e => e.includes('true or false')));
   // A bad preference never rejects an otherwise good backup.
-  const prefWarn = validateBackup(JSON.stringify({ schemaVersion: 1, checkedItems: {}, prefs: { view: 'gone' } }));
+  const prefWarn = validateBackup(JSON.stringify({ schemaVersion: 2, checkedItems: {}, prefs: { view: 'gone' } }));
   assert.equal(prefWarn.ok, true);
   assert.ok(prefWarn.warnings.length > 0);
+});
+
+test('restore: strict v2 checks for rigs, rigState and plans', () => {
+  const ok = { schemaVersion: 2, eventsList: [{ id: 'e', name: 'E', cues: [{ seg: 'no id yet' }], crew: [{ role: 'FOH Console Engineer', person: '' }] }] };
+  const good = validateBackup(JSON.stringify(ok));
+  assert.equal(good.ok, true, good.errors.join('; '));
+  assert.deepEqual(good.value.eventsList[0].cues.map(c => c.id), ['cue-1'], 'missing ids are filled, not errors');
+  assert.deepEqual(good.value.eventsList[0].crew.map(c => c.roleId), ['foh-engineer']);
+  assert.equal(good.value.eventsList[0].rigId, DEFAULT_RIG_ID);
+
+  const cases = [
+    [{ rigState: { [DEFAULT_RIG_ID]: { selectedChannels: ['kick-in', 'no-such-channel'] } } }, 'must be a channel id of rig "agcm-default"'],
+    [{ rigState: { [DEFAULT_RIG_ID]: { selectedChannels: [3] } } }, 'must be a channel id'],
+    [{ rigState: { [DEFAULT_RIG_ID]: { eqOverrides: { 'lead-vocal': { hpf: 999, gains: [0, 0, 0, 0], freqs: [100, 200, 300, 400], qs: [1, 1, 1, 1] } } } } }, 'hpf must be between 20 and 400'],
+    [{ eventsList: [{ id: 'e', name: 'E', rigId: 'gone' }] }, 'is not a known rig'],
+    [{ eventsList: [{ id: 'e', name: 'E', cues: [{ id: 'a', seg: 'x' }, { id: 'a', seg: 'y' }] }] }, 'duplicates cue id'],
+    [{ eventsList: [{ id: 'e', name: 'E', crew: [{ roleId: 'Bad Id', role: 'x' }] }] }, 'is not a valid role id'],
+    [{ rigs: { activeRigId: 'gone' }, checkedItems: {} }, 'activeRigId "gone" is not a known rig'],
+    [{ rigs: { presets: { 'mini-rig': { ...miniRig(), builtIn: true } } }, checkedItems: {} }, 'builtIn must be false'],
+    [{ rigs: { presets: { other: miniRig() } }, checkedItems: {} }, 'must equal its key'],
+    [{ rigs: { presets: { 'mini-rig': { ...miniRig(), channels: [] } } }, checkedItems: {} }, 'must list exactly 16 channels']
+  ];
+  for (const [extra, msg] of cases) {
+    const r = validateBackup(JSON.stringify({ schemaVersion: 2, ...extra }));
+    assert.equal(r.ok, false, `rejected: ${msg}`);
+    assert.ok(r.errors.some(e => e.includes(msg)), `expected "${msg}" in ${JSON.stringify(r.errors)}`);
+  }
+  // Safely ignored (warnings): a stored copy of a built-in rig, state for an unknown rig, an unpatchable channel.
+  const warn = validateBackup(JSON.stringify({ schemaVersion: 2, rigs: { presets: { [DEFAULT_RIG_ID]: AGCM_DEFAULT_RIG } },
+    rigState: { ghost: {}, [DEFAULT_RIG_ID]: { selectedChannels: ['open-18', 'bass'] } } }));
+  assert.equal(warn.ok, true, warn.errors.join('; '));
+  assert.deepEqual(warn.value.rigs.presets, {}, 'built-ins are never stored');
+  assert.deepEqual(warn.value.rigState, { [DEFAULT_RIG_ID]: { selectedChannels: ['bass'] } });
+  assert.equal(warn.warnings.length, 3);
+});
+
+// ───────────────────────── Rig preset files ─────────────────────────
+
+test('preset export: { format, formatVersion, preset } for built-in and saved rigs', () => {
+  const file = exportRigPreset(emptyRigs(), DEFAULT_RIG_ID, { now });
+  assert.deepEqual(Object.keys(file), ['format', 'formatVersion', 'exportedAt', 'preset']);
+  assert.equal(file.format, 'agcm-rig');
+  assert.equal(file.formatVersion, 1);
+  assert.deepEqual(file.preset, AGCM_DEFAULT_RIG);
+  assert.notEqual(file.preset, AGCM_DEFAULT_RIG, 'a copy, never the built-in object');
+  assert.equal(exportRigPreset(emptyRigs(), 'nope'), null);
+  const parsed = parseRigPresetFile(rigPresetFileText(emptyRigs(), DEFAULT_RIG_ID, { now }));
+  assert.equal(parsed.ok, true, parsed.errors.join('; '));
+  assert.deepEqual(parsed.warnings, []);
+});
+
+test('preset import: never overwrites — ids get "-2", names get " (2)", builtIn becomes false', () => {
+  let rigs = emptyRigs();
+  const text = rigPresetFileText(rigs, DEFAULT_RIG_ID, { now });
+  const a = importRigPreset(rigs, text);
+  assert.equal(a.ok, true, a.errors.join('; '));
+  assert.equal(a.preset.id, 'agcm-default-2');
+  assert.equal(a.preset.name, `${AGCM_DEFAULT_RIG.name} (2)`);
+  assert.equal(a.preset.builtIn, false);
+  assert.deepEqual(a.renamed, { fromId: DEFAULT_RIG_ID, id: 'agcm-default-2', fromName: AGCM_DEFAULT_RIG.name, name: `${AGCM_DEFAULT_RIG.name} (2)` });
+  assert.ok(a.warnings.some(w => w.includes('built-in')));
+  assert.deepEqual(BUILT_IN_RIGS[DEFAULT_RIG_ID], AGCM_DEFAULT_RIG, 'built-in untouched');
+  assert.deepEqual(rigs, emptyRigs(), 'input rigs never mutated');
+  rigs = a.rigs;
+  const b = importRigPreset(rigs, text);
+  assert.equal(b.preset.id, 'agcm-default-3');
+  assert.equal(b.preset.name, `${AGCM_DEFAULT_RIG.name} (3)`);
+  rigs = b.rigs;
+  const c = importRigPreset(rigs, rigFile(miniRig()));
+  assert.equal(c.ok, true);
+  assert.equal(c.renamed, null, 'no collision, no rename');
+  const d = importRigPreset(c.rigs, rigFile(miniRig()));
+  assert.deepEqual([d.preset.id, d.preset.name], ['mini-rig-2', 'Mini Rig (2)']);
+  assert.deepEqual(listRigPresets(d.rigs).map(p => p.id), [DEFAULT_RIG_ID, 'agcm-default-2', 'agcm-default-3', 'mini-rig', 'mini-rig-2']);
+  // Imported presets are valid rigs and round-trip through export.
+  const again = parseRigPresetFile(rigPresetFileText(d.rigs, 'mini-rig-2', { now }));
+  assert.deepEqual(again.preset, d.preset);
+  assert.deepEqual(validateRig(d.preset), []);
+});
+
+test('preset import: strict validation rejects the whole file and saves nothing', () => {
+  const rigs = emptyRigs();
+  const broken = miniRig();
+  broken.channels[3].port = 99;
+  delete broken.recording;
+  const cases = [
+    ['', 'empty'],
+    ['{nope', 'not valid JSON'],
+    ['[]', 'JSON object'],
+    [JSON.stringify({ format: 'something-else', formatVersion: 1, preset: miniRig() }), 'format must be "agcm-rig"'],
+    [JSON.stringify({ format: 'agcm-rig', formatVersion: 2, preset: miniRig() }), 'newer portal'],
+    [JSON.stringify({ format: 'agcm-rig', formatVersion: 0, preset: miniRig() }), 'formatVersion'],
+    [JSON.stringify({ format: 'agcm-rig', formatVersion: 1 }), 'preset must be an object'],
+    [rigFile(broken), 'preset.channels[3].port'],
+    [rigFile({ ...miniRig(), id: 'Not A Slug' }), 'preset.id'],
+    [rigFile({ ...miniRig(), name: 'x'.repeat(200) }), 'at most 120 characters'],
+    ['x'.repeat(600000), 'too large']
+  ];
+  for (const [text, msg] of cases) {
+    const r = importRigPreset(rigs, text);
+    assert.equal(r.ok, false, `rejected: ${msg}`);
+    assert.ok(r.errors.some(e => e.includes(msg)), `expected "${msg}" in ${JSON.stringify(r.errors)}`);
+    assert.equal(r.rigs, rigs, 'rigs unchanged');
+  }
+  assert.ok(parseRigPresetFile(rigFile(broken)).errors.some(e => e.startsWith('preset.recording')));
+  const extra = parseRigPresetFile(JSON.stringify({ format: 'agcm-rig', formatVersion: 1, preset: miniRig(), junk: 1 }));
+  assert.equal(extra.ok, true);
+  assert.ok(extra.warnings.some(w => w.includes('junk')));
+});
+
+test('rig management: built-in rigs cannot be saved over, deleted or stored; edits need overwrite', () => {
+  let rigs = emptyRigs();
+  assert.ok(saveRigPreset(rigs, { ...clone(AGCM_DEFAULT_RIG) }).errors[0].includes('built-in'));
+  assert.ok(saveRigPreset(rigs, { ...clone(AGCM_DEFAULT_RIG), builtIn: false }).errors[0].includes('cannot be overwritten'));
+  assert.ok(saveRigPreset(rigs, { ...miniRig(), builtIn: true }).errors[0].includes('built-in'));
+  assert.equal(deleteRigPreset(rigs, DEFAULT_RIG_ID).ok, false);
+  assert.equal(setActiveRig(rigs, 'nope').ok, false);
+  const saved = saveRigPreset(rigs, miniRig());
+  assert.equal(saved.ok, true);
+  rigs = saved.rigs;
+  assert.deepEqual(Object.keys(rigs.presets), ['mini-rig'], 'built-ins are never copied into presets');
+  const renamed = { ...miniRig(), name: 'Mini Rig v2' };
+  assert.equal(saveRigPreset(rigs, renamed).ok, false, 'taken id without overwrite');
+  rigs = saveRigPreset(rigs, renamed, { overwrite: true }).rigs;
+  assert.equal(rigs.presets['mini-rig'].name, 'Mini Rig v2');
+  const dup = duplicateRigPreset(rigs, DEFAULT_RIG_ID);
+  assert.equal(dup.ok, true);
+  assert.deepEqual([dup.preset.id, dup.preset.builtIn], ['agcm-default-copy', false]);
+  assert.equal(dup.preset.name, `${AGCM_DEFAULT_RIG.name} (2)`);
+  rigs = setActiveRig(dup.rigs, 'mini-rig').rigs;
+  const del = deleteRigPreset(rigs, 'mini-rig');
+  assert.equal(del.rigs.activeRigId, DEFAULT_RIG_ID, 'deleting the active rig falls back to the default');
+});
+
+test('PortalState rig import persists, survives reload and refuses invalid files without writing', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  const r = ps.importRigPreset(rigFile(miniRig()));
+  assert.equal(r.ok, true);
+  assert.equal(r.stored, true);
+  const reloaded = new PortalState(st, opts); reloaded.load();
+  assert.deepEqual(reloaded.listRigs().map(x => x.id), [DEFAULT_RIG_ID, 'mini-rig']);
+  assert.equal(JSON.parse(reloaded.exportRigPreset('mini-rig')).preset.name, 'Mini Rig');
+  st.writes = [];
+  const bad = reloaded.importRigPreset('{"format":"agcm-rig","formatVersion":1,"preset":{}}');
+  assert.equal(bad.ok, false);
+  assert.equal(bad.stored, false);
+  assert.deepEqual(st.writes, []);
+  assert.ok(SECTION_KEYS.indexOf('rigs') < SECTION_KEYS.indexOf('rigState') && SECTION_KEYS.indexOf('rigState') < SECTION_KEYS.indexOf('eventsList'), 'rigs validate first');
+});
+
+// ───────────────────────── Rig editor saves (Batch 5) ─────────────────────────
+
+test('rename: saved rigs only, unique names (case-insensitive), id and per-rig state unchanged, survives reload', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  assert.ok(ps.saveRigPreset(miniRig()).ok);
+  assert.ok(ps.saveRigPreset(miniRig('other-rig', 'Other Rig')).ok);
+  ps.setActiveRig('mini-rig');
+  ps.set('selectedServiceChannels', [1, 2]);
+  assert.equal(ps.renameRigPreset(DEFAULT_RIG_ID, 'Mine').ok, false, 'built-in rigs cannot be renamed');
+  assert.equal(ps.renameRigPreset('ghost', 'Mine').ok, false);
+  assert.equal(ps.renameRigPreset('mini-rig', '   ').ok, false);
+  assert.equal(ps.renameRigPreset('mini-rig', 'x'.repeat(121)).ok, false);
+  assert.match(ps.renameRigPreset('mini-rig', 'other rig').errors[0], /already called/);
+  assert.match(ps.renameRigPreset('mini-rig', AGCM_DEFAULT_RIG.name.toUpperCase()).errors[0], /already called/, 'built-in names are taken too');
+  st.writes = [];
+  const r = ps.renameRigPreset('mini-rig', '  Dining Hall Rig  ');
+  assert.equal(r.ok, true);
+  assert.equal(r.preset.name, 'Dining Hall Rig', 'trimmed');
+  assert.ok(st.writes.length > 0);
+  assert.equal(ps.renameRigPreset('mini-rig', 'dining hall rig').ok, true, 'a rig may change the case of its own name');
+  const reloaded = new PortalState(st, opts); reloaded.load();
+  assert.equal(reloaded.activeRigId(), 'mini-rig', 'the id never changes');
+  assert.equal(reloaded.listRigs().find(x => x.id === 'mini-rig').name, 'dining hall rig');
+  assert.deepEqual(reloaded.get('selectedServiceChannels'), [1, 2], 'patch selection is kept');
+});
+
+test('editor saves: moving and removing channels keeps selections and EQ edits keyed by channel id', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  assert.ok(ps.saveRigPreset(miniRig()).ok);
+  ps.setActiveRig('mini-rig');
+  const base = clone(AGCM_DEFAULT_RIG);
+  const keyOf = id => base.channels.find(c => c.id === id).key;
+  ps.set('selectedServiceChannels', [1, 2, 3]);                           // kick-in, kick-out, snare-top
+  ps.set('channelEqOverrides', { [keyOf('snare-top')]: EQ(120) });
+  const current = () => clone(ps.doc.rigs.presets['mini-rig']);
+  // Move Kick In below Kick Out: the ids follow the channels, so the selection is the same three channels.
+  assert.ok(ps.saveRigPreset(Ed.moveChannel(current(), 'kick-in', 1), { overwrite: true }).ok);
+  assert.deepEqual(st.json(STATE_KEY).rigState['mini-rig'].selectedChannels, ['kick-in', 'kick-out', 'snare-top']);
+  assert.deepEqual([...ps.get('selectedServiceChannels')].sort((a, b) => a - b), [1, 2, 3]);
+  // Remove Kick Out: Snare Top is now Ch 2 and keeps its EQ edit.
+  assert.ok(ps.saveRigPreset(Ed.removeChannel(current(), 'kick-out'), { overwrite: true }).ok);
+  assert.deepEqual([...ps.get('selectedServiceChannels')].sort((a, b) => a - b), [1, 2]);
+  assert.deepEqual(ps.get('channelEqOverrides'), { [keyOf('snare-top')]: EQ(120) });
+  assert.equal(ps.activeRig().channels.find(c => c.id === 'snare-top').ch, 2);
+  // The built-in rig's own state is never touched by edits to a saved copy.
+  assert.equal(ps.getRigState(DEFAULT_RIG_ID).selectedChannels, undefined);
+  // An invalid edit is refused and nothing is written.
+  st.writes = [];
+  const broken = current(); broken.channels[0].name = '';
+  assert.equal(ps.saveRigPreset(broken, { overwrite: true }).ok, false);
+  assert.deepEqual(st.writes, []);
+});
+
+test('module registry: 7 tools, legacy hashes and saved views always resolve to a real module', () => {
+  assert.deepEqual(PORTAL_MODULE_IDS, ['planner', 'patch', 'channels', 'checklist', 'recording', 'reference', 'gear']);
+  // Every legacy id of the v1.14 ten-module layout (and every alias) points at a current module and one of its sections.
+  for (const [legacy, route] of Object.entries(LEGACY_PORTAL_ROUTES)) {
+    assert.ok(PORTAL_MODULE_IDS.includes(route.view), `${legacy} → ${route.view}`);
+    if (route.section) assert.ok(PORTAL_MODULES.find(m => m.id === route.view).sections.some(s => s.id === route.section), `${legacy} → #${route.section}`);
+    assert.deepEqual(resolvePortalRoute('#' + legacy), route);
+  }
+  for (const old of ['mastering', 'recording', 'matrix', 'forensics', 'calculators', 'sop']) assert.ok(resolvePortalRoute(old), old);
+  assert.deepEqual(resolvePortalRoute('masking'), { view: 'reference', section: 'ref-masking' });
+  assert.deepEqual(resolvePortalRoute('REF-STRATEGIES'), { view: 'reference', section: 'ref-strategies' });
+  assert.deepEqual(resolvePortalRoute('gear'), { view: 'gear', section: null });
+  assert.equal(resolvePortalRoute('nope'), null);
+  assert.equal(resolvePortalRoute(''), null);
+
+  // A saved "view" preference from the old layout is kept as the module that holds it now (not dropped).
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, checkedItems: {}, prefs: { view: 'mastering' } }) });
+  const ps = new PortalState(st, opts); ps.load();
+  assert.equal(ps.getPref('view'), 'recording');
+  const restored = validateBackup(JSON.stringify({ schemaVersion: 2, checkedItems: {}, prefs: { view: 'calculators' } }));
+  assert.equal(restored.ok, true);
+  assert.equal(restored.value.prefs.view, 'reference');
+  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 2, checkedItems: {}, prefs: { view: 'gone' } })).value.prefs.view, undefined);
 });

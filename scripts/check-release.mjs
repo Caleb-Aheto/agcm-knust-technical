@@ -21,8 +21,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Pages that are deliberately not offline (redirected / hidden). Remove an entry when the page returns.
-export const ARCHIVED_PAGES = ['/gallery.html'];
+// Pages that still exist on disk but are deliberately not offline (redirected / hidden). Remove an entry when the
+// page returns. Removed pages (gallery.html and executives.html in v1.11.0) are redirected in vercel.json instead.
+export const ARCHIVED_PAGES = [];
 // Classic scripts precached by agcm-v1.8.0 and earlier. These paths must never be ES modules.
 export const OLD_CLASSIC_PATHS = [
   '/js/app.js', '/js/portal.js', '/data/config.js', '/data/roles.js', '/data/executives.js', '/data/gallery.js'

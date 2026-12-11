@@ -5,7 +5,7 @@
    Page-specific code lives in js/pages/*.js and js/portal/*.js, which import this module first.
    js/theme-init.js (classic, synchronous, in <head>) has already applied the theme before first paint.
    ========================================================= */
-import { $, $$, store, icon, ROOT, toast, attachReveal, prefersReducedMotion } from './core.js';
+import { $, $$, store, ROOT, toast, attachReveal, prefersReducedMotion } from './core.js';
 import { renderLayout } from './layout.js';
 
 renderLayout();
@@ -91,83 +91,19 @@ try {
   });
 })();
 
-/* ── Accessible Modal / Lightbox with Focus, Keyboard & Touch Swipe Navigation ── */
+/* ── Logo lightbox: the header crest opens a larger copy. Esc, the close button or a backdrop click closes it,
+   and focus returns to the control that opened it. (The multi-image gallery carousel was removed with the
+   gallery page in v1.11; this is all that remains.) ── */
 const lm = $('#lm');
 const lmImg = $('#lm-img');
 const lmClose = $('#lm-close');
 let lastFocusedEl = null;
-let lbPlaylist = [];
-let lbIndex = -1;
-let lbCaptionEl = null;
-let lbPrevBtn = null;
-let lbNextBtn = null;
 
-if (lm && lmClose) {
-  lbCaptionEl = document.createElement('div');
-  lbCaptionEl.className = 'modal-caption';
-  lbCaptionEl.id = 'lm-caption';
-  const navRow = document.createElement('div');
-  navRow.className = 'modal-nav-row';
-  lbPrevBtn = document.createElement('button');
-  lbPrevBtn.type = 'button';
-  lbPrevBtn.className = 'modal-step-btn';
-  lbPrevBtn.id = 'lm-prev';
-  lbPrevBtn.setAttribute('aria-label', 'Previous gallery image');
-  lbPrevBtn.innerHTML = `${icon('chevron-left')}<span>Prev</span>`;
-  lbNextBtn = document.createElement('button');
-  lbNextBtn.type = 'button';
-  lbNextBtn.className = 'modal-step-btn';
-  lbNextBtn.id = 'lm-next';
-  lbNextBtn.setAttribute('aria-label', 'Next gallery image');
-  lbNextBtn.innerHTML = `<span>Next</span>${icon('chevron-right')}`;
-  lmClose.parentNode.insertBefore(lbCaptionEl, lmClose);
-  lmClose.parentNode.insertBefore(navRow, lmClose);
-  navRow.appendChild(lbPrevBtn);
-  navRow.appendChild(lmClose);
-  navRow.appendChild(lbNextBtn);
-  lbPrevBtn.onclick = e => { e.stopPropagation(); stepLightbox(-1); };
-  lbNextBtn.onclick = e => { e.stopPropagation(); stepLightbox(1); };
-}
-
-function renderLightboxItem() {
-  if (!lm || !lmImg) return;
-  const hasList = lbPlaylist.length > 1 && lbIndex >= 0;
-  if (lbPrevBtn) lbPrevBtn.hidden = !hasList;
-  if (lbNextBtn) lbNextBtn.hidden = !hasList;
-  if (hasList) {
-    const item = lbPlaylist[lbIndex];
-    lmImg.src = item.src;
-    lmImg.alt = item.alt || item.title || 'Gallery preview';
-    if (lbCaptionEl) lbCaptionEl.textContent = `${lbIndex + 1} / ${lbPlaylist.length} • ${item.title || item.alt || ''}`;
-    if (!calm) {
-      lmImg.classList.remove('tab-anim');
-      void lmImg.offsetWidth;
-      lmImg.classList.add('tab-anim');
-    }
-  } else if (lbCaptionEl) {
-    lbCaptionEl.textContent = lmImg.alt || '';
-  }
-}
-
-export function stepLightbox(delta) {
-  if (lbPlaylist.length <= 1 || lbIndex < 0) return;
-  lbIndex = (lbIndex + delta + lbPlaylist.length) % lbPlaylist.length;
-  renderLightboxItem();
-}
-
-export function openModalImage(src, altText, playlist = null, index = -1) {
+export function openModalImage(src, altText) {
   if (!lm || !lmImg) return;
   lastFocusedEl = document.activeElement;
-  if (Array.isArray(playlist) && playlist.length > 0 && index >= 0) {
-    lbPlaylist = playlist;
-    lbIndex = index;
-  } else {
-    lbPlaylist = [];
-    lbIndex = -1;
-    lmImg.src = src;
-    lmImg.alt = altText || 'AGCM-KNUST Technical Department preview';
-  }
-  renderLightboxItem();
+  lmImg.src = src;
+  lmImg.alt = altText || 'AGCM-KNUST Technical Department preview';
   lm.hidden = false;
   if (lmClose) lmClose.focus();
 }
@@ -185,30 +121,8 @@ if (lm) {
   addEventListener('keydown', e => {
     if (lm.hidden) return;
     if (e.key === 'Escape') closeModalImage();
-    else if (e.key === 'ArrowLeft') stepLightbox(-1);
-    else if (e.key === 'ArrowRight') stepLightbox(1);
-    else if (e.key === 'Tab' && lmClose && lbPlaylist.length <= 1) {
-      e.preventDefault();
-      lmClose.focus();
-    }
+    else if (e.key === 'Tab' && lmClose) { e.preventDefault(); lmClose.focus(); } // the close button is the only control
   });
-  let touchX0 = 0, touchY0 = 0, touchT0 = 0;
-  lm.addEventListener('touchstart', e => {
-    if (!e.touches || e.touches.length !== 1) return;
-    touchX0 = e.touches[0].clientX;
-    touchY0 = e.touches[0].clientY;
-    touchT0 = Date.now();
-  }, { passive: true });
-  lm.addEventListener('touchend', e => {
-    if (!e.changedTouches || e.changedTouches.length !== 1 || !touchT0) return;
-    const dx = e.changedTouches[0].clientX - touchX0;
-    const dy = e.changedTouches[0].clientY - touchY0;
-    const dt = Date.now() - touchT0;
-    touchT0 = 0;
-    if (dt <= 650 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      stepLightbox(dx < 0 ? 1 : -1);
-    }
-  }, { passive: true });
 }
 
 /* ── Auto-hide top bar on scroll down, restore on scroll up ──

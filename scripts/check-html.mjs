@@ -14,9 +14,11 @@
    4. CSP lint (style-src 'self', script-src 'self'), over every page, every served script and sw.js:
       no style="" attributes, no setAttribute('style'), no <style> element, no on*= handler attributes,
       no inline <script> and no javascript: URLs. The only allowed <style> is the one in the downloadable
-      patch sheet (js/portal/main.js), which is saved to disk and never served. vercel.json must not
+      patch sheet (js/portal/modules/rig-patch.js), which is saved to disk and never served. vercel.json must not
       allow 'unsafe-inline' or 'unsafe-eval'.
    5. Offline page: sw.js's generated offline HTML loads the precached /css/styles.css and nothing inline.
+   6. Contact email: data/site.js (SITE.contactEmail) is the only script that spells out the department
+      address, and every literal mailto: address in a page (the <noscript> fallbacks) matches it.
    ========================================================= */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,14 +28,14 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SITE_ORIGIN = 'https://agcm-knust-technical.vercel.app';
 const SPRITE = 'assets/icons/ui-v1.svg';
 // The downloadable patch sheet embeds its own stylesheet (opened from disk, no CSP there).
-const STYLE_ELEMENT_ALLOWED = { 'js/portal/main.js': 1 };
+const STYLE_ELEMENT_ALLOWED = { 'js/portal/modules/rig-patch.js': 1 };
 
 const errors = [];
 const notes = [];
 const read = rel => fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
 const exists = rel => { try { return fs.statSync(path.join(ROOT_DIR, rel)).isFile(); } catch { return false; } };
 const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.github', '.claude', '.vscode', '.idea', 'scripts', 'backend', 'docs']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.github', '.claude', '.vscode', '.idea', 'scripts', 'docs']);
 function walk(dir = '', out = []) {
   for (const e of fs.readdirSync(path.join(ROOT_DIR, dir), { withFileTypes: true })) {
     const rel = dir ? `${dir}/${e.name}` : e.name;
@@ -236,6 +238,28 @@ for (const f of SCRIPTS) cspLint(f, stripJsComments(read(f)), 'js');
     for (const s of sheets) if (!precache.includes(`'${s}'`)) errors.push(`sw.js: OFFLINE_HTML stylesheet ${s} is not in PRECACHE, so the offline page would be unstyled`);
     if (/<style[\s>]/i.test(html) || /\sstyle\s*=/.test(html) || /<script/i.test(html)) errors.push('sw.js: OFFLINE_HTML must not contain <style>, style="" or <script>');
     if (errors.length === before) notes.push(`sw.js offline page: ${sheets.join(', ')} (precached), no inline style or script`);
+  }
+}
+
+// ── 6. Contact email: one source (data/site.js), matching literal fallbacks in the pages ──
+{
+  const before = errors.length;
+  const m = read('data/site.js').match(/contactEmail:\s*"([^"]+)"/);
+  if (!m) errors.push('data/site.js: SITE.contactEmail not found');
+  else {
+    const email = m[1];
+    for (const f of SCRIPTS) {
+      if (f === 'data/site.js') continue;
+      const src = read(f);
+      if (src.includes(email)) errors.push(`${f}:${lineOf(src, src.indexOf(email))}: spells out the contact email; import SITE.contactEmail from data/site.js instead`);
+    }
+    for (const f of PAGES) {
+      const src = read(f);
+      for (const x of src.matchAll(/mailto:([^"'?\s<>`$]+)/g)) {
+        if (x[1] !== email) errors.push(`${f}:${lineOf(src, x.index)}: mailto:${x[1]} differs from SITE.contactEmail (${email})`);
+      }
+    }
+    if (errors.length === before) notes.push(`contact email: only data/site.js spells it out; every mailto: in the pages matches it`);
   }
 }
 
