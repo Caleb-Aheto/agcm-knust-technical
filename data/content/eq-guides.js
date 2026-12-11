@@ -463,11 +463,15 @@ const MATRIX_ZONES_TEMPLATE = [
 export const TEMPLATES = { CHANNELS: CHANNELS_TEMPLATE, BEFORE_AFTER_DATA: BEFORE_AFTER_DATA_TEMPLATE, MATRIX_ZONES: MATRIX_ZONES_TEMPLATE };
 
 export function buildContent(rig) {
-  const presets = resolveContent(SOURCE, CHANNELS_TEMPLATE, rig, { numericKeys: ['chNum', 'defaultSnakePort'] });
+  // A guide entry is only kept for a channel key this rig has, and only when every placeholder in it
+  // resolves (a custom rig that renamed or removed that channel gets the portal's plain channel entry).
+  const keys = new Set(rig.channels.map(c => c.key));
+  const template = Object.fromEntries(Object.entries(CHANNELS_TEMPLATE).filter(([key]) => keys.has(key)));
+  const presets = resolveContent(SOURCE, template, rig, { numericKeys: ['chNum', 'defaultSnakePort'], dropFailedEntries: true });
   const CHANNELS = {};
   for (const [key, preset] of Object.entries(presets)) {
     const eq = rig.eqPresets[key];
-    if (!eq) console.warn(`[AGCM tokens] ${SOURCE}: rig "${rig.id}" has no eqPresets.${key}`);
+    if (!eq && rig.builtIn !== false) console.warn(`[AGCM tokens] ${SOURCE}: rig "${rig.id}" has no eqPresets.${key}`);
     CHANNELS[key] = eq
       ? { ...preset, hpf: eq.hpf, problemFreq: eq.problemFreq, problemGain: eq.problemGain, eq: eq.eq.map(b => ({ ...b })) }
       : preset;

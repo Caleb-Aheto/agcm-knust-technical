@@ -15,6 +15,8 @@
    • Text fields may use {ch:…} {port:…} {bus:…} {out:…} {dca:…} tokens (see js/rig/tokens.js);
      deriveRig resolves them, so a renumbered rig never shows stale numbers.
    • channels[].key is the saved-state / EQ-preset key (legacy ids — keep them stable).
+   • channels[].tape mirrors the stage colour-tape standard (data/content/defaults.js MIC_COLOR_CODES).
+   • This preset is read-only in the portal: the Rig Editor duplicates it before any edit.
    • Keep docs/database-schema-blueprint.sql's hardware_faults seed and docs/ARCHITECTURE.md's
      fault-bypass rules in sync with faults (scripts/check-data.mjs enforces it).
    ========================================================= */
@@ -70,17 +72,17 @@ export const AGCM_DEFAULT_RIG = {
     { ch: 14, id: 'trumpet', key: 'ch14', name: 'Trumpet', mic: 'Dynamic Brass Mic', port: 14, hpf: '140 Hz', pol: '0°', gateKey: 'Exp -40dB', bus: 'Band Bus (Pan R30)', defaultOn: true, group: 'Band, Horns & Loops' },
     { ch: 15, id: 'loops', key: 'ch30', name: 'Loops / Stems', mic: 'Audio Interface / DI', port: 15, hpf: '40 Hz', pol: '0°', gateKey: 'OFF', bus: '{bus:subs} Subs + Main L/R', defaultOn: true, group: 'Band, Horns & Loops' },
     { ch: 16, id: 'pastor', key: 'ch19', name: 'Pastor', mic: 'Wireless Headset/Handheld', port: 16, hpf: '125 Hz', pol: '0°', gateKey: 'Soft Exp 2:1', bus: '{dca:speech} (100% Dry)', defaultOn: true, group: 'Pastor, Playback & Open' },
-    { ch: 17, id: 'lead-vocal', key: 'lv', name: 'Lead Vocal', mic: 'Primary SM58 / Beta 58A', port: 17, hpf: '80 Hz', pol: '0°', gateKey: 'Soft Exp 2:1', bus: 'Main L/R + Hall FX', defaultOn: true, group: 'Lead & BVs' },
+    { ch: 17, id: 'lead-vocal', key: 'lv', name: 'Lead Vocal', mic: 'Primary SM58 / Beta 58A', port: 17, hpf: '80 Hz', pol: '0°', gateKey: 'Soft Exp 2:1', bus: 'Main L/R + Hall FX', defaultOn: true, group: 'Lead & BVs', tape: 'red' },
     { ch: 18, id: 'open-18', key: 'ch18', name: 'Open (Port {port:open-18} Broken)', mic: 'Leave Ch {ch:open-18} Open', port: 18, hpf: 'OPEN', pol: '—', gateKey: 'Port {port:open-18} BROKEN', bus: 'Unassigned / Open', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },
     { ch: 19, id: 'open-19', key: 'ch20', name: 'Open (Port {port:open-19} Broken)', mic: 'Leave Ch {ch:open-19} Open', port: 19, hpf: 'OPEN', pol: '—', gateKey: 'Port {port:open-19} BROKEN', bus: 'Unassigned / Open', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },
     { ch: 20, id: 'open-20', key: 'ch21', name: 'Open (Port {port:open-20} Broken)', mic: 'Leave Ch {ch:open-20} Open', port: 20, hpf: 'OPEN', pol: '—', gateKey: 'Port {port:open-20} BROKEN', bus: 'Unassigned / Open', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },
     { ch: 21, id: 'open-21', key: 'ch23', name: 'Open (Port {port:open-21} Broken)', mic: 'Leave Ch {ch:open-21} Open', port: 21, hpf: 'OPEN', pol: '—', gateKey: 'Port {port:open-21} BROKEN', bus: 'Unassigned / Open', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },
-    { ch: 22, id: 'bv1', key: 'bv1', name: 'BV 1 (Soprano)', mic: 'Cardioid Dynamic', port: 22, hpf: '135 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (L25)', defaultOn: true, group: 'Lead & BVs' },
-    { ch: 23, id: 'bv2', key: 'ch24', name: 'BV 2 (Soprano)', mic: 'Cardioid Dynamic', port: 23, hpf: '135 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (R25)', defaultOn: true, group: 'Lead & BVs' },
-    { ch: 24, id: 'bv3', key: 'ch15', name: 'BV 3 (Alto)', mic: 'Cardioid Dynamic', port: 24, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (L35)', defaultOn: true, group: 'Lead & BVs' },
-    { ch: 25, id: 'bv4', key: 'ch25', name: 'BV 4 (Alto)', mic: 'Cardioid Dynamic', port: 25, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (R35)', defaultOn: true, group: 'Lead & BVs' },
-    { ch: 26, id: 'bv5', key: 'bv3', name: 'BV 5 (Tenor)', mic: 'Cardioid Dynamic (+6dB)', port: 26, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-38dB)', bus: '{dca:bv} + {bus:bv-mon} (L15)', defaultOn: true, group: 'Lead & BVs' },
-    { ch: 27, id: 'bv6', key: 'bv4', name: 'BV 6 (Tenor)', mic: 'Cardioid Dynamic', port: 27, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-38dB)', bus: '{dca:bv} + {bus:bv-mon} (R15)', defaultOn: true, group: 'Lead & BVs' },
+    { ch: 22, id: 'bv1', key: 'bv1', name: 'BV 1 (Soprano)', mic: 'Cardioid Dynamic', port: 22, hpf: '135 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (L25)', defaultOn: true, group: 'Lead & BVs', tape: 'blue' },
+    { ch: 23, id: 'bv2', key: 'ch24', name: 'BV 2 (Soprano)', mic: 'Cardioid Dynamic', port: 23, hpf: '135 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (R25)', defaultOn: true, group: 'Lead & BVs', tape: 'blue' },
+    { ch: 24, id: 'bv3', key: 'ch15', name: 'BV 3 (Alto)', mic: 'Cardioid Dynamic', port: 24, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (L35)', defaultOn: true, group: 'Lead & BVs', tape: 'green' },
+    { ch: 25, id: 'bv4', key: 'ch25', name: 'BV 4 (Alto)', mic: 'Cardioid Dynamic', port: 25, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-36dB)', bus: '{dca:bv} + {bus:bv-mon} (R35)', defaultOn: true, group: 'Lead & BVs', tape: 'green' },
+    { ch: 26, id: 'bv5', key: 'bv3', name: 'BV 5 (Tenor)', mic: 'Cardioid Dynamic (+6dB)', port: 26, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-38dB)', bus: '{dca:bv} + {bus:bv-mon} (L15)', defaultOn: true, group: 'Lead & BVs', tape: 'yellow' },
+    { ch: 27, id: 'bv6', key: 'bv4', name: 'BV 6 (Tenor)', mic: 'Cardioid Dynamic', port: 27, hpf: '130 Hz', pol: '0°', gateKey: 'Exp 3:1 (-38dB)', bus: '{dca:bv} + {bus:bv-mon} (R15)', defaultOn: true, group: 'Lead & BVs', tape: 'purple' },
     { ch: 28, id: 'spare', key: 'ch26', name: 'Open (Port {port:spare} Spare)', mic: 'Spare Healthy Port {port:spare}', port: 28, hpf: '100 Hz', pol: '0°', gateKey: 'Open / Spare', bus: 'Assignable Spare', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },
     { ch: 29, id: 'open-29', key: 'ch27', name: 'Open (Ch {ch:open-29})', mic: 'Port {port:playback} Soft-Patched → Ch {ch:playback}', port: null, hpf: 'OPEN', pol: '—', gateKey: 'Open', bus: 'Unassigned / Open', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },
     { ch: 30, id: 'open-30', key: 'ch29', name: 'Open (Port {port:open-30} Broken)', mic: 'Leave Ch {ch:open-30} Open', port: 30, hpf: 'OPEN', pol: '—', gateKey: 'Port {port:open-30} BROKEN', bus: 'Unassigned / Open', defaultOn: false, openSlot: true, group: 'Pastor, Playback & Open' },

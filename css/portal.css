@@ -851,6 +851,72 @@ html[data-theme=dark] .port-card--dead .port-card__badge { background: #881337; 
 html[data-theme=dark] .import-errors { border-color: #7f1d1d; background: rgba(127, 29, 29, .25); color: #fecaca; }
 
 /* =========================================================
+   RIG & PATCH — active-rig bar and Rig Editor (js/portal/rig-editor.js)
+   ========================================================= */
+.rig-bar { display: flex; flex-direction: column; gap: 14px; }
+.rig-bar__main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.rig-bar .cluster { flex-wrap: wrap; }
+.rig-select { width: auto; min-width: min(100%, 18rem); max-width: 100%; font-weight: 700; }
+.rig-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--gold-bdr); background: var(--gold-bg); color: var(--text-main); }
+.rig-banner p { flex: 1 1 22rem; margin: 0; }
+.re-confirm { padding: 8px 12px; border-radius: 10px; border: 1px solid #fca5a5; background: #fef2f2; color: #991b1b; max-width: 46rem; }
+html[data-theme=dark] .re-confirm { border-color: #7f1d1d; background: rgba(127, 29, 29, .25); color: #fecaca; }
+.re-danger { border: 1px solid rgba(185, 28, 28, .35); color: #b91c1c; background: transparent; }
+.re-danger:hover { background: rgba(185, 28, 28, .08); }
+html[data-theme=dark] .re-danger { color: #fda4af; border-color: rgba(253, 164, 175, .4); }
+.re-danger-solid { color: #fff; background: #b91c1c; }
+.re-danger-solid:hover { background: #991b1b; }
+.re-tabs { flex-wrap: wrap; gap: 6px; }
+.re-section { padding-top: 4px; }
+.re-fieldset { min-width: 0; margin: 0; padding: 14px 16px 16px; border: 1px solid var(--border-light); border-radius: 14px; }
+.re-fieldset > legend { padding: 0 6px; }
+.re-fieldset > :not(legend) ~ :not(legend) { margin-top: 12px; }
+.re-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); gap: 10px 12px; }
+.re-grid--3 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.re-span { grid-column: 1 / -1; }
+.re-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.re-label { font-size: .6875rem; line-height: 1rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--text-muted); }
+.re-field .dept-input, .re-table .dept-input { padding: 7px 10px; font-size: .8125rem; }
+.re-check { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+.re-check input { width: 16px; height: 16px; accent-color: var(--blue); }
+.re-chip { padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-secondary); font-size: .75rem; font-weight: 600; line-height: 1rem; cursor: pointer; transition: background .15s var(--ease), border-color .15s var(--ease); }
+.re-chip:hover { border-color: var(--blue); }
+.re-chip.is-on { color: #fff; background: var(--blue); border-color: var(--blue); }
+.re-chip--port { min-width: 2.6rem; font-variant-numeric: tabular-nums; text-align: center; }
+.re-chip--dead.is-on { background: #be123c; border-color: #be123c; }
+.re-port-grid, .re-chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.re-chip-grid .re-chip { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-ch-list { display: flex; flex-direction: column; gap: 6px; }
+.re-ch { border: 1px solid var(--border-light); border-radius: 12px; background: var(--bg-surface); }
+.re-ch[open] { border-color: var(--border-strong); box-shadow: var(--shadow-card); }
+.re-ch__sum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.re-ch__sum::-webkit-details-marker { display: none; }
+.re-ch__sum::before { content: '▸'; color: var(--text-muted); transition: transform .15s var(--ease); }
+.re-ch[open] > .re-ch__sum::before { transform: rotate(90deg); }
+.re-ch__num { font-weight: 800; color: var(--blue-ink); font-size: .8125rem; }
+.re-ch__name { font-weight: 700; color: var(--text-main); font-size: .875rem; }
+.re-ch__meta { font-size: .75rem; margin-left: auto; }
+.re-ch__body { display: flex; flex-direction: column; gap: 12px; padding: 4px 14px 14px; border-top: 1px solid var(--border-light); }
+.re-ch__body > .re-grid { padding-top: 10px; }
+.re-ch__actions { padding-top: 4px; flex-wrap: wrap; }
+.re-tape { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .25); }
+.re-tape--red { background: #dc2626; } .re-tape--blue { background: #2563eb; } .re-tape--green { background: #16a34a; }
+.re-tape--yellow { background: #facc15; } .re-tape--orange { background: #f97316; } .re-tape--purple { background: #9333ea; }
+.re-tape--white { background: #fff; } .re-tape--black { background: #111; }
+.re-table td { vertical-align: middle; padding: 6px 8px; }
+.re-table th { padding: 8px; font-size: .6875rem; text-transform: uppercase; color: var(--text-muted); }
+.re-table td.re-td-num { width: 5.5rem; }
+.re-tpl-meta { align-self: end; justify-content: flex-end; }
+.re-notes summary { cursor: pointer; }
+.re-notes ul { margin: 8px 0 0; padding-left: 1.2rem; list-style: disc; }
+.re-notes li { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .re-ch__meta { margin-left: 0; flex-basis: 100%; }
+  .rig-bar__main > .cluster { width: 100%; }
+}
+@media print { #rig-manager { display: none !important; } }
+
+/* =========================================================
    PRINT / SAVE PDF — Patch sheet & service cue sheet
    "Print / Save PDF" buttons set <html data-print="patch|cues"> (js/portal.js) and clear it on afterprint.
    Without data-print (Ctrl+P) only the active module prints, exactly as it is on screen minus chrome.

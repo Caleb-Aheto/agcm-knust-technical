@@ -6,14 +6,18 @@
    rig it was migrated from (every channel, port, bus, output, DCA and fault), schema rejections,
    deriveRig() fault/port derivation (default rig and edited rigs), the {token} resolver, the
    data/hardware.js compatibility layer, and zero unresolved placeholders / zero hard-coded rig
-   numbers in every content module, for the default rig and for an edited one.
+   numbers in every content module, for the default rig and for an edited one; custom rigs that drop or
+   rename default channels/buses (clean fallbacks, no warning floods); and the pure rig-editor operations
+   (js/rig/editor.js) keeping presets valid and cross-references consistent.
    ========================================================= */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AGCM_DEFAULT_RIG } from '../data/rigs/agcm-default.js';
 import { validateRig, assertValidRig, RigValidationError, RIG_SCHEMA, RIG_SCHEMA_VERSION } from '../js/rig/schema.js';
 import { deriveRig, channelById, isPatchable } from '../js/rig/derive.js';
-import { resolveTokens, resolveDeep, findUnresolved, formatRanges } from '../js/rig/tokens.js';
+import { resolveTokens, resolveDeep, resolveTemplate, reportTokenIssues, findUnresolved, formatRanges, TOKEN_FALLBACK } from '../js/rig/tokens.js';
+import * as Ed from '../js/rig/editor.js';
+import { savedPresetProblems } from '../js/rig/presets.js';
 import * as HW from '../data/hardware.js';
 import * as checklists from '../data/content/checklists.js';
 import * as strategies from '../data/content/strategies.js';
@@ -36,10 +40,11 @@ const HARD_CODED = /\b(?:Ch|Ports?|Analog|Fader)\s+\d|\bMIX\s+\d|\bOut(?:put)?s?
 
 /* Console output captured while running fn (for "no warnings" assertions). */
 function captureWarnings(fn) {
-  const warnings = [];
-  const real = console.warn;
+  const warnings = [], debug = [];
+  const [realWarn, realDebug] = [console.warn, console.debug];
   console.warn = (...a) => warnings.push(a.join(' '));
-  try { return { result: fn(), warnings }; } finally { console.warn = real; }
+  console.debug = (...a) => debug.push(a.join(' '));
+  try { return { result: fn(), warnings, debug }; } finally { console.warn = realWarn; console.debug = realDebug; }
 }
 
 const R = deriveRig(AGCM_DEFAULT_RIG);
@@ -368,4 +373,211 @@ test('mic colour-tape content follows the rig', () => {
   assert.equal(lv.where, 'Port 17 • Ch 17');
   const rig = deriveRig(edit(p => { p.channels.find(c => c.id === 'lead-vocal').port = 28; p.channels.find(c => c.id === 'spare').port = 17; }));
   assert.equal(defaults.buildContent(rig).MIC_COLOR_CODES.find(m => m.id === 'lv').where, 'Port 28 • Ch 17');
+});
+
+// ───────────────────────── Custom rigs: graceful token fallbacks (Batch 5) ─────────────────────────
+
+/* A saved (editable) rig built with the editor operations: Lead Vocal, BV 1 and the subs bus are gone. */
+const customPreset = () => {
+  let p = { ...structuredClone(AGCM_DEFAULT_RIG), id: 'custom-rig', name: 'Custom Rig', builtIn: false };
+  p = Ed.removeChannel(p, 'lead-vocal');
+  p = Ed.removeChannel(p, 'bv1');
+  p = Ed.removeBus(p, 'subs');
+  return p;
+};
+
+test('custom rig without lead-vocal / bv1 / subs: every content module renders with no raw tokens and no warnings', () => {
+  const preset = customPreset();
+  assert.deepEqual(savedPresetProblems(preset), [], 'editor removals leave a valid saved preset');
+  const rig = deriveRig(preset);
+  assert.equal(rig.builtIn, false);
+  for (const [file, mod] of Object.entries(CONTENT)) {
+    const { result: built, warnings, debug } = captureWarnings(() => mod.buildContent(rig));
+    assert.deepEqual(warnings, [], `${file}: a custom rig must not flood console.warn`);
+    assert.ok(debug.length <= 6, `${file}: at most one quiet summary per content block (${debug.length})`);
+    assert.deepEqual(findUnresolved(built), [], `${file}: unresolved placeholders on a custom rig`);
+    const raw = strings(built).filter(t => /\{(ch|port|bus|out|dca|fault|rig):/.test(t));
+    assert.deepEqual(raw, [], `${file}: raw {token} text reached the page`);
+  }
+  // Lines about the missing channels are left out rather than printed half-resolved.
+  const phases = checklists.buildContent(rig).CHECKLIST_PHASES;
+  assert.ok(phases.length > 0 && phases.every(p => p.items.length > 0), 'empty checklist phases are dropped');
+  const eq = eqGuides.buildContent(rig).CHANNELS;
+  assert.ok(!('lv' in eq) && !('bv1' in eq), 'EQ cards only for channels the rig has');
+  assert.ok(Object.keys(eq).length > 0);
+  const tape = defaults.buildContent(rig).MIC_COLOR_CODES;
+  assert.ok(!tape.some(t => t.id === 'lv'), 'the Lead Vocal tape card goes with its channel');
+  assert.deepEqual(strings(tape).filter(t => t.includes(TOKEN_FALLBACK + ' ')), [], 'no dangling fallbacks inside tape cards');
+});
+
+test('token issues: loud per-issue warnings for a built-in rig, one quiet summary for a custom rig', () => {
+  const issues = [{ token: '{ch:ghost}', where: 'a', reason: 'unknown channel "ghost"' }, { token: '{port:ghost}', where: 'b', reason: 'unknown channel "ghost"' }];
+  const builtIn = captureWarnings(() => reportTokenIssues('test.js', issues, R));
+  assert.equal(builtIn.warnings.length, 2, 'built-in: one console.warn per issue (a bug in shipped content)');
+  const custom = captureWarnings(() => reportTokenIssues('test.js', issues, { id: 'mine', builtIn: false }));
+  assert.deepEqual([custom.warnings.length, custom.debug.length], [0, 1], 'custom: one console.debug summary');
+  const quiet = captureWarnings(() => resolveTemplate({ a: 'Lead on {ch:ghost}' }, R));
+  assert.deepEqual([quiet.warnings, quiet.debug], [[], []], 'resolveTemplate itself never logs');
+  // Derived rig text falls back to "—" and the broken placeholder becomes a rig note.
+  const rig = deriveRig(edit(p => { p.id = 'x-rig'; p.builtIn = false; p.channels[0].name = 'Kick ({port:ghost})'; }));
+  assert.equal(rig.channels[0].name, `Kick (${TOKEN_FALLBACK})`);
+  assert.ok(rig.warnings.some(w => /ghost/.test(w)));
+});
+
+test('resolveTemplate: drops failing array entries and lines, keeps map entries with a fallback', () => {
+  const rig = R;
+  const { value, issues, failedKeys } = resolveTemplate({
+    list: ['Patch {ch:lead-vocal}', 'Patch {ch:ghost}', { title: 'ok', text: 'on {port:ghost}' }],
+    lines: 'Line one {ch:lead-vocal}\nLine two {ch:ghost}\nLine three',
+    map: { keep: 'Port {port:ghost}' }
+  }, rig);
+  assert.deepEqual(value.list, ['Patch 17'], 'array entries with a miss (strings or objects) are omitted');
+  assert.equal(value.lines, 'Line one 17\nLine three', 'only the failing line of a multi-line string goes');
+  assert.equal(value.map.keep, `Port ${TOKEN_FALLBACK}`, 'object entries outside arrays keep a clean fallback');
+  assert.ok(issues.length >= 3);
+  assert.ok(Array.isArray(failedKeys));
+  const dropped = resolveTemplate({ a: 'Ch {ch:ghost}', b: 'Ch {ch:lead-vocal}' }, rig, { dropFailedEntries: true });
+  assert.deepEqual(Object.keys(dropped.value), ['b'], 'dropFailedEntries removes failing top-level entries');
+});
+
+test('schema + derive: shortLabel, phantom, tape, sends and dead outputs', () => {
+  const bad = (fn, prefix) => assert.ok(validateRig(edit(fn)).some(e => e.startsWith(prefix)), prefix);
+  bad(p => { p.channels[0].shortLabel = 'x'.repeat(13); }, 'channels[0].shortLabel:');
+  bad(p => { p.channels[0].phantom = 'yes'; }, 'channels[0].phantom:');
+  bad(p => { p.channels[0].tape = 'pink'; }, 'channels[0].tape:');
+  bad(p => { p.channels[0].sends = ['nope']; }, 'channels[0].sends');
+  bad(p => { p.channels[0].sends = ['subs', 'subs']; }, 'channels[0].sends');
+  bad(p => { p.faults.deadOutputs = ['Z']; }, 'faults.deadOutputs');
+  const rig = deriveRig(edit(p => {
+    Object.assign(p.channels[0], { shortLabel: 'KIK', phantom: true, sends: ['band-mon'] });
+    const subsOut = p.outputs.find(o => o.id === 'subs').port;
+    p.faults.deadOutputs = [subsOut];
+  }));
+  const kick = rig.channels[0];
+  assert.deepEqual([kick.shortLabel, kick.phantom, kick.sends], ['KIK', true, ['band-mon']]);
+  assert.equal(R.channels[0].shortLabel, null);
+  assert.equal(R.channels.find(c => c.id === 'lead-vocal').tape, 'red');
+  const subs = rig.buses.find(b => b.id === 'subs');
+  assert.notEqual(subs.status, 'ACTIVE', 'a bus feeding a dead output is not ACTIVE');
+  assert.ok(rig.warnings.some(w => /marked dead/.test(w)));
+  assert.ok(rig.outputs.find(o => o.id === 'subs').dead);
+  assert.equal(R.faults.deadOutputText, 'none');
+});
+
+// ───────────────────────── Rig editor operations (js/rig/editor.js) ─────────────────────────
+
+const editable = () => ({ ...structuredClone(AGCM_DEFAULT_RIG), id: 'edit-rig', name: 'Edit Rig', builtIn: false });
+
+test('editor: operations never mutate their input and every result is a valid saved preset', () => {
+  const p0 = editable();
+  const frozen = JSON.stringify(p0);
+  let p = p0;
+  const steps = [
+    q => Ed.setConsoleField(q, 'name', 'Dining Hall Desk'),
+    q => Ed.setEqBands(q, 6),
+    q => Ed.setBrokenFaders(q, '3, 5-6'),
+    q => Ed.setStageboxField(q, 'brand', 'Snake Co'),
+    q => Ed.toggleDeadInput(q, 18),
+    q => Ed.toggleDeadOutput(q, 'G'),
+    q => Ed.addChannel(q, { afterId: 'kick-in', name: 'Kick Sub' }).preset,
+    q => Ed.moveChannel(q, 'playback', -3),
+    q => Ed.updateChannel(q, 'snare-top', 'shortLabel', 'SN TOP'),
+    q => Ed.updateChannel(q, 'snare-top', 'tape', 'yellow'),
+    q => Ed.updateChannel(q, 'snare-top', 'phantom', true),
+    q => Ed.toggleChannelSend(q, 'snare-top', 'band-mon'),
+    q => Ed.toggleDcaChannel(q, 'speech', 'snare-top'),
+    q => Ed.addBus(q).preset,
+    q => Ed.setBusFaulty(q, 'open', true),
+    q => Ed.addDca(q).preset,
+    q => Ed.addCrewRole(q, 'Stage Manager').preset,
+    q => Ed.addPatchPreset(q, 'Youth Night').preset,
+    q => Ed.removeChannel(q, 'bv6')
+  ];
+  for (const [i, step] of steps.entries()) {
+    p = step(p);
+    assert.deepEqual(savedPresetProblems(p), [], `step ${i + 1} left a valid preset`);
+  }
+  assert.equal(JSON.stringify(p0), frozen, 'the original preset is untouched');
+  assert.deepEqual(p.channels.map(c => c.ch), range(1, p.channels.length), 'channels stay numbered 1..N');
+  assert.equal(p.console.channelCount, p.channels.length);
+  assert.equal(p.console.eqBands, 6);
+  assert.deepEqual(p.console.brokenFaders ?? p.faults.brokenFaders, [3, 5, 6]);
+  const derived = deriveRig(p);
+  assert.equal(derived.channels.find(c => c.id === 'snare-top').shortLabel, 'SN TOP');
+});
+
+test('editor: removing a channel cleans DCAs, templates, its EQ preset and the rescue channel', () => {
+  const p0 = editable();
+  const key = p0.channels.find(c => c.id === 'bv1').key;
+  const p = Ed.removeChannel(p0, 'bv1');
+  assert.ok(!p.channels.some(c => c.id === 'bv1'));
+  assert.ok(p.dcas.every(d => !d.channels.includes('bv1')));
+  assert.ok(Object.values(p.patchPresets).every(pp => !(pp.channels || []).includes('bv1')));
+  assert.ok(!p.eqPresets || !(key in p.eqPresets));
+  assert.notEqual(p.console.rescueChannel, 'bv1');
+  assert.deepEqual(savedPresetProblems(p), []);
+  assert.throws(() => Ed.removeChannel(p, 'ghost'), Ed.RigEditError);
+  let one = p;
+  while (one.channels.length > 1) one = Ed.removeChannel(one, one.channels.at(-1).id);
+  assert.throws(() => Ed.removeChannel(one, one.channels[0].id), /at least one channel/);
+});
+
+test('editor: ports swap, local inputs, new channels take a free healthy port', () => {
+  const p0 = editable();
+  const p = Ed.updateChannel(p0, 'lead-vocal', 'port', 22);
+  assert.equal(p.channels.find(c => c.id === 'lead-vocal').port, 22);
+  assert.equal(p.channels.find(c => c.id === 'bv1').port, 17, 'taking a used port swaps the two channels');
+  const local = Ed.updateChannel(p0, 'kick-in', 'port', 'local');
+  assert.equal(local.channels.find(c => c.id === 'kick-in').port, null);
+  assert.throws(() => Ed.updateChannel(p0, 'kick-in', 'port', 99), Ed.RigEditError);
+  const freed = Ed.removeChannel(p0, 'lead-vocal');
+  const { preset, id } = Ed.addChannel(freed);
+  assert.equal(preset.channels.find(c => c.id === id).port, 17, 'the first free port that is not dead');
+  assert.ok(!p0.faults.deadInputs.includes(17));
+  assert.deepEqual(savedPresetProblems(preset), []);
+});
+
+test('editor: removing a bus unhooks outputs, faults, sends and the sub bus', () => {
+  let p = editable();
+  p = Ed.toggleChannelSend(p, 'kick-in', 'subs');
+  p = Ed.setBusFaulty(p, 'subs', true);
+  p = Ed.removeBus(p, 'subs');
+  assert.ok(!p.buses.some(b => b.id === 'subs'));
+  assert.ok(!p.faults.faultyBuses.includes('subs'));
+  assert.ok(p.channels.every(c => !(c.sends || []).includes('subs')));
+  assert.notEqual(p.console.subBus, 'subs');
+  assert.deepEqual(savedPresetProblems(p), []);
+});
+
+test('editor: resizing the stagebox and relabelling outputs moves what used the old ports', () => {
+  const p0 = editable();
+  const small = Ed.setInputCount(p0, 16);
+  assert.ok(small.channels.every(c => c.port == null || c.port <= 16));
+  assert.equal(small.channels.find(c => c.id === 'lead-vocal').port, null, 'channels past the end become local');
+  assert.ok(small.faults.deadInputs.every(n => n <= 16));
+  assert.deepEqual(savedPresetProblems(small), []);
+  const dead = Ed.toggleDeadOutput(p0, 'C');
+  const relabelled = Ed.setOutputPorts(dead, '1, 2, 3, 4, 5, 6, 7, 8');
+  assert.deepEqual(relabelled.stagebox.outputPorts, ['1', '2', '3', '4', '5', '6', '7', '8']);
+  assert.deepEqual(relabelled.faults.deadOutputs, ['3'], 'the dead flag follows its output');
+  assert.equal(relabelled.outputs.find(o => o.id === 'subs').port, '3');
+  const fewer = Ed.setOutputPorts(p0, 'A, B');
+  assert.ok(fewer.outputs.every(o => ['A', 'B'].includes(o.port)), 'outputs on removed labels are dropped');
+  assert.deepEqual(savedPresetProblems(fewer), []);
+  assert.throws(() => Ed.setOutputPorts(p0, ' , '), Ed.RigEditError);
+});
+
+test('editor: ids and template keys are unique and never reused', () => {
+  let p = editable();
+  const a = Ed.addChannel(p); p = a.preset;
+  const b = Ed.addChannel(p); p = b.preset;
+  assert.notEqual(a.id, b.id);
+  assert.equal(new Set(p.channels.map(c => c.id)).size, p.channels.length);
+  assert.equal(new Set(p.channels.map(c => c.key)).size, p.channels.length);
+  p = Ed.addPatchPreset(Ed.addPatchPreset(p, 'Youth Night').preset, 'Youth Night').preset;
+  const keys = Object.keys(p.patchPresets);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(Ed.slugify('  Lead Vocal 2! '), 'lead-vocal-2');
+  assert.equal(Ed.uniqueId('kick-in', new Set(['kick-in', 'kick-in-2'])), 'kick-in-3');
+  assert.deepEqual(Ed.parseNumberList('1, 3-5, 3', 1, 32), [1, 3, 4, 5]);
 });

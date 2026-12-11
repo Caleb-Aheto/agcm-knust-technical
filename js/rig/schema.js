@@ -7,9 +7,14 @@
      schema 'agcm-rig' · schemaVersion 1 · id (slug) · name · builtIn
      console   { short, name, model, full, channelCount, busPrefix, sceneSlot, eqBands? (1–8, default 4), rescueChannel?, subBus? }
      stagebox  { brand, spec, inputCount, outputPorts[] }
-     faults    { deadInputs[] (port numbers), brokenFaders[] (fader numbers), faultyBuses[] (bus ids) }
-     channels  [{ ch, id, key, name, mic, port|null, homePort?, hpf, pol, gateKey, bus, defaultOn, openSlot?, group? }] — exactly 1..channelCount
-               (group: free-text label the portal's channel filter groups by, e.g. 'Drums')
+     faults    { deadInputs[] (port numbers), brokenFaders[] (fader numbers), faultyBuses[] (bus ids),
+                 deadOutputs?[] (stagebox output port labels) }
+     channels  [{ ch, id, key, name, mic, port|null, homePort?, hpf, pol, gateKey, bus, defaultOn, openSlot?, group?,
+                  shortLabel?, phantom?, tape?, sends?[] }] — exactly 1..channelCount
+               (group: free-text label the portal's channel filter groups by, e.g. 'Drums';
+                port null = no stagebox port: a console local input or an open slot;
+                shortLabel: scribble-strip name, at most 12 characters; phantom: +48V on;
+                tape: stage colour-tape colour, one of TAPE_COLORS; sends: bus ids the channel feeds)
      buses     [{ id, mix, name, note }]
      outputs   [{ id, port, name, bus|null, consoleOut? (required when bus is null), role }]
      dcas      [{ id, name, channels[] (channel ids) }]
@@ -25,6 +30,9 @@ export const RIG_SCHEMA_VERSION = 1;
 // Parametric EQ bands per channel strip when console.eqBands is left out (the portal draws this many).
 export const DEFAULT_EQ_BANDS = 4;
 export const MAX_EQ_BANDS = 8;
+export const SHORT_LABEL_MAX = 12;
+// Stage colour-tape colours a channel can carry (the Gear module draws a card per taped channel).
+export const TAPE_COLORS = Object.freeze(['red', 'blue', 'green', 'yellow', 'orange', 'purple', 'white', 'black']);
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const KEY_RE = /^[A-Za-z_$][\w$]*$/;
@@ -116,6 +124,16 @@ export function validateRig(rig) {
       if ('openSlot' in c && c.openSlot !== true) err(`${p}.openSlot`, 'must be true or left out');
       if (c.openSlot && c.defaultOn) err(`${p}.defaultOn`, 'an open slot cannot be on by default');
       if ('group' in c && !(isStr(c.group) && c.group.length <= 40)) err(`${p}.group`, 'must be non-empty text (at most 40 characters) or left out');
+      if ('shortLabel' in c && !(isStr(c.shortLabel) && c.shortLabel.length <= SHORT_LABEL_MAX)) err(`${p}.shortLabel`, `must be non-empty text (at most ${SHORT_LABEL_MAX} characters) or left out`);
+      if ('phantom' in c && typeof c.phantom !== 'boolean') err(`${p}.phantom`, 'must be true or false or left out');
+      if ('tape' in c && !TAPE_COLORS.includes(c.tape)) err(`${p}.tape`, `must be one of ${TAPE_COLORS.join(', ')} or left out`);
+      if ('sends' in c) {
+        if (!Array.isArray(c.sends)) err(`${p}.sends`, 'must be a list of bus ids or left out');
+        else {
+          c.sends.forEach((id, j) => { if (!busIds.has(id)) err(`${p}.sends[${j}]`, `unknown bus "${id}"`); });
+          unique(c.sends, `${p}.sends`, 'bus');
+        }
+      }
     });
     unique(rig.channels.map(c => c?.id), 'channels', 'id');
     unique(rig.channels.map(c => c?.key), 'channels', 'key');
@@ -138,6 +156,10 @@ export function validateRig(rig) {
     if (list(f.faultyBuses, 'faults.faultyBuses')) {
       f.faultyBuses.forEach((id, i) => { if (!busIds.has(id)) err(`faults.faultyBuses[${i}]`, `unknown bus "${id}"`); });
       unique(f.faultyBuses, 'faults.faultyBuses', 'bus');
+    }
+    if ('deadOutputs' in f && list(f.deadOutputs, 'faults.deadOutputs')) {
+      f.deadOutputs.forEach((port, i) => { if (!outputPorts.includes(port)) err(`faults.deadOutputs[${i}]`, `must be one of stagebox.outputPorts (${outputPorts.join(', ')})`); });
+      unique(f.deadOutputs, 'faults.deadOutputs', 'port');
     }
   }
 

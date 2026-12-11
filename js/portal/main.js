@@ -9,7 +9,7 @@
    and fault on the page comes from the ACTIVE rig (PortalState → js/rig/presets.js → deriveRig) and the
    content built for it (data/content/* buildContent(rig)). Nothing here hard-codes a channel count or
    numbering. applyActiveRig() / renderRigViews() redraw the rig-dependent parts whenever the active rig
-   changes (another tab saved, a backup was restored, and later the Rig Editor).
+   changes (another tab saved, a backup was restored, or the Rig Editor saved an edit — js/portal/rig-editor.js).
    ========================================================= */
 import '../site.js'; // shared header/footer, theme, toast, offline indicator — runs first
 import { html, rawHTML, icon, downloadBlob, toast, store, applyStyleVars } from '../core.js';
@@ -25,6 +25,7 @@ import { buildContent as buildSopContent } from '../../data/content/sops.js';
 import { LIMITS, STRATEGY_CATS, BACKUP_SCHEMA_VERSION, clipText } from './schema.js';
 import { validateBackup } from './migrate.js';
 import { PortalState } from './state.js';
+import { createRigEditor } from './rig-editor.js';
 
 const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared seed data
 const pad2 = n => String(n).padStart(2, '0');
@@ -186,8 +187,20 @@ const pad2 = n => String(n).padStart(2, '0');
     }
     portalState.onExternalChange(applyExternalChange);
 
+    /* The Rig & Patch module switched, duplicated, renamed, deleted, imported or edited a rig in THIS tab
+       (no 'storage' event fires here): re-derive the active rig and redraw what depends on it. */
+    let rigEditor = null;
+    function applyRigChange() {
+      const rigChanged = loadActiveRig();
+      readSavedState();
+      if (rigChanged) renderRigViews();
+      else if (rigEditor) rigEditor.render();
+      rerenderSavedState();
+    }
+
     /* Everything drawn from the active rig itself (not from saved data). Run on load and after a rig change. */
     function renderRigViews() {
+      if (rigEditor) rigEditor.render();
       hydratePortalConfigDOM();
       renderChannelGroupFilter();
       renderChannelSelector();
@@ -674,6 +687,10 @@ const pad2 = n => String(n).padStart(2, '0');
     function renderMicColorCodes() {
       const grid = document.getElementById('mic-color-grid');
       if (!grid) return;
+      if (!content.MIC_COLOR_CODES.length) {
+        grid.innerHTML = html`<p class="caption text-mut">No colour-tape cards for this rig. Give channels a tape colour in the Rig Editor (Rig &amp; Patch) to list them here.</p>`;
+        return;
+      }
       grid.innerHTML = html`${content.MIC_COLOR_CODES.map(m => {
         const [card, badge] = TAPE_TONES[m.tone] || TAPE_TONES.blue;
         return html`
@@ -1387,19 +1404,23 @@ ${outLines.join('\n')}`;
       closeStrategyModal(); renderStrategies(); showToast('Added strategy to Vault!');
     }
 
-    function toggleGearStatus(idx) {
+    /* Cycle one gear item's status, found by its stable id (never by list position: another tab or a
+       restore can reorder or shorten the list between render and click). */
+    function toggleGearStatus(gearId) {
       const states = ['Healthy', 'Needs Attention', 'Faulty / Bypassed'];
-      gearInventory[idx].status = states[(states.indexOf(gearInventory[idx].status) + 1) % states.length];
+      const item = gearInventory.find(g => g.id === gearId);
+      if (!item) { renderGearInventory(); return; }
+      item.status = states[(states.indexOf(item.status) + 1) % states.length];
       portalState.set('gearInventory', gearInventory);
       renderGearInventory();
-      showToast(`${gearInventory[idx].id} status updated`);
+      showToast(`${item.id} status updated`);
     }
     function renderGearInventory() {
       const tbody = document.getElementById('gear-inventory-body');
       if (!tbody) return;
-      tbody.innerHTML = html`${gearInventory.map((g, idx) => {
+      tbody.innerHTML = html`${gearInventory.map(g => {
         const pill = g.status === 'Healthy' ? 'state-ok' : (g.status === 'Needs Attention' ? 'state-warn' : 'state-danger');
-        return html`<tr><td class="caption-bold tone-blue">${g.id}</td><td class="emph text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec cell-wide">${g.note}</td><td><button data-action="toggle-gear-status" data-arg="${idx}" class="status-btn ${pill}">${g.status}</button></td></tr>`;
+        return html`<tr><td class="caption-bold tone-blue">${g.id}</td><td class="emph text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec cell-wide">${g.note}</td><td><button type="button" data-action="toggle-gear-status" data-arg="${g.id}" class="status-btn ${pill}">${g.status}</button></td></tr>`;
       })}`;
     }
 
@@ -2155,7 +2176,7 @@ ${outLines.join('\n')}`;
           case 'download-doc': downloadDeptDoc(arg); break;
           case 'cycle-cue': cycleCueStatus(arg); break;
           case 'remove-cue': removeCue(arg); break;
-          case 'toggle-gear-status': toggleGearStatus(parseInt(arg, 10)); break;
+          case 'toggle-gear-status': toggleGearStatus(arg); break;
         }
       });
 
@@ -2203,6 +2224,7 @@ ${outLines.join('\n')}`;
 
     window.addEventListener('DOMContentLoaded', () => {
       bindPortalDelegatedEvents();
+      rigEditor = createRigEditor({ portalState, getRig: () => rig, onRigChange: applyRigChange, toast: showToast });
       renderRigViews(); // config text, channel groups/buttons, EQ rack, colour codes, snake grid, reference lab
       syncPortalGateUI();
       restoreMasteringSim();

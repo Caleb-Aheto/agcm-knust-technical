@@ -9,7 +9,8 @@
      crew roleIds, backup-before-write, failed writes, partial/corrupt v1 data);
    • multi-tab saves, multi-rig state isolation and rig-bounded validation;
    • restoring JSON backups (legacy v0, v1 and v2) and the export round-trip;
-   • rig preset files: export/import, strict validation, id/name auto-suffixing, built-in protection.
+   • rig preset files: export/import, strict validation, id/name auto-suffixing, built-in protection;
+   • rig editor saves: renaming, and editor operations saved over a preset keeping its per-rig state.
    ========================================================= */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +25,7 @@ import {
   parseRigPresetFile, importRigPreset, saveRigPreset, deleteRigPreset, duplicateRigPreset, setActiveRig, listRigPresets
 } from '../js/rig/presets.js';
 import { validateRig } from '../js/rig/schema.js';
+import * as Ed from '../js/rig/editor.js';
 import { AGCM_DEFAULT_RIG } from '../data/rigs/agcm-default.js';
 import { DEFAULT_EVENTS } from '../data/content/defaults.js';
 import { CHECKLIST_PHASES } from '../data/content/checklists.js';
@@ -822,4 +824,59 @@ test('PortalState rig import persists, survives reload and refuses invalid files
   assert.equal(bad.stored, false);
   assert.deepEqual(st.writes, []);
   assert.ok(SECTION_KEYS.indexOf('rigs') < SECTION_KEYS.indexOf('rigState') && SECTION_KEYS.indexOf('rigState') < SECTION_KEYS.indexOf('eventsList'), 'rigs validate first');
+});
+
+// ───────────────────────── Rig editor saves (Batch 5) ─────────────────────────
+
+test('rename: saved rigs only, unique names (case-insensitive), id and per-rig state unchanged, survives reload', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  assert.ok(ps.saveRigPreset(miniRig()).ok);
+  assert.ok(ps.saveRigPreset(miniRig('other-rig', 'Other Rig')).ok);
+  ps.setActiveRig('mini-rig');
+  ps.set('selectedServiceChannels', [1, 2]);
+  assert.equal(ps.renameRigPreset(DEFAULT_RIG_ID, 'Mine').ok, false, 'built-in rigs cannot be renamed');
+  assert.equal(ps.renameRigPreset('ghost', 'Mine').ok, false);
+  assert.equal(ps.renameRigPreset('mini-rig', '   ').ok, false);
+  assert.equal(ps.renameRigPreset('mini-rig', 'x'.repeat(121)).ok, false);
+  assert.match(ps.renameRigPreset('mini-rig', 'other rig').errors[0], /already called/);
+  assert.match(ps.renameRigPreset('mini-rig', AGCM_DEFAULT_RIG.name.toUpperCase()).errors[0], /already called/, 'built-in names are taken too');
+  st.writes = [];
+  const r = ps.renameRigPreset('mini-rig', '  Dining Hall Rig  ');
+  assert.equal(r.ok, true);
+  assert.equal(r.preset.name, 'Dining Hall Rig', 'trimmed');
+  assert.ok(st.writes.length > 0);
+  assert.equal(ps.renameRigPreset('mini-rig', 'dining hall rig').ok, true, 'a rig may change the case of its own name');
+  const reloaded = new PortalState(st, opts); reloaded.load();
+  assert.equal(reloaded.activeRigId(), 'mini-rig', 'the id never changes');
+  assert.equal(reloaded.listRigs().find(x => x.id === 'mini-rig').name, 'dining hall rig');
+  assert.deepEqual(reloaded.get('selectedServiceChannels'), [1, 2], 'patch selection is kept');
+});
+
+test('editor saves: moving and removing channels keeps selections and EQ edits keyed by channel id', () => {
+  const st = new FakeStorage();
+  const ps = new PortalState(st, opts); ps.load();
+  assert.ok(ps.saveRigPreset(miniRig()).ok);
+  ps.setActiveRig('mini-rig');
+  const base = clone(AGCM_DEFAULT_RIG);
+  const keyOf = id => base.channels.find(c => c.id === id).key;
+  ps.set('selectedServiceChannels', [1, 2, 3]);                           // kick-in, kick-out, snare-top
+  ps.set('channelEqOverrides', { [keyOf('snare-top')]: EQ(120) });
+  const current = () => clone(ps.doc.rigs.presets['mini-rig']);
+  // Move Kick In below Kick Out: the ids follow the channels, so the selection is the same three channels.
+  assert.ok(ps.saveRigPreset(Ed.moveChannel(current(), 'kick-in', 1), { overwrite: true }).ok);
+  assert.deepEqual(st.json(STATE_KEY).rigState['mini-rig'].selectedChannels, ['kick-in', 'kick-out', 'snare-top']);
+  assert.deepEqual([...ps.get('selectedServiceChannels')].sort((a, b) => a - b), [1, 2, 3]);
+  // Remove Kick Out: Snare Top is now Ch 2 and keeps its EQ edit.
+  assert.ok(ps.saveRigPreset(Ed.removeChannel(current(), 'kick-out'), { overwrite: true }).ok);
+  assert.deepEqual([...ps.get('selectedServiceChannels')].sort((a, b) => a - b), [1, 2]);
+  assert.deepEqual(ps.get('channelEqOverrides'), { [keyOf('snare-top')]: EQ(120) });
+  assert.equal(ps.activeRig().channels.find(c => c.id === 'snare-top').ch, 2);
+  // The built-in rig's own state is never touched by edits to a saved copy.
+  assert.equal(ps.getRigState(DEFAULT_RIG_ID).selectedChannels, undefined);
+  // An invalid edit is refused and nothing is written.
+  st.writes = [];
+  const broken = current(); broken.channels[0].name = '';
+  assert.equal(ps.saveRigPreset(broken, { overwrite: true }).ok, false);
+  assert.deepEqual(st.writes, []);
 });

@@ -146,6 +146,21 @@ export function deleteRigPreset(rigs, id) {
   return { ok: true, rigs: withPresets(rigs, presets, active), errors: [], warnings: [] };
 }
 
+/* Rename a saved preset (its id — the key rigState and plans use — never changes). The name must be
+   non-empty and not taken by another rig (case-insensitive). Built-ins cannot be renamed. */
+export function renameRigPreset(rigs, id, name) {
+  if (isBuiltInRigId(id)) return refuse(rigs, `"${id}" is a built-in rig and cannot be renamed; duplicate it first`);
+  const presets = savedPresets(rigs);
+  if (!has(presets, id)) return refuse(rigs, `unknown saved rig "${id}"`);
+  const clean = typeof name === 'string' ? name.trim() : '';
+  if (!clean) return refuse(rigs, 'name: must be non-empty text');
+  if (clean.length > RIG_NAME_MAX) return refuse(rigs, `name: must be at most ${RIG_NAME_MAX} characters`);
+  const others = listRigPresets(rigs).filter(p => p.id !== id).map(p => String(p.name).trim().toLowerCase());
+  if (others.includes(clean.toLowerCase())) return refuse(rigs, `name: another rig is already called "${clean}"`);
+  presets[id] = { ...clone(presets[id]), name: clean };
+  return { ok: true, rigs: withPresets(rigs, presets), preset: presets[id], errors: [], warnings: [] };
+}
+
 export function setActiveRig(rigs, id) {
   if (!rigIdExists(rigs, id)) return refuse(rigs, `unknown rig "${id}"`);
   return { ok: true, rigs: withPresets(rigs, savedPresets(rigs), id), errors: [], warnings: [] };

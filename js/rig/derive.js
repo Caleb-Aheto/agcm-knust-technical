@@ -8,12 +8,16 @@
      open console channels, direct-run and soft-patch summaries, broken fader / faulty bus text;
    • bus labels ("MIX 1"), bus → output routing, output consoleOut labels, DCA channel numbers,
      patch presets as channel numbers, channel groups (channelGroups) and console.eqBands (default 4);
-   • every {token} in the preset's own text (channels, buses, outputs, EQ presets) resolved.
+   • every {token} in the preset's own text (channels, buses, outputs, EQ presets) resolved; a token
+     naming something the rig no longer has (a custom rig removed that channel) reads TOKEN_FALLBACK
+     ("—") and is listed in warnings;
+   • optional channel extras normalized (phantom false, tape / shortLabel null, sends [] + sendLabels)
+     and dead stagebox outputs (faults.deadOutputs): the output is flagged dead and its bus is OPEN.
    The result is deep-frozen. Problems that do not make the rig invalid (a working input on a dead
    port, a faulty bus that still feeds an output) are returned in `warnings`, never thrown.
    ========================================================= */
 import { assertValidRig, DEFAULT_EQ_BANDS } from './schema.js';
-import { formatRanges, resolveTokens, resolveDeep, findUnresolved } from './tokens.js';
+import { formatRanges, resolveTokens, resolveDeep, findUnresolved, TOKEN_FALLBACK } from './tokens.js';
 
 export { formatRanges };
 
@@ -38,7 +42,10 @@ export function deriveRig(preset) {
 
   // ── Channels: live patch ──
   const channels = p.channels.map(c => {
-    const out = { ...c, homePort: c.homePort ?? c.port, naturalPort: c.port, blockedPort: null, rerouted: false, openSlot: !!c.openSlot };
+    const out = {
+      ...c, homePort: c.homePort ?? c.port, naturalPort: c.port, blockedPort: null, rerouted: false, openSlot: !!c.openSlot,
+      shortLabel: c.shortLabel || null, phantom: !!c.phantom, tape: c.tape || null, sends: [...(c.sends || [])]
+    };
     if (c.port != null && deadSet.has(c.port)) {
       out.port = null;
       out.blockedPort = c.port;
@@ -55,25 +62,29 @@ export function deriveRig(preset) {
   // ── Buses and outputs ──
   const prefix = p.console.busPrefix;
   const faultyBusSet = new Set(p.faults.faultyBuses);
+  const deadOutputs = p.stagebox.outputPorts.filter(port => (p.faults.deadOutputs || []).includes(port));
+  const deadOutputSet = new Set(deadOutputs);
   const outputByBus = new Map(p.outputs.filter(o => o.bus).map(o => [o.bus, o]));
   const buses = p.buses.map(b => {
     const o = outputByBus.get(b.id) || null;
     const faulty = faultyBusSet.has(b.id);
     if (faulty && o) warnings.push(`${prefix} ${b.mix} is listed as faulty but still feeds Output ${o.port}.`);
+    if (o && deadOutputSet.has(o.port)) warnings.push(`${prefix} ${b.mix} feeds Output ${o.port}, which is marked dead.`);
     return {
       ...b,
       label: `${prefix} ${b.mix}`,
       faulty,
       output: o ? o.id : null,
       outputPort: o ? o.port : null,
-      status: !faulty && o ? 'ACTIVE' : 'OPEN'
+      status: !faulty && o && !deadOutputSet.has(o.port) ? 'ACTIVE' : 'OPEN'
     };
   });
   const busById = new Map(buses.map(b => [b.id, b]));
   const outputs = p.outputs.map(o => {
     const b = o.bus ? busById.get(o.bus) : null;
-    return { ...o, busLabel: b ? b.label : null, consoleOut: b ? `${b.label} - ${b.name}` : o.consoleOut };
+    return { ...o, dead: deadOutputSet.has(o.port), busLabel: b ? b.label : null, consoleOut: b ? `${b.label} - ${b.name}` : o.consoleOut };
   });
+  channels.forEach(c => { c.sendLabels = c.sends.map(id => busById.get(id)).filter(Boolean).map(b => `${b.label} ${b.name}`); });
   buses.forEach(b => {
     const o = b.output ? outputs.find(x => x.id === b.output) : null;
     b.snakeOut = o ? `Output ${o.port} - ${o.name}` : 'Unassigned (Open)';
@@ -118,13 +129,14 @@ export function deriveRig(preset) {
   // ── Resolve the preset's own text now that numbers are known ──
   // (Token lookups only need channel ids/ports, buses, outputs, DCAs, pa and venues.)
   const issues = [];
-  channels.forEach(c => ['name', 'mic', 'hpf', 'pol', 'gateKey', 'bus'].forEach(k => { c[k] = resolveTokens(c[k], rig, issues, `channels.${c.id}.${k}`); }));
-  buses.forEach(b => { b.note = resolveTokens(b.note, rig, issues, `buses.${b.id}.note`); });
+  const F = TOKEN_FALLBACK;
+  channels.forEach(c => ['name', 'mic', 'hpf', 'pol', 'gateKey', 'bus'].forEach(k => { c[k] = resolveTokens(c[k], rig, issues, `channels.${c.id}.${k}`, F); }));
+  buses.forEach(b => { b.note = resolveTokens(b.note, rig, issues, `buses.${b.id}.note`, F); });
   outputs.forEach(o => {
-    o.role = resolveTokens(o.role, rig, issues, `outputs.${o.id}.role`);
-    o.consoleOut = resolveTokens(o.consoleOut, rig, issues, `outputs.${o.id}.consoleOut`);
+    o.role = resolveTokens(o.role, rig, issues, `outputs.${o.id}.role`, F);
+    o.consoleOut = resolveTokens(o.consoleOut, rig, issues, `outputs.${o.id}.consoleOut`, F);
   });
-  rig.eqPresets = resolveDeep(p.eqPresets, rig, { issues, where: 'eqPresets' });
+  rig.eqPresets = resolveDeep(p.eqPresets, rig, { issues, where: 'eqPresets', fallback: F });
   if (p.console.rescueChannel) rig.console = { ...rig.console, rescueCh: chById.get(p.console.rescueChannel).ch };
 
   // ── Stagebox input map ──
@@ -166,7 +178,9 @@ export function deriveRig(preset) {
     faultyBuses: faultyBuses.map(b => b.id),
     faultyBusText: faultyBuses.map(b => b.label).join(', ') || 'none',
     healthyCountText: String(healthy.length),
-    deadCountText: String(dead.length)
+    deadCountText: String(dead.length),
+    deadOutputs,
+    deadOutputText: deadOutputs.join(', ') || 'none'
   };
 
   // ── Channel groups (the portal's channel filter), in rig order; ungrouped channels go under 'Other' ──

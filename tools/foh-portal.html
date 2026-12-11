@@ -58,6 +58,8 @@
   <link rel="modulepreload" href="/js/portal/schema.js">
   <link rel="modulepreload" href="/js/portal/migrate.js">
   <link rel="modulepreload" href="/js/portal/state.js">
+  <link rel="modulepreload" href="/js/rig/editor.js">
+  <link rel="modulepreload" href="/js/portal/rig-editor.js">
   <link rel="modulepreload" href="/js/portal/main.js">
 </head>
 <body data-steady-nav>
@@ -845,8 +847,8 @@
       <section id="view-patch" role="tabpanel" aria-labelledby="tab-btn-patch" class="portal-view">
         <div class="view-head">
           <div>
-            <span class="eyebrow tone-blue">Analog Snake &amp; Console Routing</span>
-            <h2 class="view-title text-main">AudioLink &amp; Console Patch</h2>
+            <span class="eyebrow tone-blue">Rig, Snake &amp; Console Routing</span>
+            <h2 class="view-title text-main">Rig &amp; Patch</h2>
             <p class="text-sec view-lede" data-cfg-html="true" data-cfg-tpl="Full Physical {snakeBrand} {snakeSpec} Patch List (Inputs <strong>{inputRange}</strong>, Broken: <strong>{deadPortRanges}</strong>; Outputs <strong>{outputRange}</strong>) and Console Patch List (Inputs <strong>{channelRange}</strong>; Outputs <strong>{busRange}</strong>).">
               Full physical stagebox patch list and console patch list.
             </p>
@@ -856,11 +858,14 @@
           </button>
         </div>
 
-        <!-- PHYSICAL AUDIOLINK PATCH LIST (INPUTS 1-32 & OUTPUTS A-H) -->
+        <!-- ACTIVE RIG BAR + RIG EDITOR (rendered by js/portal/rig-editor.js) -->
+        <div id="rig-manager" class="stack-4"></div>
+
+        <!-- PHYSICAL STAGEBOX PATCH LIST (INPUTS & OUTPUTS OF THE ACTIVE RIG) -->
         <div class="dept-card stack-6">
           <div class="panel-bar">
             <div>
-              <span class="eyebrow tone-blue">Physical AudioLink Patch List</span>
+              <span class="eyebrow tone-blue" data-cfg-tpl="Physical {snakeBrand} Patch List">Physical Stagebox Patch List</span>
               <h3 class="card-title-kicked text-main" data-cfg-tpl="{snakeBrand} {snakeSpec} Inputs (Ports {inputRangePadded}) & Outputs ({outputRange})">Stagebox Inputs &amp; Outputs</h3>
             </div>
             <div class="legend-row">
@@ -1231,6 +1236,24 @@
       <div class="actions-end">
         <button type="button" data-action="close-import-modal" class="modal-btn btn-subtle">Cancel</button>
         <button type="button" data-action="confirm-import-json" class="modal-btn is-on">Restore State</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-rig-import" class="portal-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-rig-import-title">
+    <div class="dept-card modal-panel-wide">
+      <div class="row-between">
+        <h3 id="modal-rig-import-title" class="card-title text-main">Import Rig Preset JSON</h3>
+        <button type="button" data-re-modal="close" class="modal-x text-mut portal-modal-close" aria-label="Close rig import dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
+      </div>
+      <p class="caption-relaxed text-sec">Paste an exported rig file (format "agcm-rig") or choose one. It is checked in full first; it is saved as a new editable preset and never overwrites an existing rig (a taken name or id gets a suffix).</p>
+      <label for="rig-import-file" class="field-label text-mut">Rig file (.json)</label>
+      <input id="rig-import-file" type="file" accept=".json,application/json" class="dept-input input-block" />
+      <label for="rig-import-text" class="sr-only">Rig preset JSON</label>
+      <textarea id="rig-import-text" rows="6" maxlength="500000" placeholder="…or paste the rig JSON here" class="dept-input import-textarea"></textarea>
+      <div id="rig-import-errors" class="import-errors" role="alert" hidden></div>
+      <div class="actions-end">
+        <button type="button" data-re-modal="close" class="modal-btn btn-subtle">Cancel</button>
+        <button type="button" data-re-modal="confirm" class="modal-btn is-on">Import Rig</button>
       </div>
     </div>
   </div>

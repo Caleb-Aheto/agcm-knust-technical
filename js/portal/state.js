@@ -181,6 +181,7 @@ export class PortalState {
   setActiveRig(rigId) { return this._commitRigs(Presets.setActiveRig(this._latestRigs(), rigId)); }
   saveRigPreset(preset, opts) { return this._commitRigs(Presets.saveRigPreset(this._latestRigs(), preset, opts)); }
   duplicateRigPreset(sourceId, opts) { return this._commitRigs(Presets.duplicateRigPreset(this._latestRigs(), sourceId, opts)); }
+  renameRigPreset(rigId, name) { return this._commitRigs(Presets.renameRigPreset(this._latestRigs(), rigId, name)); }
   importRigPreset(input) { return this._commitRigs(Presets.importRigPreset(this._latestRigs(), input)); }
   exportRigPreset(rigId) { return Presets.rigPresetFileText(this.doc.rigs, rigId, { now: this.now }); }
   /* Delete a saved rig: its rigState goes too, and plans built for it move to the default rig. */

@@ -16,7 +16,11 @@
      {fault:deadPorts}      → 18–21, 30–32  (see FAULT_TOKENS)
      {rig:pa.dsp.short}     → DX2496      dotted path into the derived rig; arrays join with ", "
                                           (|bullets joins with "\n- " to continue a markdown list)
-   A token that cannot be resolved is left in place and reported, never silently dropped.
+   resolveTokens / resolveDeep leave a token that cannot be resolved in place and report it.
+   Content modules use resolveContent (resolveTemplate), which degrades gracefully on a custom rig that
+   renamed or removed a channel / bus / output the shared content mentions: the list item or markdown
+   line naming it is omitted, anything else shows TOKEN_FALLBACK — never a raw "{ch:…}" string — and
+   the misses are reported once per source (a warning only on a built-in rig, where a miss is a bug).
    ========================================================= */
 
 /* Sorted numbers → "1–17, 22–27". */
@@ -49,7 +53,8 @@ export const FAULT_TOKENS = Object.freeze({
   brokenFader: 'brokenFaderText',
   faultyBus: 'faultyBusText',
   healthyCount: 'healthyCountText',
-  deadCount: 'deadCountText'
+  deadCount: 'deadCountText',
+  deadOutputs: 'deadOutputText'
 });
 
 class TokenError extends Error {}
@@ -162,9 +167,9 @@ function resolveOne(rig, type, ref, fmt) {
   }
 }
 
-/* Resolve every token in one string. Unresolvable tokens stay as written; each one is pushed to
-   `issues` (when given) as { token, reason, where }. */
-export function resolveTokens(text, rig, issues = null, where = '') {
+/* Resolve every token in one string. Unresolvable tokens stay as written (or, when `fallback` is a
+   string, are replaced by it); each one is pushed to `issues` (when given) as { token, reason, where }. */
+export function resolveTokens(text, rig, issues = null, where = '', fallback = null) {
   if (typeof text !== 'string' || !text.includes('{')) return text;
   return text.replace(TOKEN_RE, (token, type, ref, fmt) => {
     try {
@@ -172,18 +177,19 @@ export function resolveTokens(text, rig, issues = null, where = '') {
     } catch (e) {
       if (!(e instanceof TokenError)) throw e;
       if (issues) issues.push({ token, reason: e.message, where });
-      return token;
+      return typeof fallback === 'string' ? fallback : token;
     }
   });
 }
 
 /* Deep copy of `value` with every string resolved. Keys listed in opts.numericKeys hold numbers in
-   the output: a string there that is exactly one token becomes a Number (e.g. chNum: '{ch:bass}' → 9). */
-export function resolveDeep(value, rig, { issues = null, numericKeys = [], where = '' } = {}) {
+   the output: a string there that is exactly one token becomes a Number (e.g. chNum: '{ch:bass}' → 9).
+   fallback: as resolveTokens (text put in place of an unresolvable token; default: leave it visible). */
+export function resolveDeep(value, rig, { issues = null, numericKeys = [], where = '', fallback = null } = {}) {
   const numeric = new Set(numericKeys);
   const walk = (v, path, key) => {
     if (typeof v === 'string') {
-      const out = resolveTokens(v, rig, issues, path);
+      const out = resolveTokens(v, rig, issues, path, fallback);
       if (numeric.has(key) && out !== v && /^\d+$/.test(out)) return Number(out);
       return out;
     }
@@ -210,15 +216,93 @@ export function findUnresolved(value, path = '') {
   return found;
 }
 
-/* Console report for content modules: one warning per unresolved token. */
-export function reportTokenIssues(source, issues) {
+/* Text shown in place of a token that a (custom) rig cannot resolve, when the text holding it is kept. */
+export const TOKEN_FALLBACK = '—';
+
+/* Console report for content modules. On a built-in rig every unresolved token is a content bug, so each
+   one is a warning. On a custom rig a missing channel / bus / output is expected (the engineer renamed or
+   removed it): one quiet debug line per source, never a warning flood. */
+export function reportTokenIssues(source, issues, rig = null) {
+  if (!issues.length) return;
+  if (rig && rig.builtIn === false) {
+    const refs = [...new Set(issues.map(i => i.token))];
+    console.debug(`[AGCM tokens] ${source}: rig "${rig.id}" has no match for ${refs.length} placeholder(s) (${refs.slice(0, 6).join(', ')}${refs.length > 6 ? ', …' : ''}); those lines were omitted or show "${TOKEN_FALLBACK}".`);
+    return;
+  }
   issues.forEach(i => console.warn(`[AGCM tokens] ${source}: ${i.where ? i.where + ': ' : ''}${i.token} — ${i.reason}`));
 }
 
-/* Resolve a content template against a rig and warn (once, with its source) about anything left. */
-export function resolveContent(source, template, rig, opts = {}) {
+/* Deep copy of a content template, with graceful fallbacks for tokens the rig cannot resolve:
+   • a list item (array element) holding an unresolvable token is OMITTED — a checklist item, cue, gear
+     entry, colour-tape card or strategy about a channel this rig does not have is simply not shown;
+   • a multi-line text (a markdown SOP) loses only the LINES holding one;
+   • anywhere else (a title outside any list, a top-level map entry) the token becomes TOKEN_FALLBACK,
+     or the whole entry is dropped when opts.dropFailedEntries is set (maps keyed by channel).
+   numericKeys: as resolveDeep (a key whose value is exactly one token becomes a Number).
+   Returns { value, issues, failedKeys } — failedKeys: the top-level keys / indexes that had a miss. */
+export function resolveTemplate(template, rig, { numericKeys = [], dropFailedEntries = false, where = '' } = {}) {
+  const numeric = new Set(numericKeys);
   const issues = [];
-  const out = resolveDeep(template, rig, { ...opts, issues });
-  reportTokenIssues(source, issues);
-  return out;
+  const failedKeys = [];
+  const walk = (v, path, key) => {
+    if (typeof v === 'string') {
+      if (!v.includes('{')) return { v, failed: false };
+      if (v.includes('\n')) {
+        // Markdown: drop only the lines that name something this rig does not have.
+        const kept = [];
+        v.split('\n').forEach(line => {
+          const before = issues.length;
+          const out = resolveTokens(line, rig, issues, path, TOKEN_FALLBACK);
+          if (issues.length === before) kept.push(out);
+        });
+        return { v: kept.join('\n'), failed: false };
+      }
+      const before = issues.length;
+      const out = resolveTokens(v, rig, issues, path, TOKEN_FALLBACK);
+      if (issues.length > before) return { v: out, failed: true };
+      if (numeric.has(key) && out !== v && /^\d+$/.test(out)) return { v: Number(out), failed: false };
+      return { v: out, failed: false };
+    }
+    if (Array.isArray(v)) {
+      const out = [];
+      v.forEach((x, i) => { const r = walk(x, `${path}[${i}]`, key); if (!r.failed) out.push(r.v); });
+      return { v: out, failed: false };
+    }
+    if (v && typeof v === 'object') {
+      const o = {};
+      let failed = false;
+      for (const [k, x] of Object.entries(v)) {
+        const r = walk(x, path ? `${path}.${k}` : k, k);
+        o[k] = r.v;
+        if (r.failed) failed = true;
+      }
+      return { v: o, failed };
+    }
+    return { v, failed: false };
+  };
+  // Top level: each entry of a map (or item of a list) is walked on its own, so a miss in one entry
+  // never takes the others with it.
+  let value;
+  if (Array.isArray(template)) {
+    value = [];
+    template.forEach((x, i) => { const r = walk(x, `${where}[${i}]`, null); if (r.failed) failedKeys.push(i); else value.push(r.v); });
+  } else if (template && typeof template === 'object') {
+    value = {};
+    for (const [k, x] of Object.entries(template)) {
+      const r = walk(x, where ? `${where}.${k}` : k, k);
+      if (r.failed) failedKeys.push(k);
+      if (!(r.failed && dropFailedEntries)) value[k] = r.v;
+    }
+  } else {
+    value = walk(template, where, null).v;
+  }
+  return { value, issues, failedKeys };
+}
+
+/* Resolve a content template against a rig (fallbacks: see resolveTemplate) and report, once with its
+   source, anything the rig could not resolve. */
+export function resolveContent(source, template, rig, opts = {}) {
+  const { value, issues } = resolveTemplate(template, rig, opts);
+  reportTokenIssues(source, issues, rig);
+  return value;
 }

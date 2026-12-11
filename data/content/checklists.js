@@ -83,7 +83,8 @@ export const TEMPLATES = { CHECKLIST_PHASES: CHECKLIST_PHASES_TEMPLATE, RECORDIN
 
 export function buildContent(rig) {
   return {
-    CHECKLIST_PHASES: resolveContent('data/content/checklists.js', CHECKLIST_PHASES_TEMPLATE, rig),
+    // A custom rig can leave a phase with no items (every item named a channel the rig does not have).
+    CHECKLIST_PHASES: resolveContent('data/content/checklists.js', CHECKLIST_PHASES_TEMPLATE, rig).filter(p => p.items.length),
     RECORDING_CHECKLIST: resolveContent('data/content/checklists.js', RECORDING_CHECKLIST_TEMPLATE, rig)
   };
 }

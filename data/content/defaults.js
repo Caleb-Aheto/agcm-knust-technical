@@ -81,6 +81,38 @@ const MIC_COLOR_CODES_TEMPLATE = [
 
 export const TEMPLATES = { DEFAULT_EVENTS: DEFAULT_EVENTS_TEMPLATE, DEFAULT_GEAR: DEFAULT_GEAR_TEMPLATE, MIC_COLOR_CODES: MIC_COLOR_CODES_TEMPLATE };
 
+// Card accent for a channel's tape colour (channels[].tape, js/rig/schema.js TAPE_COLORS).
+const TAPE_TONE = { red: 'danger', blue: 'blue', green: 'ok', yellow: 'warn', orange: 'warn', purple: 'purple', white: 'blue', black: 'blue' };
+// Channel ids each standard card is about ("{port:bv1..bv2}" → bv1, bv2 and the run between).
+function cardChannelIds(card, rig) {
+  const ids = new Set();
+  const order = rig.channels.map(c => c.id);
+  for (const [, ref] of `${card.where} ${card.body}`.matchAll(/\{(?:ch|port):([^{}|\s]+)(?:\|[^{}\s]+)?\}/g)) {
+    if (ref.includes('..')) {
+      const [a, b] = ref.split('..').map(id => order.indexOf(id));
+      if (a !== -1 && b >= a) order.slice(a, b + 1).forEach(id => ids.add(id));
+    } else ref.split(',').forEach(id => ids.add(id));
+  }
+  return ids;
+}
+
+/* Colour-tape cards: the department standard (cards for channels this rig lacks are omitted), plus one
+   card per channel with a tape colour set in the rig that no standard card already covers. */
+function micColorCodes(rig) {
+  const covered = new Set();
+  const standard = resolveContent(SOURCE, MIC_COLOR_CODES_TEMPLATE, rig);
+  MIC_COLOR_CODES_TEMPLATE.forEach(card => { if (standard.some(s => s.id === card.id)) cardChannelIds(card, rig).forEach(id => covered.add(id)); });
+  const extra = rig.channels.filter(c => c.tape && !covered.has(c.id)).map(c => ({
+    id: `tape-${c.id}`,
+    tape: `${c.tape.toUpperCase()} TAPE`,
+    tone: TAPE_TONE[c.tape] || 'blue',
+    where: c.port != null ? `Port ${c.port} • Ch ${c.ch}` : `Ch ${c.ch}`,
+    title: c.name,
+    body: `${c.mic}${c.port != null ? ` on Port ${c.port}` : ''} → Console Ch ${c.ch}.${c.phantom ? ' +48V phantom ON.' : ''}`
+  }));
+  return [...standard, ...extra];
+}
+
 export function buildContent(rig) {
   const gear = resolveContent(SOURCE, DEFAULT_GEAR_TEMPLATE, rig);
   const snakeStatus = rig.faults.deadPorts.length ? 'Needs Attention' : 'Healthy';
@@ -89,7 +121,7 @@ export function buildContent(rig) {
     DEFAULT_CREW_ROLES: rig.crewRoles.map(r => ({ roleId: r.id, role: r.role, person: r.person })),
     DEFAULT_EVENTS: resolveContent(SOURCE, DEFAULT_EVENTS_TEMPLATE, rig).map(e => ({ ...e, rigId: rig.id })),
     DEFAULT_GEAR: gear,
-    MIC_COLOR_CODES: resolveContent(SOURCE, MIC_COLOR_CODES_TEMPLATE, rig)
+    MIC_COLOR_CODES: micColorCodes(rig)
   };
 }
 
