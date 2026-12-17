@@ -22,7 +22,7 @@
    never caches them, so a rig change is picked up by the next render.
    ========================================================= */
 import '../site.js'; // shared header/footer, theme, toast, offline indicator — runs first
-import { html, icon, toast, store } from '../core.js';
+import { html, icon, toast, store, copyText, openDialog, closeDialog, trackDialog } from '../core.js';
 import { APP_VERSION } from '../version.js';
 import { PORTAL_MODULES, PORTAL_MODULE_IDS, portalModule, resolvePortalRoute } from '../../data/modules.js';
 import { SITE } from '../../data/site.js';
@@ -190,12 +190,59 @@ function renderModuleNav() {
   }
   const railKicker = document.querySelector('[data-render="portal-module-count"]');
   if (railKicker) railKicker.textContent = `${PORTAL_MODULES.length} Workspace Tools`;
-  // In-page section jump bars of the merged modules (Recording & Mastering, Reference).
+  // In-page section navigation of the merged modules. A container with role="tablist" (Reference) gets
+  // WAI-ARIA sub-tabs that show one section at a time; any other (Recording & Mastering) a jump bar.
   document.querySelectorAll('[data-render="section-jump"]').forEach(bar => {
     const mod = portalModule(bar.getAttribute('data-module'));
     if (!mod || !mod.sections.length) { bar.innerHTML = ''; return; }
+    if (bar.getAttribute('role') === 'tablist') {
+      bar.innerHTML = String(html`${mod.sections.map((s, i) => html`<button type="button" role="tab" id="subtab-${s.id}" aria-controls="${s.id}" aria-selected="${i === 0 ? 'true' : 'false'}" tabindex="${i === 0 ? '0' : '-1'}" data-action="jump-section" data-arg="${s.id}" class="subtab">${s.label}</button>`)}`);
+      mod.sections.forEach(s => {
+        const panel = byId(s.id);
+        if (!panel) return;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', 'subtab-' + s.id);
+        panel.classList.add('subtab-panel');
+      });
+      showSubtab(mod.sections[0].id);
+      bar.addEventListener('keydown', onSubtabKey);
+      return;
+    }
     bar.innerHTML = String(html`<span class="filter-label text-mut">Jump to:</span>${mod.sections.map(s => html`<button type="button" data-action="jump-section" data-arg="${s.id}" class="seg-btn btn-subtle">${s.label}</button>`)}`);
   });
+}
+
+/* Reference sub-tabs: one section visible at a time (print shows them all: css/portal.css). Returns
+   false when the section is not part of a sub-tab group. */
+function showSubtab(sectionId) {
+  const tab = byId('subtab-' + sectionId);
+  if (!tab) return false;
+  const list = tab.closest('[role="tablist"]');
+  list.querySelectorAll('[role="tab"]').forEach(t => {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+    t.tabIndex = on ? 0 : -1;
+    const panel = byId(t.getAttribute('aria-controls'));
+    if (panel) panel.classList.toggle('subtab-off', !on);
+  });
+  return true;
+}
+function onSubtabKey(e) {
+  const tab = e.target.closest('[role="tab"]');
+  if (!tab || e.altKey || e.ctrlKey || e.metaKey) return;
+  const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+  const i = tabs.indexOf(tab), n = tabs.length;
+  let j = null;
+  if (e.key === 'ArrowRight') j = (i + 1) % n;
+  else if (e.key === 'ArrowLeft') j = (i - 1 + n) % n;
+  else if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = n - 1;
+  if (j === null) return;
+  e.preventDefault();
+  const id = tabs[j].getAttribute('aria-controls');
+  showSubtab(id);
+  setHash(id);
+  tabs[j].focus();
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -252,6 +299,12 @@ function jumpToSection(sectionId, { smooth = true } = {}) {
   const el = byId(sectionId);
   if (!el) return;
   setHash(sectionId);
+  // A sub-tab section: show it, then scroll to the tab strip so the tabs stay in view above it.
+  if (showSubtab(sectionId)) {
+    const strip = byId('subtab-' + sectionId).closest('[role="tablist"]');
+    strip.scrollIntoView({ behavior: smooth && !reducedMotion() ? 'smooth' : 'instant', block: 'start' });
+    return;
+  }
   // 'instant', not 'auto': css/styles.css sets scroll-behavior: smooth on <html>, which 'auto' would follow.
   el.scrollIntoView({ behavior: smooth && !reducedMotion() ? 'smooth' : 'instant', block: 'start' });
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
@@ -339,10 +392,10 @@ function initPortalTouchSwipe() {
 // =========================================================================
 const collectSections = () => Object.assign({}, ...MODULES.map(m => (typeof m.exportState === 'function' ? m.exportState() : {})));
 
-function exportStateJSON() {
+async function exportStateJSON() {
   const payload = portalState.exportDocument(collectSections());
-  navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
-  toast('Copied full Vault JSON state to clipboard!');
+  const ok = await copyText(JSON.stringify(payload, null, 2));
+  toast(ok ? 'Copied the full portal backup (JSON) to the clipboard.' : 'Copy blocked by this browser. Open the portal over https:// and allow clipboard access, then try again.');
 }
 function showImportErrors(errors, warnings) {
   const box = byId('import-errors');
@@ -358,10 +411,9 @@ function showImportErrors(errors, warnings) {
 }
 function openImportModal() {
   showImportErrors([], []);
-  byId('modal-import').hidden = false;
-  byId('import-json-textarea')?.focus();
+  openDialog(byId('modal-import'), byId('import-json-textarea'));
 }
-const closeImportModal = () => { byId('modal-import').hidden = true; };
+const closeImportModal = () => closeDialog(byId('modal-import'));
 // All-or-nothing restore: validate the whole backup first; apply only if there are zero errors.
 function confirmImportJSON() {
   const result = validateBackup(byId('import-json-textarea').value, collectSections().eventsList, { currentRigs: portalState.rigs() });
@@ -461,12 +513,31 @@ function syncPortalGateUI() {
   if (hintEl && gateCfg.hint) hintEl.textContent = gateCfg.hint;
   if (!gateEl) return;
   const unlocked = isPortalUnlocked();
-  gateEl.hidden = unlocked;
   document.body.classList.toggle('portal-locked', !unlocked);
-  if (!unlocked) {
-    const inp = byId('portal-gate-input');
-    if (inp) setTimeout(() => inp.focus(), 40);
-  }
+  if (unlocked) { closeDialog(gateEl); return; }
+  // A modal <dialog>: focus is trapped inside and the workspace behind it is inert. Other open dialogs
+  // close first so the privacy screen is the only thing on top.
+  document.querySelectorAll('dialog.portal-modal[open]').forEach(d => d.close());
+  openDialog(gateEl, byId('portal-gate-input'));
+}
+/* Esc must not lift the privacy screen: only the screen code does. */
+function initPortalGate() {
+  const gateEl = byId('portal-auth-gate');
+  if (!gateEl) return;
+  gateEl.addEventListener('cancel', e => e.preventDefault());
+  // Some browsers close a modal dialog on a second Esc despite preventDefault: reopen it while still locked.
+  gateEl.addEventListener('close', () => { if (!isPortalUnlocked()) syncPortalGateUI(); });
+}
+
+/* Toolbar "More" menu (<details>): closes after a choice, on Esc and on a click outside it. */
+function initMoreMenu() {
+  const menu = byId('portal-more');
+  if (!menu) return;
+  menu.addEventListener('click', e => { if (e.target.closest('.more-menu__item')) menu.open = false; });
+  menu.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menu.open) { e.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 }
 
 async function submitPortalGate(e) {
@@ -581,6 +652,9 @@ function start() {
   renderModuleNav();
   initRailKeyboard();
   bindPortalDelegatedEvents();
+  document.querySelectorAll('dialog').forEach(trackDialog);
+  initPortalGate();
+  initMoreMenu();
   each('init');
   renderRigViews(); // config text, rig editor, channel groups/buttons, EQ rack, colour codes, snake grid, reference
   syncPortalGateUI();

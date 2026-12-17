@@ -37,3 +37,47 @@ export function formatFreqLabel(hz) {
 }
 
 export const byId = id => document.getElementById(id);
+
+/* ── Dialog form validation: the same inline pattern as the public request form (css/styles.css .field-err).
+   requireFields() marks every empty required field with aria-invalid and a linked message, focuses the
+   first one and returns false; editing a field clears its message. ── */
+export function clearFieldError(input) {
+  if (!input) return;
+  input.removeAttribute('aria-invalid');
+  const err = document.getElementById(input.id + '-err');
+  if (err) err.remove();
+  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== input.id + '-err');
+  if (ids.length) input.setAttribute('aria-describedby', ids.join(' ')); else input.removeAttribute('aria-describedby');
+}
+export function showFieldError(input, message) {
+  if (!input) return;
+  clearFieldError(input);
+  const p = document.createElement('p');
+  p.className = 'field-err';
+  p.id = input.id + '-err';
+  p.textContent = message;
+  input.insertAdjacentElement('afterend', p);
+  input.setAttribute('aria-invalid', 'true');
+  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  input.setAttribute('aria-describedby', [...ids, p.id].join(' '));
+  if (!input.dataset.errWatch) {
+    input.dataset.errWatch = '1';
+    input.addEventListener('input', () => clearFieldError(input));
+  }
+}
+/* fields: [[id, 'Event name'], …] — returns true when every field has a value. */
+export function requireFields(fields) {
+  let first = null;
+  for (const [id, label] of fields) {
+    const el = byId(id);
+    if (!el) continue;
+    if (el.value.trim()) { clearFieldError(el); continue; }
+    showFieldError(el, `${label} is required.`);
+    if (!first) first = el;
+  }
+  if (first) first.focus();
+  return !first;
+}
+export function resetFields(ids) {
+  ids.forEach(id => { const el = byId(id); if (el) { clearFieldError(el); if (el.tagName !== 'SELECT') el.value = ''; } });
+}

@@ -1,7 +1,7 @@
 /* =========================================================
    AGCM – KNUST Technical Department  |  js/site.js
    Entry module for every page: shared header/footer, theme control, lightbox, nav auto-hide,
-   ripple, hero meter, scroll reveal, offline indicator and service-worker registration.
+   hero meter, scroll reveal, offline indicator and service-worker registration.
    Page-specific code lives in js/pages/*.js and js/portal/*.js, which import this module first.
    js/theme-init.js (classic, synchronous, in <head>) has already applied the theme before first paint.
    ========================================================= */
@@ -43,10 +43,24 @@ function applyTheme(t) {
   window.dispatchEvent(new CustomEvent('agcm-theme-change', { detail: mode }));
   return mode;
 }
+/* A theme the visitor picks crossfades for 180ms through a same-document View Transition.
+   html.theme-xfade scopes the transition styles in css/styles.css to this transition only, so
+   page-to-page navigations keep their own. A newer pick skips an older transition; the class is
+   removed only when the latest one finishes. No crossfade under reduced motion or without the API. */
+let xfadeSeq = 0;
+function withThemeCrossfade(change) {
+  const root = document.documentElement;
+  if (calm || typeof document.startViewTransition !== 'function') { change(); return; }
+  const seq = ++xfadeSeq;
+  root.classList.add('theme-xfade');
+  const vt = document.startViewTransition(change);
+  vt.finished.finally(() => { if (seq === xfadeSeq) root.classList.remove('theme-xfade'); });
+}
 export function setTheme(t) {
   const mode = THEMES.includes(t) ? t : 'light';
   store.set('agcm_theme', mode);
-  return applyTheme(mode);
+  withThemeCrossfade(() => applyTheme(mode));
+  return mode;
 }
 $$('.theme-switch').forEach(group => {
   group.addEventListener('click', e => {
@@ -136,58 +150,41 @@ addEventListener('scroll', () => {
   ly = y;
 }, { passive: true });
 
-/* ── Ripple on buttons ── */
-document.addEventListener('pointerdown', e => {
-  const b = e.target.closest('.btn,.ch-btn');
-  if (!b || calm) return;
-  const r = b.getBoundingClientRect();
-  const s = document.createElement('span');
-  s.className = 'rip';
-  s.style.left = e.clientX - r.left + 'px';
-  s.style.top  = e.clientY - r.top  + 'px';
-  b.appendChild(s);
-  setTimeout(() => s.remove(), 600);
-});
-
-/* ── Hero VU level meter (Pauses automatically via IntersectionObserver when offscreen) ── */
+/* ── Hero level meter ──
+   The bars settle once from silence to a fixed resting profile (CSS meter-settle, staggered by --i) and
+   then hold still: no animation loop. Moving a mouse over the meter raises the bars under the cursor
+   (mouse only, so a finger scrolling past never sticks a peak); leaving returns them to rest.
+   Under reduced motion the bars render directly at rest and ignore the pointer.
+   --h and --i are set through the CSSOM (style.setProperty), which CSP style-src 'self' allows. */
 const meter = $('.meter');
 if (meter) {
   const N = 32;
   meter.innerHTML = '<i></i>'.repeat(N);
   const bars = $$('i', meter);
-  let px = -1, t = 0, running = false, rafId = 0;
-  const at = e => { const r = meter.getBoundingClientRect(); px = (e.clientX - r.left) / r.width; };
-  meter.addEventListener('pointermove', at);
-  meter.addEventListener('pointerdown', at);
-  meter.addEventListener('pointerleave', () => px = -1);
+  const clampLevel = v => Math.min(1, Math.max(.06, v));
+  const rest = bars.map((_, i) => clampLevel(.44 + .17 * Math.sin(i * .5 + .6) + .09 * Math.sin(i * 1.7 + 1.3) - .12 * (i / N)));
+  const draw = px => bars.forEach((b, i) => {
+    const peak = px >= 0 ? .55 * Math.exp(-(((i / N - px) * 7) ** 2)) : 0;
+    b.style.setProperty('--h', clampLevel(rest[i] + peak).toFixed(3));
+  });
+  bars.forEach((b, i) => b.style.setProperty('--i', String(i)));
+  draw(-1);
 
-  const tickMeter = () => {
-    if (!running) return;
-    t += .04;
-    bars.forEach((b, i) => {
-      let v = .25 + .2 * Math.sin(t + i * .5) + .12 * Math.sin(t * 2.3 + i);
-      if (px >= 0) v += .6 * Math.exp(-(((i / N - px) * 7) ** 2));
-      b.style.setProperty('--h', Math.min(1, Math.max(.06, v)));
+  if (!calm) {
+    let px = -1;
+    let queued = false;
+    const queueDraw = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; draw(px); });
+    };
+    meter.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const r = meter.getBoundingClientRect();
+      px = (e.clientX - r.left) / r.width;
+      queueDraw();
     });
-    if (!calm) rafId = requestAnimationFrame(tickMeter);
-  };
-
-  if (window.IntersectionObserver && !calm) {
-    const mio = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting && !running) {
-          running = true;
-          rafId = requestAnimationFrame(tickMeter);
-        } else if (!entry.isIntersecting && running) {
-          running = false;
-          cancelAnimationFrame(rafId);
-        }
-      });
-    }, { threshold: 0.05 });
-    mio.observe(meter);
-  } else {
-    running = true;
-    tickMeter();
+    meter.addEventListener('pointerleave', () => { px = -1; queueDraw(); });
   }
 }
 

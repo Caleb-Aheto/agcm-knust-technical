@@ -8,9 +8,9 @@
    • #ref-calculators  — acoustic delay / crossover wavelength and BPM / tap-tempo calculators (calcState).
    • #ref-strategies   — built-in + custom strategy vault (customStrategies) and its dialog.
    ========================================================= */
-import { html, applyStyleVars } from '../../core.js';
+import { html, applyStyleVars, openDialog, closeDialog } from '../../core.js';
 import { LIMITS, STRATEGY_CATS, clipText } from '../schema.js';
-import { byId } from '../helpers.js';
+import { byId, requireFields, resetFields } from '../helpers.js';
 
 const CALC_DEFAULTS = { dist: 3.2, temp: 28, bpm: 76 };
 
@@ -167,8 +167,11 @@ export function createReference(ctx) {
     updateBPMCalc(typeof saved.bpm === 'number' ? saved.bpm : CALC_DEFAULTS.bpm, false);
   }
 
+  // A pause longer than TAP_RESET_MS starts a new count, so a tempo change is never averaged with the old one.
+  const TAP_RESET_MS = 2000;
   function tapTempo() {
     const now = performance.now();
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > TAP_RESET_MS) tapTimes = [];
     tapTimes.push(now);
     if (tapTimes.length > 5) tapTimes.shift();
     if (tapTimes.length < 2) return;
@@ -195,8 +198,15 @@ export function createReference(ctx) {
     const all = [...ctx.content.DEFAULT_STRATEGIES, ...customStrategies].filter(s => cat === 'ALL' || s.cat === cat);
     grid.innerHTML = html`${all.map(s => html`<div class="dept-card stack-2h"><span class="pill-sm chip-blue">${s.cat}</span><h4 class="item-title text-main">${s.title}</h4><p class="body-sm-relaxed text-sec">${s.body}</p></div>`)}`;
   }
-  const showStrategyModal = on => { const m = byId('modal-strategy'); if (m) m.hidden = !on; };
+  const STRAT_FIELDS = ['strat-title', 'strat-body'];
+  function showStrategyModal(on) {
+    const m = byId('modal-strategy');
+    if (!on) { closeDialog(m); return; }
+    resetFields(STRAT_FIELDS);
+    openDialog(m, byId('strat-title'));
+  }
   function saveCustomStrategy() {
+    if (!requireFields([['strat-title', 'Strategy title'], ['strat-body', 'Settings or protocol']])) return;
     const title = clipText(byId('strat-title').value.trim(), LIMITS.stratTitle);
     const body = clipText(byId('strat-body').value.trim(), LIMITS.stratBody);
     const rawCat = byId('strat-cat').value;

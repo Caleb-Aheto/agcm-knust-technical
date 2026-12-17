@@ -80,22 +80,22 @@
 </header>
 
 <main id="main">
-  <!-- PAGE H1 BANNER -->
-  <div class="dept-card portal-banner">
-    <div class="portal-banner__row">
-      <div>
-        <div class="pills portal-banner__pills">
-          <span class="pill">Internal Crew Workspace</span>
-          <span class="pill amber">Saved on This Browser (localStorage)</span>
+  <!-- PAGE H1 TOOLBAR -->
+  <div class="portal-toolbar">
+    <h1 class="portal-toolbar__title">AGCM - KNUST Crew Portal</h1>
+    <div class="portal-toolbar__actions">
+      <button type="button" data-action="print-sheet" data-arg="auto" class="btn-subtle" title="Print the patch sheet, the service cue sheet, or the module you are on"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span></button>
+      <button type="button" id="btn-lock-portal" data-action="lock-portal" class="btn-subtle" title="Turn the privacy screen back on for this device"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-lock"/></svg><span>Hide</span></button>
+      <details class="more-menu" id="portal-more">
+        <summary class="btn-subtle"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-menu"/></svg><span>More</span></summary>
+        <div class="more-menu__panel">
+          <button type="button" data-action="copy-run-sheet" class="more-menu__item"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Copy Roster for WhatsApp</span></button>
+          <button type="button" data-action="download-patch-html" class="more-menu__item"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-download"/></svg><span>Download Patch Sheet</span></button>
+          <button type="button" data-action="export-json" class="more-menu__item"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Backup JSON</span></button>
+          <button type="button" data-action="open-import-modal" class="more-menu__item"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-upload"/></svg><span>Restore JSON</span></button>
+          <p class="more-menu__note">Plans and edits are saved in this browser only. They do not sync between devices: use Backup JSON to move them.</p>
         </div>
-        <h1 class="page-title portal-banner__title">AGCM - KNUST Crew Portal</h1>
-      </div>
-      <div class="portal-banner__actions">
-        <button type="button" data-action="copy-run-sheet" class="btn-subtle"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-clipboard-copy"/></svg><span>Copy Roster for WhatsApp</span></button>
-        <button type="button" data-action="download-patch-html" class="btn"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-download"/></svg><span>Download Patch Sheet</span></button>
-        <button type="button" data-action="print-sheet" data-arg="auto" class="btn-subtle" title="Print the patch sheet, the service cue sheet, or the module you are on"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-printer"/></svg><span>Print / Save PDF</span></button>
-        <button type="button" id="btn-lock-portal" data-action="lock-portal" class="btn-subtle" title="Turn the privacy screen back on for this device"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-lock"/></svg><span>Hide</span></button>
-      </div>
+      </details>
     </div>
   </div>
 
@@ -144,15 +144,19 @@
             </p>
           </div>
           <div class="cluster-md">
+            <label for="event-selector" class="sr-only">Service plan</label>
             <select id="event-selector" data-change-action="select-event" class="dept-input emph-soft"></select>
-            <button type="button" data-action="open-new-event-modal" class="action-btn btn-solid animated">
+            <button type="button" data-action="open-new-event-modal" class="action-btn btn-solid">
               + New Event / Service
             </button>
-            <button type="button" data-action="copy-run-sheet" class="action-btn btn-solid-ok animated">
-              Copy Crew Run-Sheet
+            <button type="button" data-action="ask-delete-event" class="action-btn btn-danger-soft">
+              Delete Plan
             </button>
           </div>
         </div>
+
+        <!-- NOW / NEXT: the live cue and the one after it (js/portal/modules/planner.js) -->
+        <div id="cue-now" class="cue-now" aria-live="polite"></div>
 
         <!-- EVENT DETAILS & CREW ROSTER -->
         <div class="grid-split">
@@ -209,7 +213,7 @@
             </div>
           </div>
           <div class="table-scroll">
-            <table class="data-table spacious-table">
+            <table class="data-table spacious-table table-stack">
               <thead>
                 <tr>
                   <th>Time</th>
@@ -239,7 +243,7 @@
               Full physical stagebox patch list and console patch list.
             </p>
           </div>
-          <button type="button" id="btn-copy-whatsapp" data-action="copy-crew-patch" class="action-btn btn-solid-ok animated">
+          <button type="button" id="btn-copy-whatsapp" data-action="copy-crew-patch" class="action-btn btn-solid-ok">
             Copy WhatsApp Crew Patch List
           </button>
         </div>
@@ -274,7 +278,7 @@
         <div class="dept-card stack-4">
           <div class="panel-bar-sm">
             <div>
-              <span class="eyebrow tone-purple">Console Output Bus Routing</span>
+              <span class="eyebrow tone-blue">Console Output Bus Routing</span>
               <h3 class="card-title-kicked text-main" data-cfg-tpl="Console Patch List — Outputs ({busRange})">Console Patch List — Outputs</h3>
             </div>
             <span class="caption-strong text-mut" data-cfg-tpl="{busRoutingSummary}">Console bus routing</span>
@@ -286,7 +290,7 @@
         <div class="dept-card stack-6">
           <div class="panel-head">
             <div>
-              <span class="eyebrow tone-ok">Console Patch List &amp; Event Selector</span>
+              <span class="eyebrow tone-blue">Console Patch List &amp; Event Selector</span>
               <h3 class="panel-title text-main" data-cfg-tpl="Select Event Channels (Ch {channelRangePadded}) & Generate Patch Sheet">Select Event Channels &amp; Generate Patch Sheet</h3>
               <p class="body-sm-kicked text-sec" data-cfg-tpl="Choose the channels needed for your event below from the full master patch ({directPatchText}; {softPatchText}; Ch {openConsoleChRanges} Open).">
                 Choose the channels needed for your event below from the full master patch.
@@ -296,7 +300,7 @@
               <button type="button" data-action="download-patch-html" class="action-btn btn-solid animated">
                 Download Printable Patch (.html)
               </button>
-              <button type="button" data-action="download-patch-csv" class="action-btn btn-solid-ok animated">
+              <button type="button" data-action="download-patch-csv" class="action-btn btn-solid-ok">
                 Download Patch CSV (.csv)
               </button>
               <button type="button" data-action="print-sheet" data-arg="patch" class="action-btn icon-label btn-subtle">
@@ -322,7 +326,7 @@
 
           <!-- Generated Live Service Patch Table -->
           <div class="table-frame">
-            <table class="data-table spacious-table">
+            <table class="data-table spacious-table table-stack">
               <thead>
                 <tr>
                   <th>Console Ch</th>
@@ -407,11 +411,11 @@
               <div id="ch-preamp-val" class="body-sm-medium text-main"></div>
             </div>
             <div class="dept-subtle-box stack-1h">
-              <div class="eyebrow tone-ok">Noise Gate / Expander + Key Filter</div>
+              <div class="eyebrow tone-blue">Noise Gate / Expander + Key Filter</div>
               <div id="ch-gate-val" class="body-sm-medium text-main"></div>
             </div>
             <div class="dept-subtle-box stack-1h">
-              <div class="eyebrow tone-purple">Fat Channel Compressor / Limiter</div>
+              <div class="eyebrow tone-blue">Fat Channel Compressor / Limiter</div>
               <div id="ch-comp-val" class="body-sm-medium text-main"></div>
             </div>
           </div>
@@ -522,7 +526,7 @@
         <div id="rec-capture" class="portal-subsection">
           <div class="view-head">
             <div>
-              <span class="eyebrow tone-ok">Capture &amp; DAW</span>
+              <span class="eyebrow tone-blue">Capture &amp; DAW</span>
               <h3 class="subsection-title text-main">Recording &amp; Editing Studio</h3>
             </div>
             <div class="wrap-row">
@@ -540,7 +544,7 @@
           <div class="blueprint-horiz-card">
             <div class="blueprint-horiz-head">
               <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-ok">1. PreSonus Capture</span>
+                <span class="eyebrow tone-blue">1. PreSonus Capture</span>
                 <span class="blueprint-pill chip-ok">24-Bit / 48 kHz USB</span>
               </div>
               <h3 class="blueprint-title text-main">Live Multitrack Stem Capture</h3>
@@ -566,7 +570,7 @@
           <div class="blueprint-horiz-card">
             <div class="blueprint-horiz-head">
               <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-warn">3. Adobe Audition Prep</span>
+                <span class="eyebrow tone-gold">3. Adobe Audition Prep</span>
                 <span class="blueprint-pill chip-warn">Spectral + De-Bleed</span>
               </div>
               <h3 class="blueprint-title text-main">Surgical Stem &amp; Sermon Editing</h3>
@@ -579,7 +583,7 @@
           <div class="blueprint-horiz-card">
             <div class="blueprint-horiz-head">
               <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-purple">4. Broadcast Export</span>
+                <span class="eyebrow tone-blue">4. Broadcast Export</span>
                 <span class="blueprint-pill chip-purple">Spotify + Telegram</span>
               </div>
               <h3 class="blueprint-title text-main">Dunamis Pod Mixdown &amp; Delivery</h3>
@@ -594,7 +598,7 @@
         <div class="grid-split">
           <div class="span-5 stack-5 dept-card tabular">
             <div>
-              <span class="eyebrow tone-ok" data-cfg-tpl="{captureApp} Storage Planner">PreSonus Capture Storage Planner</span>
+              <span class="eyebrow tone-blue" data-cfg-tpl="{captureApp} Storage Planner">PreSonus Capture Storage Planner</span>
               <h3 class="card-title-kicked text-main">Multitrack Session Disk &amp; Bitrate Calculator</h3>
               <p class="caption-spaced text-sec">Verify laptop SSD free space and USB sustained write speed before arming multitrack recording.</p>
             </div>
@@ -647,7 +651,7 @@
           <div class="span-7 stack-4 dept-card">
             <div class="panel-bar">
               <div>
-                <span class="eyebrow tone-purple">Adobe Audition Signal Chain</span>
+                <span class="eyebrow tone-blue">Adobe Audition Signal Chain</span>
                 <h3 class="card-title-kicked text-main">Interactive Effects Rack &amp; Restoration Inspector</h3>
               </div>
               <div id="audition-preset-pills" class="cluster-tight">
@@ -721,7 +725,7 @@
           <div class="blueprint-horiz-card">
             <div class="blueprint-horiz-head">
               <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-ok">2. Spectral Carving</span>
+                <span class="eyebrow tone-blue">2. Spectral Carving</span>
                 <span class="blueprint-pill chip-ok">High-Pass + Notch</span>
               </div>
               <h3 class="blueprint-title text-main">Subtractive EQ &amp; Dynamic Control</h3>
@@ -734,7 +738,7 @@
           <div class="blueprint-horiz-card">
             <div class="blueprint-horiz-head">
               <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-warn">3. Bus Architecture</span>
+                <span class="eyebrow tone-gold">3. Bus Architecture</span>
                 <span class="blueprint-pill chip-warn">DCA + Aux Sub</span>
               </div>
               <h3 class="blueprint-title text-main">Subgroup Glue &amp; Monitor Routing</h3>
@@ -747,7 +751,7 @@
           <div class="blueprint-horiz-card">
             <div class="blueprint-horiz-head">
               <div class="blueprint-horiz-meta">
-                <span class="eyebrow tone-purple">4. Final Polish</span>
+                <span class="eyebrow tone-blue">4. Final Polish</span>
                 <span class="blueprint-pill chip-purple">-1.0 dBTP Ceiling</span>
               </div>
               <h3 class="blueprint-title text-main">Broadcast Mastering &amp; Delivery</h3>
@@ -849,7 +853,7 @@
           </div>
         </div>
 
-        <nav class="section-jump no-print" aria-label="Reference sections" data-render="section-jump" data-module="reference"></nav>
+        <div class="subtabs no-print" role="tablist" aria-label="Reference sections" data-render="section-jump" data-module="reference"></div>
 
         <!-- AUDIO REFERENCE LAB (MULTITRACK BENCHMARKS) -->
         <div id="ref-audio" class="portal-subsection">
@@ -1104,7 +1108,7 @@
       <!-- ===================================================================== -->
       <section id="view-gear" role="tabpanel" aria-labelledby="tab-btn-gear" class="portal-view-roomy">
         <div>
-          <span class="eyebrow tone-ok">Department Standard &amp; Inventory</span>
+          <span class="eyebrow tone-blue">Department Standard &amp; Inventory</span>
           <h2 class="view-title text-main">Department Gear Registry &amp; Stage Mic Standard</h2>
           <p class="text-sec view-lede">
             Standardized vocal mic color-coding, 5-second console soft-swap recovery, and live equipment health tracking for every AGCM-KNUST service.
@@ -1196,68 +1200,118 @@
 </main>
 
 <!-- MODALS -->
-  <div id="modal-new-event" class="portal-modal" hidden>
+  <dialog id="modal-new-event" class="portal-modal" aria-labelledby="modal-new-event-title">
     <div class="dept-card modal-panel">
       <div class="row-between">
-        <h3 class="card-title text-main">Create New Service / Event Plan</h3>
+        <h3 id="modal-new-event-title" class="card-title text-main">Create New Service / Event Plan</h3>
         <button type="button" data-action="close-new-event-modal" class="modal-x text-mut portal-modal-close" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <div class="stack-3">
-        <input id="new-ev-name" maxlength="120" type="text" placeholder="Event Name (e.g., Campus Revival Night)" class="dept-input input-block" />
-        <input id="new-ev-type" maxlength="120" type="text" placeholder="Type (e.g., Revival, Sunday Service, Midweek)" class="dept-input input-block" />
-        <select id="new-ev-venue" class="dept-input input-block"></select>
-        <input id="new-ev-time" maxlength="120" type="text" placeholder="Date & Call Time (e.g., Sun 06:30 AM)" class="dept-input input-block" />
+        <div class="field">
+          <label for="new-ev-name" class="field-label text-mut">Event name <span class="req" aria-hidden="true">*</span></label>
+          <input id="new-ev-name" maxlength="120" type="text" placeholder="Event Name (e.g., Campus Revival Night)" class="dept-input input-block" required />
+        </div>
+        <div class="field">
+          <label for="new-ev-type" class="field-label text-mut">Type</label>
+          <input id="new-ev-type" maxlength="120" type="text" placeholder="Type (e.g., Revival, Sunday Service, Midweek)" class="dept-input input-block" />
+        </div>
+        <div class="field">
+          <label for="new-ev-venue" class="field-label text-mut">Venue</label>
+          <select id="new-ev-venue" class="dept-input input-block"></select>
+        </div>
+        <div class="field">
+          <label for="new-ev-time" class="field-label text-mut">Date &amp; call time</label>
+          <input id="new-ev-time" maxlength="120" type="text" placeholder="Date & Call Time (e.g., Sun 06:30 AM)" class="dept-input input-block" />
+        </div>
       </div>
       <div class="actions-end inset-top">
         <button type="button" data-action="close-new-event-modal" class="modal-btn btn-subtle">Cancel</button>
         <button type="button" data-action="create-new-event" class="modal-btn is-on">Create Plan</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="modal-add-cue" class="portal-modal" hidden>
+  <dialog id="modal-add-cue" class="portal-modal" aria-labelledby="modal-add-cue-title">
     <div class="dept-card modal-panel">
       <div class="row-between">
-        <h3 class="card-title text-main">Add Order of Service Cue</h3>
+        <h3 id="modal-add-cue-title" class="card-title text-main">Add Order of Service Cue</h3>
         <button type="button" data-action="close-add-cue-modal" class="modal-x text-mut portal-modal-close" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <div class="stack-3">
-        <input id="cue-time" maxlength="40" type="text" placeholder="Time (e.g., 09:15 AM)" class="dept-input input-block" />
-        <input id="cue-seg" maxlength="120" type="text" placeholder="Segment (e.g., Praise & Worship)" class="dept-input input-block" />
-        <input id="cue-lead" maxlength="120" type="text" placeholder="Lead / Minister" class="dept-input input-block" />
-        <input id="cue-audio" maxlength="300" type="text" placeholder="FOH & Mic Cues (e.g., Unmute LV Red + BVs)" class="dept-input input-block" />
-        <input id="cue-media" maxlength="300" type="text" placeholder="Recording / Logistics (e.g., Capture Arm + Wireless Mic Check)" class="dept-input input-block" />
+        <div class="field">
+          <label for="cue-time" class="field-label text-mut">Time</label>
+          <input id="cue-time" maxlength="40" type="text" placeholder="Time (e.g., 09:15 AM)" class="dept-input input-block" />
+        </div>
+        <div class="field">
+          <label for="cue-seg" class="field-label text-mut">Segment <span class="req" aria-hidden="true">*</span></label>
+          <input id="cue-seg" maxlength="120" type="text" placeholder="Segment (e.g., Praise & Worship)" class="dept-input input-block" required />
+        </div>
+        <div class="field">
+          <label for="cue-lead" class="field-label text-mut">Lead / minister</label>
+          <input id="cue-lead" maxlength="120" type="text" placeholder="Lead / Minister" class="dept-input input-block" />
+        </div>
+        <div class="field">
+          <label for="cue-audio" class="field-label text-mut">FOH &amp; mic cues</label>
+          <input id="cue-audio" maxlength="300" type="text" placeholder="FOH & Mic Cues (e.g., Unmute LV Red + BVs)" class="dept-input input-block" />
+        </div>
+        <div class="field">
+          <label for="cue-media" class="field-label text-mut">Recording / logistics</label>
+          <input id="cue-media" maxlength="300" type="text" placeholder="Recording / Logistics (e.g., Capture Arm + Wireless Mic Check)" class="dept-input input-block" />
+        </div>
       </div>
       <div class="actions-end inset-top">
         <button type="button" data-action="close-add-cue-modal" class="modal-btn btn-subtle">Cancel</button>
         <button type="button" data-action="save-new-cue" class="modal-btn is-on">Add Cue</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="modal-strategy" class="portal-modal" hidden>
+  <dialog id="modal-delete-event" class="portal-modal" aria-labelledby="modal-delete-event-title" aria-describedby="delete-event-text">
+    <div class="dept-card modal-panel">
+      <div class="row-between">
+        <h3 id="modal-delete-event-title" class="card-title text-main">Delete this plan?</h3>
+        <button type="button" data-action="close-delete-event-modal" class="modal-x text-mut portal-modal-close" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
+      </div>
+      <p id="delete-event-text" class="caption-relaxed text-sec"></p>
+      <div class="actions-end inset-top">
+        <button type="button" data-action="close-delete-event-modal" class="modal-btn btn-subtle" autofocus>Cancel</button>
+        <button type="button" data-action="confirm-delete-event" class="modal-btn btn-danger-solid">Delete Plan</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="modal-strategy" class="portal-modal" aria-labelledby="modal-strategy-title">
     <div class="dept-card modal-panel-wide">
       <div class="row-between">
-        <h3 class="card-title text-main">Add Custom Department Strategy</h3>
+        <h3 id="modal-strategy-title" class="card-title text-main">Add Custom Department Strategy</h3>
         <button type="button" data-action="close-strategy-modal" class="modal-x text-mut portal-modal-close" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
       </div>
       <div class="stack-3">
-        <input id="strat-title" maxlength="120" type="text" placeholder="Strategy Title" class="dept-input input-block" />
-        <select id="strat-cat" class="dept-input input-block">
-          <option value="VOCALS">Vocals &amp; Mic Swap</option>
-          <option value="LOWEND">Kick, Bass &amp; Subs</option>
-          <option value="ROUTING" data-cfg-tpl="{consoleShort} & Snake Routing">Console &amp; Snake Routing</option>
-        </select>
-        <textarea id="strat-body" maxlength="2000" rows="4" placeholder="Enter exact settings, frequencies, or stage protocol..." class="dept-input input-block"></textarea>
+        <div class="field">
+          <label for="strat-title" class="field-label text-mut">Strategy title <span class="req" aria-hidden="true">*</span></label>
+          <input id="strat-title" maxlength="120" type="text" placeholder="Strategy Title" class="dept-input input-block" required />
+        </div>
+        <div class="field">
+          <label for="strat-cat" class="field-label text-mut">Category</label>
+          <select id="strat-cat" class="dept-input input-block">
+            <option value="VOCALS">Vocals &amp; Mic Swap</option>
+            <option value="LOWEND">Kick, Bass &amp; Subs</option>
+            <option value="ROUTING" data-cfg-tpl="{consoleShort} & Snake Routing">Console &amp; Snake Routing</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="strat-body" class="field-label text-mut">Settings or protocol <span class="req" aria-hidden="true">*</span></label>
+          <textarea id="strat-body" maxlength="2000" rows="4" placeholder="Enter exact settings, frequencies, or stage protocol..." class="dept-input input-block" required></textarea>
+        </div>
       </div>
       <div class="actions-end inset-top">
         <button type="button" data-action="close-strategy-modal" class="modal-btn btn-subtle">Cancel</button>
         <button type="button" data-action="save-custom-strategy" class="modal-btn is-on">Save to Vault</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <div id="modal-import" class="portal-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
+  <dialog id="modal-import" class="portal-modal" aria-labelledby="modal-import-title">
     <div class="dept-card modal-panel-wide">
       <div class="row-between">
         <h3 id="modal-import-title" class="card-title text-main">Import Department Vault JSON</h3>
@@ -1272,8 +1326,8 @@
         <button type="button" data-action="confirm-import-json" class="modal-btn is-on">Restore State</button>
       </div>
     </div>
-  </div>
-  <div id="modal-rig-import" class="portal-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-rig-import-title">
+  </dialog>
+  <dialog id="modal-rig-import" class="portal-modal" aria-labelledby="modal-rig-import-title">
     <div class="dept-card modal-panel-wide">
       <div class="row-between">
         <h3 id="modal-rig-import-title" class="card-title text-main">Import Rig Preset JSON</h3>
@@ -1290,14 +1344,11 @@
         <button type="button" data-re-modal="confirm" class="modal-btn is-on">Import Rig</button>
       </div>
     </div>
-  </div>
+  </dialog>
   <!-- SHARED-DEVICE PRIVACY SCREEN (not access control — all portal files are public) -->
-  <div id="portal-auth-gate" class="portal-gate-backdrop" role="dialog" aria-modal="true" aria-labelledby="portal-gate-title" hidden>
+  <dialog id="portal-auth-gate" class="portal-gate" aria-labelledby="portal-gate-title" aria-describedby="portal-gate-hint">
     <div class="portal-gate-card">
-      <div class="pills">
-        <span class="pill">Shared-Device Privacy Screen</span>
-        <span class="pill amber">Crew Workspace</span>
-      </div>
+      <p class="kicker">Shared-Device Privacy Screen</p>
       <h2 id="portal-gate-title" class="title">Lift the Privacy Screen</h2>
       <p class="caption-relaxed text-sec" id="portal-gate-hint">
         This screen keeps the workspace hidden on shared booth devices. It is not a security lock — all portal content is public.
@@ -1318,7 +1369,7 @@
         Privacy only: this screen is checked in your browser, and every portal file (including this code's hash) is publicly downloadable. Never put passwords, phone numbers or other private data in the portal.
       </p>
     </div>
-  </div>
+  </dialog>
 <footer class="foot" data-layout="footer">
   <noscript><span>AGCM - KNUST Technical Department</span> <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a></noscript>
 </footer>

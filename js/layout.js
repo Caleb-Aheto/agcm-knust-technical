@@ -62,7 +62,7 @@ export function headerHTML(pathname) {
 
 export function footerHTML() {
   return html`
-  <span>AGCM - KNUST Technical Department • Live Sound, Multitrack Recording, Mastering &amp; Venue Operations</span>
+  <span class="foot-brand"><picture><source srcset="/assets/logo-88.webp" type="image/webp"><img class="foot-crest" src="/assets/logo-88.png" width="44" height="38" alt="" loading="lazy" decoding="async"></picture><span>AGCM - KNUST Technical Department • Live Sound, Multitrack Recording, Mastering &amp; Venue Operations</span></span>
   <span class="foot-r"><a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a><span class="foot-ver" title="Site version">v${APP_VERSION}</span></span>`;
 }
 

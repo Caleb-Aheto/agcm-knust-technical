@@ -35,9 +35,10 @@
 }
 /* The rail, the mobile grid and the mobile label are rendered from data/modules.js (js/portal/main.js).
    Until then they hold only an HTML comment, which :empty still matches: reserve the filled size
-   (10 pills × 38px + 9 gaps = 416px; one label line) so rendering shifts nothing. */
-.portal-rail-tabs:empty { min-height: 416px; }
+   (7 pills × 40px + 6 gaps × 4px = 304px) so rendering shifts nothing. */
+.portal-rail-tabs:empty { min-height: 304px; }
 .portal-rail-tabs .nav-pill {
+  min-height: 40px;
   width: 100%;
   justify-content: flex-start;
   padding: 9px 12px;
@@ -246,7 +247,7 @@ section[id^="view-"].active-view { display: block; }
 
 /* ── Typography ── */
 .view-eyebrow { display: inline-flex; align-items: center; gap: .375rem; font-size: .75rem; line-height: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-.view-title { margin-top: .25rem; font-size: 1.5rem; line-height: 2rem; font-weight: 800; }
+.view-title { margin-top: .35rem; font-size: clamp(1.6rem, 2.8vw, 2.25rem); line-height: 1.08; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
 @media (min-width: 768px) { .view-title { font-size: 1.875rem; line-height: 2.25rem; } }
 .view-lede { margin-top: .25rem; font-size: 1rem; line-height: 1.5rem; }
 .view-lede-spaced { margin-top: .5rem; font-size: 1rem; line-height: 1.5rem; }
@@ -324,6 +325,7 @@ section[id^="view-"].active-view { display: block; }
 
 /* ── Tones ── */
 .tone-blue { color: var(--blue-ink); }
+.tone-gold { color: var(--gold); }
 .tone-ok { color: #065f46; }
 html[data-theme=dark] .tone-ok { color: #6ee7b7; }
 .tone-warn { color: #92400e; }
@@ -456,7 +458,6 @@ html[data-theme=dark] .loudness-track { background-color: #1e293b; }
 .bpm-field { width: 7rem; }
 .upload-thumb { flex-shrink: 0; width: 4rem; height: 4rem; border-radius: .5rem; object-fit: contain; }
 .photo-preview { width: 100%; height: 7rem; margin-bottom: .75rem; border-radius: .5rem; object-fit: cover; }
-.portal-modal { align-items: center; justify-content: center; padding: 1rem; position: fixed; inset: 0; z-index: 50; background-color: rgba(11, 15, 29, .65); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .modal-panel { width: 100%; max-width: 28rem; }
 .modal-panel > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
 .modal-panel-wide { width: 100%; max-width: 32rem; }
@@ -479,9 +480,6 @@ html[data-theme=dark] .state-danger { color: #fda4af; }
 .accent-top-danger { border-top-color: #e11d48; }
 
 /* ── Component state & layout rules written by hand ── */
-/* Modals open by removing the [hidden] attribute (js/portal/main.js). */
-.portal-modal { display: flex; }
-.portal-modal[hidden] { display: none; }
 /* Channel filter hides buttons with [hidden]; .ch-btn's own display would otherwise win. */
 .ch-btn[hidden] { display: none; }
 /* Pairs that only apply together */
@@ -503,16 +501,10 @@ html[data-theme=dark] .state-danger { color: #fda4af; }
 .eq-canvas { cursor: crosshair; touch-action: none; }
 .eq-canvas.is-grab { cursor: grab; }
 /* Page banner and rail (formerly inline styles) */
-.dept-card.portal-banner { padding: 20px 26px; }
-.portal-banner__row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-.pills.portal-banner__pills { margin-bottom: 6px; }
-.page-title.portal-banner__title { font-size: clamp(1.35rem, 2.6vw, 1.75rem); }
-.portal-banner__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .portal-rail-foot .rail-foot-btn { justify-content: center; font-size: .75rem; }
 /* overflow-x: clip (not hidden: no scroll container, so nothing sticky breaks) keeps the 18 px slide-in of a
    switched module from briefly widening the page on phones. Wide tables scroll inside .table-scroll. */
 #portal-workspace-col { min-width: 0; overflow-x: clip; }
-.portal-gate-card .pills { margin-bottom: 0; }
 /* The hidden username field (for password managers) is [hidden], so .stack-3 skips it; keep the 12px it used to add. */
 #portal-gate-form > input[hidden] + * { margin-top: .75rem; }
 
@@ -543,20 +535,7 @@ html[data-theme=dark] .warn {
   50% { opacity: .65; }
 }
 
-/* ── Step 3: Lightweight Client-Side Tech Lead Access Gate ── */
-.portal-gate-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 180;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(7, 9, 19, 0.84);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-.portal-gate-backdrop[hidden] { display: none !important; }
+/* ── Shared-device privacy screen: a modal <dialog> (Esc is blocked in js/portal/main.js) ── */
 body.portal-locked main {
   filter: blur(8px);
   pointer-events: none;
@@ -622,7 +601,7 @@ html[data-theme=dark] .portal-gate-err { color: #fda4af; }
   .portal-mobile-grid .nav-pill {
     padding: 8px 9px;
     font-size: .75rem;
-    min-height: 40px;
+    min-height: 44px;
     white-space: normal;
     line-height: 1.2;
   }
@@ -634,6 +613,17 @@ html[data-theme=dark] .portal-gate-err { color: #fda4af; }
 #portal-workspace-col label.check-item,
 #portal-workspace-col label.upload-btn {
   min-height: 38px;
+}
+/* Tablets and phones: every workspace control is at least 44 × 44 px (WCAG 2.5.5 target size). */
+@media (max-width: 1023.98px), (pointer: coarse) {
+  #portal-workspace-col :is(button, select, input[type="text"], input[type="number"], input[type="file"], label.check-item, label.upload-btn),
+  .portal-toolbar :is(button, summary), .more-menu__item, dialog :is(button, input, select) {
+    min-height: 44px;
+  }
+  #portal-workspace-col :is(button.link-danger, button.cue-status) { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  #portal-workspace-col input[type="range"] { min-height: 44px; }
+  .portal-mob-step-btn { min-width: 44px; min-height: 44px; }
+  .portal-mobile-grid .nav-pill { min-height: 44px; }
 }
 #portal-workspace-col input[type="checkbox"] {
   width: 18px;
@@ -936,7 +926,7 @@ html[data-theme=dark] .re-danger { color: #fda4af; border-color: rgba(253, 164, 
    ========================================================= */
 @media print {
   /* Never print the portal chrome or controls */
-  .portal-rail, .portal-mobile-bar, .portal-banner, .portal-gate-backdrop[hidden] { display: none !important; }
+  .portal-rail, .portal-mobile-bar, .portal-toolbar, dialog:not([open]) { display: none !important; }
   .portal-shell { display: block; }
   #portal-workspace-col button, #portal-workspace-col select,
   #portal-workspace-col textarea, #portal-workspace-col input { display: none !important; }
@@ -944,7 +934,9 @@ html[data-theme=dark] .re-danger { color: #fda4af; border-color: rgba(253, 164, 
   section[id^="view-"].active-view { animation: none !important; }
 
   /* Privacy screen on: print the screen itself, never the workspace behind it */
-  body:has(.portal-gate-backdrop:not([hidden])) main { display: none !important; }
+  body:has(dialog.portal-gate[open]) main { display: none !important; }
+  /* Reference sub-tabs: every section prints, not only the open tab. */
+  .subtab-panel.subtab-off { display: block !important; }
 
   /* Choose the sheet */
   html[data-print] section[id^="view-"] { display: none !important; }
@@ -1045,3 +1037,93 @@ html[data-theme=dark] .legend-broken { color: #fb7185; }
 .modal-x { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
 .modal-x:hover { background: var(--bg-subtle); }
 .modal-x .ico { width: 20px; height: 20px; }
+
+
+/* =========================================================
+   v1.16.0 — Crew Portal redesign: toolbar, More menu, native dialogs, Now/Next strip,
+   Reference sub-tabs, stacked tables on phones, channel bank grid
+   ========================================================= */
+/* Toolbar: the page title and the portal-wide actions in one quiet line (was a banner card). */
+.portal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding: 4px 2px 18px; margin-bottom: 18px; border-bottom: 1px solid var(--hairline); }
+.portal-toolbar__title { margin: 0; font-size: clamp(1.25rem, 2.2vw, 1.6rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.15; color: var(--text-main); }
+.portal-toolbar__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+.more-menu { position: relative; }
+.more-menu > summary { list-style: none; cursor: pointer; }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-menu[open] > summary { background: var(--fill-2); border-color: var(--blue-ink); }
+.more-menu__panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 95; width: min(300px, calc(100vw - 32px)); display: grid; gap: 2px; padding: 6px; background: var(--bg-surface); border: 1px solid var(--hairline-strong); border-radius: var(--r-group); box-shadow: var(--shadow-float); }
+.more-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--text-main); font: inherit; font-size: .85rem; font-weight: 600; text-align: left; cursor: pointer; }
+.more-menu__item:hover { background: var(--fill-1); }
+.more-menu__item:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: -2px; }
+.more-menu__note { margin: 4px 0 0; padding: 10px 12px 6px; border-top: 1px solid var(--hairline); font-size: .75rem; line-height: 1.5; color: var(--text-muted); }
+
+/* Native <dialog>: the browser handles the top layer, focus trap, inert page and Esc. */
+dialog.portal-modal, dialog.portal-gate { padding: 0; border: 0; background: transparent; color: inherit; width: calc(100% - 32px); max-width: 32rem; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; }
+dialog.portal-modal > .dept-card { box-shadow: var(--shadow-float); border-color: var(--hairline-strong); }
+dialog.portal-modal::backdrop { background: rgba(7, 9, 19, .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+dialog.portal-gate { max-width: 430px; }
+dialog.portal-gate::backdrop { background: rgba(7, 9, 19, .84); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.modal-panel .field, .modal-panel-wide .field { display: grid; gap: 6px; }
+.modal-panel .field-label, .modal-panel-wide .field-label { margin: 0; }
+.portal-gate-card > .kicker { margin: 0; }
+.btn-danger-soft { color: #9f1239; background: rgba(225, 29, 72, .08); border: 1px solid rgba(225, 29, 72, .28); }
+.btn-danger-soft:hover { background: rgba(225, 29, 72, .14); }
+html[data-theme=dark] .btn-danger-soft { color: #fda4af; border-color: rgba(253, 164, 175, .3); }
+.btn-danger-solid { color: #fff; background: #be123c; border: 1px solid #be123c; } /* white on #be123c: 6.0:1 */
+.btn-danger-solid:hover { background: #9f1239; }
+
+/* Now / Next strip above the plan: the live cue is the one thing readable from across the booth. */
+.cue-now { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto auto; align-items: center; gap: 0; padding: 0; margin: 4px 0 20px; background: var(--bg-surface); border: 1px solid var(--hairline-strong); border-radius: var(--r-card); overflow: hidden; }
+.cue-now:empty { display: none; }
+.cue-now__slot { display: grid; gap: 4px; min-width: 0; padding: 18px 22px; border-right: 1px solid var(--hairline); }
+.cue-now__slot.is-live { box-shadow: inset 4px 0 0 #e11d48; }
+.cue-now__lbl { font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.cue-now__slot.is-live .cue-now__lbl { color: #be123c; }
+html[data-theme=dark] .cue-now__slot.is-live .cue-now__lbl { color: #fda4af; }
+.cue-now__seg { font-size: 1.15rem; font-weight: 700; letter-spacing: -.02em; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cue-now__seg--empty { color: var(--text-muted); font-weight: 600; }
+.cue-now__meta { font-size: .8rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cue-now__count { display: block; text-align: right; white-space: nowrap; padding: 18px 22px; font-size: 1.5rem; font-weight: 700; letter-spacing: -.03em; color: var(--text-main); }
+.cue-now__count b { font-weight: 700; }
+.cue-now__count span { display: block; margin-top: 2px; font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.cue-now__go { margin: 0 18px 0 0; white-space: nowrap; }
+#view-planner tr.is-done td { opacity: .62; }
+#view-planner tr.is-live td { background: rgba(225, 29, 72, .06); }
+@media (max-width: 760px) {
+  .cue-now { grid-template-columns: 1fr 1fr; }
+  .cue-now__slot { border-bottom: 1px solid var(--hairline); padding: 14px 16px; }
+  .cue-now__slot:nth-child(2) { border-right: 0; }
+  .cue-now__count { text-align: left; padding: 12px 16px; font-size: 1.2rem; }
+  .cue-now__go { margin: 10px 16px 10px 0; justify-self: end; }
+}
+
+/* Reference: one section at a time behind a segmented sub-tab strip (all sections print). */
+.subtabs { display: flex; gap: 4px; padding: 4px; margin: 4px 0 20px; background: var(--fill-1); border: 1px solid var(--hairline); border-radius: var(--r-group); overflow-x: auto; scrollbar-width: thin; }
+.subtab { flex: 1 0 auto; min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: var(--r-control); background: none; color: var(--text-secondary); font: inherit; font-size: .85rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .15s var(--ease-standard), color .15s var(--ease-standard); }
+.subtab:hover { color: var(--text-main); }
+.subtab[aria-selected="true"] { background: var(--bg-surface); color: var(--text-main); border-color: var(--hairline-strong); }
+.subtab:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 2px; }
+.subtab-panel.subtab-off { display: none; }
+/* Clear the sticky header (desktop) or the sticky module bar (tablets and phones) when a #ref-* link scrolls here. */
+.subtabs { scroll-margin-top: 5.5rem; }
+@media (max-width: 1023.98px) { .subtabs { scroll-margin-top: 13rem; } }
+@media (max-width: 1023.98px), (pointer: coarse) { .subtab { min-height: 44px; } }
+
+/* Channel selector: an even fader-bank grid instead of a ragged wrap of chips. */
+#channel-selector-bar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+#channel-selector-bar .ch-btn { width: 100%; text-align: left; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { #channel-selector-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Patch and cue tables: rows become labelled cards on phones instead of a 600 px sideways scroll. */
+@media (max-width: 640px) {
+  .table-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table-stack, .table-stack tbody { display: block; width: 100%; }
+  .table-stack tr { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 14px 16px; border-bottom: 1px solid var(--hairline); }
+  .table-stack td { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 0 !important; border: 0 !important; }
+  .table-stack td > * { grid-column: 2; }
+  .table-stack td::before { content: attr(data-label); font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+  .table-stack td[data-label=""]::before { content: none; }
+  .table-stack td[data-label=""] { grid-template-columns: 1fr; justify-items: end; }
+  .table-frame:has(.table-stack), .table-scroll:has(.table-stack) { overflow: visible; }
+}
