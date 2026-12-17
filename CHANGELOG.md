@@ -2,6 +2,27 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
 
+## [Unreleased] — Site & Crew Portal Redesign — v1.16.0
+
+**Public site**
+- **Calmer surfaces:** a token system for hairlines, fills, a 60% dimmed headline clause, the radius ladder (12 / 16 / 24 / full) and two easing curves. Cards and buttons have no shadows in any theme; only the toast and the logo lightbox float. The Light hairline is 9% so panel edges still read on white. Accents are indigo and gold only (amber in Booth).
+- **Home page rebuilt on a 12-column grid**, in this order: hero with a large display headline and a **signal-path card** (stagebox → console → outputs, with the settling level meter) drawn from the active rig in `data/hardware.js`, so no count is typed by hand; **What We Do** as four keyboard-accessible tabs (Mixing, Mastering, Recording, Editing) beside a sticky heading; **When & Where** with the service schedule as a table, flagship productions, venues and social links; **Dunamis Pod** as a click-to-load player card (Spotify loads only when asked) with a direct "Open on Spotify" link; **Request** as numbered steps beside a two-column form; **Leadership** as a compact list with initials, and the Crew Portal as one link row.
+- **Cut or merged:** the hero pills and the Leadership button, the stat tiles, the separate showcase band (merged into What We Do), the portal call-to-action card (now a row). The hero lead is one sentence; the ministry paragraph is shorter; "Contact Leadership" is "Email Leadership".
+- **Request form:** each empty or invalid field gets its own message under it (`aria-invalid`, `aria-describedby`), the first one is focused and the status line counts them. "Copy Request Text" reports honestly when the browser blocks the clipboard.
+- **Motion:** the level meter rises once with `transform: scaleY` and then holds (pointer response is mouse-only). The pillar panel and leader rows fade in with a CSS scroll-linked reveal where supported. The 180 ms theme crossfade is scoped so it never affects page transitions. Under reduced motion nothing animates.
+- **Touch targets:** every control on phones is at least 44 px, including the theme switch and header links. The header keeps its height exactly while it fills in (no layout shift).
+- **404 and offline pages** use the same split layout as the home hero; the 404 art is a broken signal path. The AGCM crest now also closes every page in the footer.
+
+**Crew Portal**
+- **Toolbar instead of a banner:** the title, Print and Hide sit on one line; Copy Roster, Download Patch Sheet and JSON backup/restore live in a **More** menu, with one quiet line that plans are saved in this browser only. The two banner pills and the duplicate "Copy Crew Run-Sheet" button are gone.
+- **Native dialogs:** New plan, Add cue, Delete plan, Add strategy, Restore JSON, Import rig and the privacy screen are `<dialog>` elements opened with `showModal()`: focus is trapped, the page behind is inert, Esc closes them and focus returns to the button that opened them. Esc cannot lift the privacy screen. Dialog fields have visible labels; required ones show an inline message instead of silently doing nothing.
+- **Delete plan** (new), with a confirmation that names what will be lost. The next plan opens; deleting the only plan replaces it with a clean blank plan.
+- **Now / Next strip** on the Planner shows the live cue, the next one and how many are done, with a single "Go live" / "Next cue" button. Only one cue can be LIVE NOW: going live finishes the previous one.
+- **Reference sub-tabs:** Audio Reference, Frequency Masking, Calculators and Strategies show one at a time (WAI-ARIA tabs, arrow keys). `#ref-*` links open the right tab. Printing prints every section.
+- **Phones:** every workspace control is at least 44 px. The cue sheet and the service patch table turn into labelled rows instead of scrolling sideways. The channel buttons form an even grid.
+- **Fixes:** the EQ analyser draws at its displayed size × device pixel ratio, so it is sharp and no longer stretched on phones, and the drag targets follow a resize. Copying the backup, the run-sheet or the WhatsApp patch list only says "copied" when it was. Tap tempo starts a new count after a pause of more than 2 s. The mastering preset toast replaces every underscore. The rail's reserved height matches 7 tools.
+- **Release:** `APP_VERSION` `1.16.0`, service worker `agcm-v1.16.0`. No files were added or removed, so `PRECACHE` and the `modulepreload` lists are unchanged.
+
 ## [Unreleased] — Refactor Batch 6 (Portal Module Split, 10 → 7 Tools & Final Cleanup) — v1.15.0
 
 - **7 workspace tools instead of 10:** Planner, Rig & Patch, Channels, Soundcheck, **Recording & Mastering** (Recording & Editing + Mixing & Mastering, with `#rec-capture` and `#rec-mastering` sections), **Reference** (Audio Reference Lab, Frequency Masking, Venue Calculators and the Strategy Vault, with `#ref-audio`, `#ref-masking`, `#ref-calculators` and `#ref-strategies` sections) and Gear (`#gear`, was `#sop`). The measured RMS vs. true-peak chart moved into Channels next to the channel strip. Merged tools get a "Jump to" bar rendered from `data/modules.js`; nothing was removed from any panel.

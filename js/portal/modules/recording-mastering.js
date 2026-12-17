@@ -188,7 +188,7 @@ export function createRecordingMastering(ctx) {
     if (!els.drive) return;
     Object.entries(els).forEach(([k, el]) => { if (el) el.value = p[k]; });
     updateMasteringSim();
-    toast('Loaded ' + String(mode).replace('_', ' ') + ' mastering chain preset');
+    toast('Loaded ' + String(mode).replaceAll('_', ' ') + ' mastering chain preset');
   }
 
   return {

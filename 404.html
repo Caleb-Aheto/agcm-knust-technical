@@ -52,15 +52,27 @@
 </header>
 
 <main id="main">
-  <section class="dept-card err-card">
-    <div class="pill amber">404 • Signal Path Not Found</div>
-    <h1 class="page-title">This Page Isn’t Patched In</h1>
-    <p class="sm text-sec err-lede">
-      The link you followed may have moved or no longer exists. Return to the main department site or open the Crew Portal below.
-    </p>
-    <div class="tabs err-actions">
-      <a class="btn" href="/"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-house"/></svg><span>Back to Home</span></a>
-      <a class="btn-subtle" href="/tools/foh-portal.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg><span>Open Crew Portal</span></a>
+  <section class="err" aria-labelledby="err-title">
+    <div class="err__copy">
+      <p class="kicker amb">404 • Signal Path Not Found</p>
+      <h1 id="err-title" class="err__title">This Page Isn’t Patched In</h1>
+      <p class="lead text-sec">The link you followed may have moved or no longer exists. Return to the main department site or open the Crew Portal below.</p>
+      <div class="hero-actions">
+        <a class="btn" href="/"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-house"/></svg><span>Back to Home</span></a>
+        <a class="btn-subtle" href="/tools/foh-portal.html"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg><span>Open Crew Portal</span></a>
+      </div>
+    </div>
+    <div class="err__art" aria-hidden="true">
+      <span class="err__code">404</span>
+      <svg class="err__path" viewBox="0 0 320 64" focusable="false">
+        <path class="ep-link" d="M38 32h74"/>
+        <path class="ep-break" d="M150 32h20"/>
+        <path class="ep-x" d="M176 22l20 20M196 22l-20 20"/>
+        <path class="ep-break" d="M204 32h78"/>
+        <rect class="ep-node" x="6" y="16" width="32" height="32" rx="9"/>
+        <rect class="ep-node" x="112" y="16" width="32" height="32" rx="9"/>
+        <rect class="ep-node" x="282" y="16" width="32" height="32" rx="9"/>
+      </svg>
     </div>
   </section>
 </main>

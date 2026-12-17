@@ -263,12 +263,24 @@ export function createChannels(ctx) {
 
   // ── Parametric EQ canvas ──
   let hoverX = -1, hoverY = -1, hoverBand = -1, dragBand = -1, dragStartY = 0, dragStartQ = 1, eventsBound = false;
+  // Plot geometry of the last draw, in CSS pixels: the pointer handlers map through it, so a resize
+  // (phone rotation, window resize) never leaves the drag targets where the nodes used to be.
+  let geo = null;
+  /* The canvas is drawn at its displayed size × devicePixelRatio, in CSS-pixel coordinates: sharp on
+     high-DPI screens and never stretched, whatever height css/portal.css gives it on phones. */
   function drawEQCurve() {
     const canvas = byId('eq-curve-canvas');
     if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return; // hidden module: drawn again by onShow / the resize observer
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bw = Math.round(rect.width * dpr), bh = Math.round(rect.height * dpr);
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
     const c2d = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const padL = 44, padR = 22, padT = 28, padB = 30;
+    c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = rect.width, H = rect.height;
+    const narrow = W < 520;
+    const padL = narrow ? 38 : 44, padR = narrow ? 12 : 22, padT = 28, padB = 30;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     c2d.clearRect(0, 0, W, H);
 
@@ -459,15 +471,22 @@ export function createChannels(ctx) {
       c2d.fillText(hudText, boxX + boxW / 2, padT + 18);
     }
 
-    if (!eventsBound) bindCanvasEvents(canvas, { fToX, xToF, dbToY, yToDb });
+    geo = { fToX, xToF, dbToY, yToDb };
+    if (!eventsBound) bindCanvasEvents(canvas);
   }
 
-  function bindCanvasEvents(canvas, { fToX, xToF, dbToY, yToDb }) {
+  function bindCanvasEvents(canvas) {
     eventsBound = true;
+    const fToX = f => geo.fToX(f), xToF = x => geo.xToF(x), dbToY = d => geo.dbToY(d), yToDb = y => geo.yToDb(y);
+    // Pointer position in CSS pixels: the drawing's own coordinate space.
     const getCanvasPos = e => {
       const r = canvas.getBoundingClientRect();
-      return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
+    if (typeof ResizeObserver === 'function') {
+      let raf = 0;
+      new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawEQCurve); }).observe(canvas);
+    }
     const hitTestNode = pos => {
       const curCh = channelInfo(currentChannelId);
       if (!curCh) return -1;

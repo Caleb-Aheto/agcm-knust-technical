@@ -16,7 +16,7 @@
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
 // Must equal 'agcm-v' + APP_VERSION in js/version.js (a classic worker cannot import it); scripts/check-release.mjs enforces this.
-const VERSION = 'agcm-v1.15.0';
+const VERSION = 'agcm-v1.16.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -201,11 +201,12 @@ self.addEventListener('message', event => {
 
 const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | AGCM - KNUST Technical Department</title>
-<link rel="stylesheet" href="/css/styles.css"></head><body><main id="main"><div class="dept-card">
-<h1 class="page-title">You're offline</h1>
-<p class="text-sec offline-note">This page hasn't been saved on this device yet. The saved pages still work:</p>
-<p class="offline-actions"><a class="btn" href="/tools/foh-portal.html">Open the Crew Portal</a> <a class="btn-subtle" href="/">Home</a></p>
-</div></main></body></html>`;
+<link rel="stylesheet" href="/css/styles.css"></head><body><main id="main"><section class="err"><div class="err__copy">
+<p class="kicker">No connection</p>
+<h1 class="err__title">You're offline</h1>
+<p class="lead text-sec offline-note">This page hasn't been saved on this device yet. The saved pages still work:</p>
+<p class="hero-actions offline-actions"><a class="btn" href="/tools/foh-portal.html">Open the Crew Portal</a> <a class="btn-subtle" href="/">Home</a></p>
+</div></section></main></body></html>`;
 
 async function handleNavigation(event) {
   const path = new URL(event.request.url).pathname;

@@ -1,12 +1,13 @@
 /* =========================================================
    AGCM - KNUST Crew Portal  |  js/portal/modules/planner.js  — tool 1: Planner
-   Service plans (eventsList / activeEventId), crew roster, live Order of Service cue sheet, the
-   new-plan and add-cue dialogs, the WhatsApp run-sheet and the printable cue-sheet header.
+   Service plans (eventsList / activeEventId), crew roster, live Order of Service cue sheet with its
+   Now / Next strip, the new-plan, add-cue and delete-plan dialogs (native <dialog>), the WhatsApp
+   run-sheet and the printable cue-sheet header.
    Every other module reads the open plan through ctx.getActiveEvent().
    ========================================================= */
-import { html, rawHTML } from '../../core.js';
+import { html, rawHTML, copyText, openDialog, closeDialog } from '../../core.js';
 import { LIMITS, clipText } from '../schema.js';
-import { fresh, fillVenueSelect, byId } from '../helpers.js';
+import { fresh, fillVenueSelect, byId, requireFields, resetFields } from '../helpers.js';
 
 export function createPlanner(ctx) {
   const { portalState, toast } = ctx;
@@ -55,24 +56,65 @@ export function createPlanner(ctx) {
       cueBody.innerHTML = html`${ev.cues.map(c => {
         const pill = c.status === 'LIVE NOW' ? 'state-live' : (c.status === 'Done' ? 'state-ok' : 'state-next');
         return html`
-          <tr>
-            <td class="cell-key text-main tabular">${c.time}</td>
-            <td class="emph text-main">${c.seg}</td>
-            <td class="text-sec">${c.lead}</td>
-            <td class="text-sec cell-narrow">${c.audio}</td>
-            <td class="text-sec cell-narrow">${c.media}</td>
-            <td><button type="button" data-action="cycle-cue" data-arg="${c.id}" class="cue-status ${pill}">${c.status}</button></td>
-            <td><button type="button" data-action="remove-cue" data-arg="${c.id}" class="link-danger">Remove</button></td>
+          <tr class="${c.status === 'LIVE NOW' ? 'is-live' : (c.status === 'Done' ? 'is-done' : '')}">
+            <td class="cell-key text-main tabular" data-label="Time">${c.time}</td>
+            <td class="emph text-main" data-label="Segment">${c.seg}</td>
+            <td class="text-sec" data-label="Lead">${c.lead}</td>
+            <td class="text-sec cell-narrow" data-label="FOH &amp; mic">${c.audio}</td>
+            <td class="text-sec cell-narrow" data-label="Recording">${c.media}</td>
+            <td data-label="Status"><button type="button" data-action="cycle-cue" data-arg="${c.id}" class="cue-status ${pill}" aria-label="${c.seg}: ${c.status}. Advance status">${c.status}</button></td>
+            <td data-label=""><button type="button" data-action="remove-cue" data-arg="${c.id}" class="link-danger" aria-label="Remove cue: ${c.seg}">Remove</button></td>
           </tr>
         `;
       })}`;
     }
+    renderNowNext(ev);
+  }
+
+  /* Now / Next: the live cue (or, before the service, the first upcoming one) and the cue after it. */
+  function renderNowNext(ev) {
+    const box = byId('cue-now');
+    if (!box) return;
+    const cues = ev.cues;
+    const liveIdx = cues.findIndex(c => c.status === 'LIVE NOW');
+    const nextIdx = cues.findIndex((c, i) => i > liveIdx && c.status === 'Upcoming');
+    const live = liveIdx === -1 ? null : cues[liveIdx];
+    const next = nextIdx === -1 ? null : cues[nextIdx];
+    const done = cues.filter(c => c.status === 'Done').length;
+    const slot = (label, c, cls) => html`
+      <div class="cue-now__slot ${cls}">
+        <span class="cue-now__lbl">${label}</span>
+        ${c ? html`<span class="cue-now__seg">${c.seg}</span><span class="cue-now__meta tabular">${c.time} · ${c.audio}</span>`
+            : html`<span class="cue-now__seg cue-now__seg--empty">${label === 'Now' ? 'Nothing live yet' : 'End of order'}</span>`}
+      </div>`;
+    box.innerHTML = html`
+      ${slot('Now', live, live ? 'is-live' : '')}
+      ${slot('Next', next, '')}
+      <div class="cue-now__count tabular"><b>${done}</b> / ${cues.length}<span>cues done</span></div>
+      ${next ? html`<button type="button" data-action="advance-cue" class="btn cue-now__go">${live ? 'Next cue' : 'Go live'}</button>` : ''}`;
   }
 
   // New-plan venue list from the active rig (the open plan's own venue select is filled by render()).
   function renderRig() { fillVenueSelect(byId('new-ev-venue'), ctx.CFG.primaryVenue, ctx.CFG.venues); }
 
   function selectEvent(id) { activeEventId = id; saveEvents(); render(); }
+
+  /* One cue is LIVE NOW at a time: going live finishes the cue that was live. */
+  function setCueStatus(ev, cue, status) {
+    if (status === 'LIVE NOW') ev.cues.forEach(c => { if (c !== cue && c.status === 'LIVE NOW') c.status = 'Done'; });
+    cue.status = status;
+  }
+  function advanceCue() {
+    const ev = getActiveEvent();
+    if (!ev) return;
+    const liveIdx = ev.cues.findIndex(c => c.status === 'LIVE NOW');
+    const next = ev.cues.find((c, i) => i > liveIdx && c.status === 'Upcoming');
+    if (!next) return;
+    setCueStatus(ev, next, 'LIVE NOW');
+    saveEvents();
+    render();
+    byId('cue-now')?.querySelector('[data-action="advance-cue"]')?.focus();
+  }
 
   function updateActiveEventMeta() {
     const ev = getActiveEvent();
@@ -99,7 +141,7 @@ export function createPlanner(ctx) {
     const ev = getActiveEvent();
     const cue = ev && ev.cues.find(c => c.id === cueId);
     if (!cue) return;
-    cue.status = states[(states.indexOf(cue.status) + 1) % states.length];
+    setCueStatus(ev, cue, states[(states.indexOf(cue.status) + 1) % states.length]);
     saveEvents();
     render();
     // The cue sheet was redrawn: keep keyboard focus on the same cue's status button.
@@ -124,37 +166,85 @@ export function createPlanner(ctx) {
     return id;
   }
 
-  const showModal = (id, on) => { const m = byId(id); if (m) m.hidden = !on; };
+  const NEW_EVENT_FIELDS = ['new-ev-name', 'new-ev-type', 'new-ev-time'];
+  const CUE_FIELDS = ['cue-time', 'cue-seg', 'cue-lead', 'cue-audio', 'cue-media'];
 
-  function createNewEvent() {
+  // A plan with a unique id, the rig's crew roles and the standard soundcheck cue.
+  function makePlan({ name, type, venue, time }) {
     const { rig, CFG } = ctx;
-    const name = clipText(byId('new-ev-name').value.trim(), LIMITS.eventName);
-    if (!name) return;
-    if (eventsList.length >= LIMITS.maxEvents) { toast(`Limit reached: ${LIMITS.maxEvents} service plans. Remove an old plan first.`); return; }
-    const newEv = {
-      id: 'ev_' + Date.now(),
+    const taken = new Set(eventsList.map(e => e.id));
+    let id = 'ev_' + Date.now();
+    while (taken.has(id)) id += 'x';
+    return {
+      id,
       name,
-      type: clipText(byId('new-ev-type').value.trim(), LIMITS.eventField) || 'Special Event',
+      type: type || 'Special Event',
       rigId: rig.id,
-      venue: clipText(byId('new-ev-venue').value.trim(), LIMITS.eventField) || CFG.primaryVenue,
-      time: clipText(byId('new-ev-time').value.trim(), LIMITS.eventField) || 'Call: TBD',
+      venue: venue || CFG.primaryVenue,
+      time: time || 'Call: TBD',
       notes: 'Run 15-sec vocal mic scratch check & color-tape verification.',
       crew: (CFG.defaultCrewRoles || []).map(r => ({ ...r })),
       cues: [
         { id: 'cue-1', time: '00:00', seg: 'Soundcheck & Line Check', lead: 'Technical Crew', audio: `Verify all inputs & ${CFG.snakeBrand} ${CFG.snakeSpec} snake ports`, media: `Verify ${CFG.captureApp} recording & conveyance checklist`, status: 'Upcoming' }
       ]
     };
+  }
+
+  function openNewEvent() {
+    resetFields(NEW_EVENT_FIELDS);
+    renderRig();
+    openDialog(byId('modal-new-event'), byId('new-ev-name'));
+  }
+
+  function createNewEvent() {
+    if (!requireFields([['new-ev-name', 'Event name']])) return;
+    if (eventsList.length >= LIMITS.maxEvents) { toast(`Limit reached: ${LIMITS.maxEvents} service plans. Delete an old plan first.`); return; }
+    const newEv = makePlan({
+      name: clipText(byId('new-ev-name').value.trim(), LIMITS.eventName),
+      type: clipText(byId('new-ev-type').value.trim(), LIMITS.eventField),
+      venue: clipText(byId('new-ev-venue').value.trim(), LIMITS.eventField),
+      time: clipText(byId('new-ev-time').value.trim(), LIMITS.eventField)
+    });
     eventsList.push(newEv);
     activeEventId = newEv.id;
     saveEvents();
-    showModal('modal-new-event', false);
+    closeDialog(byId('modal-new-event'));
     render();
-    toast('Created new service plan: ' + name);
+    toast('Created new service plan: ' + newEv.name);
+  }
+
+  /* Delete the open plan, after a confirmation dialog. The next plan in the list opens; deleting the
+     only plan replaces it with a clean blank plan, so the Planner is never empty. */
+  function askDeleteEvent() {
+    const ev = getActiveEvent();
+    if (!ev) return;
+    const last = eventsList.length === 1;
+    byId('delete-event-text').textContent = last
+      ? `“${ev.name}” is the only plan. Deleting it removes its crew roster and ${ev.cues.length} cue${ev.cues.length === 1 ? '' : 's'}, and starts a blank plan in its place. This cannot be undone.`
+      : `“${ev.name}” and its crew roster and ${ev.cues.length} cue${ev.cues.length === 1 ? '' : 's'} will be removed from this browser. This cannot be undone.`;
+    openDialog(byId('modal-delete-event'));
+  }
+  function confirmDeleteEvent() {
+    const ev = getActiveEvent();
+    if (!ev) return;
+    const idx = eventsList.indexOf(ev);
+    eventsList = eventsList.filter(e => e !== ev);
+    if (!eventsList.length) eventsList = [makePlan({ name: 'Untitled plan' })];
+    activeEventId = eventsList[Math.min(idx, eventsList.length - 1)].id;
+    saveEvents();
+    closeDialog(byId('modal-delete-event'));
+    render();
+    toast(`Deleted plan: ${ev.name}. Now showing ${getActiveEvent().name}.`);
+  }
+
+  function openAddCue() {
+    resetFields(CUE_FIELDS);
+    openDialog(byId('modal-add-cue'), byId('cue-time'));
   }
 
   function saveNewCue() {
+    if (!requireFields([['cue-seg', 'Segment']])) return;
     const seg = clipText(byId('cue-seg').value.trim(), LIMITS.cueSeg);
-    if (!seg) return;
     const ev = getActiveEvent();
     if (!ev) return;
     if (ev.cues.length >= LIMITS.maxCues) { toast(`Limit reached: ${LIMITS.maxCues} cues per plan.`); return; }
@@ -168,19 +258,20 @@ export function createPlanner(ctx) {
       status: 'Upcoming'
     });
     saveEvents();
-    showModal('modal-add-cue', false);
+    closeDialog(byId('modal-add-cue'));
     render();
     toast('Added cue to ' + ev.name);
   }
 
-  function copyRunSheet() {
+  async function copyRunSheet() {
     const ev = getActiveEvent();
     if (!ev) return;
     const crewLines = ev.crew.map(c => `• ${c.role}: ${c.person}`).join('\n');
     const cueLines = ev.cues.map(c => `• [${c.time}] ${c.seg} (${c.lead}) → ${c.audio}`).join('\n');
     const txt = `*AGCM - KNUST TECHNICAL — ${ev.name.toUpperCase()}*\n📍 ${ev.venue} | ⏰ ${ev.time}\n\n*CREW ROSTER:*\n${crewLines}\n\n*ORDER OF SERVICE CUES:*\n${cueLines}`;
-    navigator.clipboard?.writeText(txt);
-    toast('Copied crew run-sheet for WhatsApp!');
+    toast(await copyText(txt)
+      ? 'Copied the crew run-sheet for WhatsApp.'
+      : 'Copy blocked by this browser. Open the portal over https:// and allow clipboard access, then try again.');
   }
 
   /* Print-only header for the service cue sheet (see printSheet in js/portal/main.js). */
@@ -204,12 +295,16 @@ export function createPlanner(ctx) {
     exportState: () => ({ eventsList, activeEventId }),
     actions: {
       'copy-run-sheet': copyRunSheet,
-      'open-new-event-modal': () => showModal('modal-new-event', true),
-      'close-new-event-modal': () => showModal('modal-new-event', false),
+      'open-new-event-modal': openNewEvent,
+      'close-new-event-modal': () => closeDialog(byId('modal-new-event')),
       'create-new-event': createNewEvent,
-      'open-add-cue-modal': () => showModal('modal-add-cue', true),
-      'close-add-cue-modal': () => showModal('modal-add-cue', false),
+      'ask-delete-event': askDeleteEvent,
+      'close-delete-event-modal': () => closeDialog(byId('modal-delete-event')),
+      'confirm-delete-event': confirmDeleteEvent,
+      'open-add-cue-modal': openAddCue,
+      'close-add-cue-modal': () => closeDialog(byId('modal-add-cue')),
       'save-new-cue': saveNewCue,
+      'advance-cue': advanceCue,
       'cycle-cue': cycleCueStatus,
       'remove-cue': removeCue
     },

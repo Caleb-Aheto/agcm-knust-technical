@@ -5,7 +5,7 @@
    presets, and every patch-sheet export: WhatsApp text, CSV, standalone printable HTML and the
    print-only patch header. Everything is built from the ACTIVE rig, never a hard-coded channel list.
    ========================================================= */
-import { html, icon, downloadBlob } from '../../core.js';
+import { html, icon, downloadBlob, copyText } from '../../core.js';
 import { formatRanges } from '../../rig/derive.js';
 import { createRigEditor } from '../rig-editor.js';
 import { pad2, channelByNum, channelById, channelMic, consoleFaultText, byId } from '../helpers.js';
@@ -78,7 +78,7 @@ export function createRigPatch(ctx) {
     }
   }
 
-  function copyCrewPatchWhatsApp() {
+  async function copyCrewPatchWhatsApp() {
     const { rig, CFG } = ctx;
     // Built from the active rig's input map, channels and outputs, so it always matches the rig.
     const inputLines = [];
@@ -109,8 +109,7 @@ ${inputLines.join('\n')}
 
 *${brand} OUTPUTS (${CFG.outputRange}) & CONSOLE MIXES (${CFG.busRange}):*
 ${outLines.join('\n')}`;
-    navigator.clipboard?.writeText(text);
-    toast(`Copied Official ${CFG.snakeBrand} & Console Patch List!`);
+    toast(await copyText(text) ? `Copied the ${CFG.snakeBrand} & console patch list for WhatsApp.` : 'Copy blocked by this browser. Open the portal over https:// and allow clipboard access, then try again.');
   }
 
   function computeServicePatchAssignments() {
@@ -243,15 +242,15 @@ ${outLines.join('\n')}`;
         : html`<span class="port-badge port-badge--named">${a.assignedPort}</span>`;
       return html`
         <tr>
-          <td class="cell-port">Ch ${pad2(a.ch)}</td>
-          <td>
+          <td class="cell-port" data-label="Console">Ch ${pad2(a.ch)}</td>
+          <td data-label="Source">
             <div class="emph text-main">${a.name}</div>
             <div class="caption text-mut">${a.mic}</div>
           </td>
-          <td>${portBadge}</td>
-          <td class="caption-strong ${isSoft ? 'emph tone-warn' : 'text-sec'}">${a.mode}</td>
-          <td class="caption text-sec">HPF ${a.hpf} • Pol: ${a.pol} • Gate: ${a.gateKey}</td>
-          <td class="caption-strong text-main">${a.bus}</td>
+          <td data-label="Port">${portBadge}</td>
+          <td class="caption-strong ${isSoft ? 'emph tone-warn' : 'text-sec'}" data-label="Patch">${a.mode}</td>
+          <td class="caption text-sec" data-label="HPF • Ø • Gate">HPF ${a.hpf} • Pol: ${a.pol} • Gate: ${a.gateKey}</td>
+          <td class="caption-strong text-main" data-label="Routing">${a.bus}</td>
         </tr>
       `;
     })}`;

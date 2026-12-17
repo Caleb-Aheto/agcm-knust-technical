@@ -96,6 +96,52 @@ export function toast(m) {
   toastTimer = setTimeout(() => t.classList.remove('on'), 2400);
 }
 
+/* ── Clipboard: resolves true only when the text really reached the clipboard. A missing API (no HTTPS),
+   a denied permission or a rejected promise all resolve false, so callers never announce a copy that
+   did not happen. ── */
+export async function copyText(text) {
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') return false;
+    await navigator.clipboard.writeText(String(text));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* ── Native modal dialogs (<dialog>, opened with showModal()): the browser traps focus inside, makes the
+   page behind inert and closes on Esc (a 'cancel' event; the privacy screen cancels it). These helpers add
+   what the platform leaves to us: focus moves to the first field (or [autofocus]) on open and returns to
+   the control that opened the dialog on close. ── */
+const dialogReturn = new WeakMap();
+export function openDialog(dlg, focusEl) {
+  if (!dlg || typeof dlg.showModal !== 'function') return;
+  if (!dlg.open) {
+    const from = document.activeElement;
+    if (from && from !== document.body) dialogReturn.set(dlg, from);
+    dlg.showModal();
+  }
+  const target = focusEl || dlg.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), textarea, select');
+  if (target && typeof target.focus === 'function') target.focus();
+}
+export function closeDialog(dlg) {
+  if (!dlg || !dlg.open) return;
+  dlg.close();
+}
+/* Run once per dialog: restore focus whenever it closes (Esc, a close button or code). */
+export function trackDialog(dlg) {
+  if (!dlg || dlg.dataset.tracked) return;
+  dlg.dataset.tracked = '1';
+  dlg.addEventListener('close', () => {
+    let back = dialogReturn.get(dlg);
+    dialogReturn.delete(dlg);
+    // An opener inside a menu that has since closed (the portal's "More" menu) cannot take focus: use its summary.
+    const shut = back && back.closest && back.closest('details:not([open])');
+    if (shut) back = shut.querySelector('summary');
+    if (back && back.isConnected && typeof back.focus === 'function') back.focus();
+  });
+}
+
 /* ── Scroll reveal (shared helper) ── */
 export function attachReveal(els) {
   if (!els.length || !window.IntersectionObserver || prefersReducedMotion()) {

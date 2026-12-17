@@ -12,7 +12,7 @@
    All markup is built with html`` (escape-by-default); controls carry data-re / data-re-change /
    data-fk attributes and are handled by delegated listeners on #rig-manager only.
    ========================================================= */
-import { html, downloadBlob } from '../core.js';
+import { html, downloadBlob, openDialog, closeDialog } from '../core.js';
 import * as Ed from '../rig/editor.js';
 import { savedPresetProblems, isBuiltInRigId, getRigPreset, RIG_FILE_MAX_CHARS } from '../rig/presets.js';
 import { TAPE_COLORS, MAX_EQ_BANDS, SHORT_LABEL_MAX } from '../rig/schema.js';
@@ -102,10 +102,9 @@ export function createRigEditor(host) {
     importText.value = '';
     if (importFile) importFile.value = '';
     importErrors.hidden = true;
-    modal.hidden = false;
-    importText.focus();
+    openDialog(modal, importText);
   }
-  function closeImport() { if (modal) modal.hidden = true; }
+  function closeImport() { closeDialog(modal); }
   function confirmImport() {
     const res = portalState.importRigPreset(importText.value);
     if (!res.ok) { showImportProblems(res.errors, res.warnings); return; }
@@ -122,7 +121,6 @@ export function createRigEditor(host) {
       if (act === 'close') closeImport();
       if (act === 'confirm') confirmImport();
     });
-    modal.addEventListener('keydown', e => { if (e.key === 'Escape') closeImport(); });
   }
   if (importFile) {
     importFile.addEventListener('change', () => {

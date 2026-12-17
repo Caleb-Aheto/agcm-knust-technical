@@ -7,7 +7,8 @@
    • icon     — a symbol name from assets/icons/ui-v1.svg (without the "i-" prefix).
    • label    — short name: rail, mobile bar and mobile grid.
    • title    — long name.
-   • kicker   — short category caption; tone — colour (blue|purp|em|cyan|ind|rose|amb).
+   • kicker   — short category caption; tone — accent (blue = indigo, amber in Booth | gold). Status colours
+                (green/red) are reserved for live state, never for navigation.
    • sections — optional in-page sections ({ id, label }); each id is an element inside view-{id}.
                 The module renders a jump bar from them, and #<section id> deep-links to it.
    • js       — the module's controller in js/portal/modules/.
@@ -16,19 +17,19 @@
 export const PORTAL_MODULES = Object.freeze([
   { id: 'planner', icon: 'calendar', label: 'Planner', title: 'Service Planner', kicker: 'PLAN & RUN', tone: 'blue', js: 'planner.js',
     desc: 'Coordinate service setups, assign crew leads, run Order of Service cues, and share duty rosters to WhatsApp.' },
-  { id: 'patch', icon: 'cable', label: 'Rig & Patch', title: 'Rig & Patch', kicker: 'RIG, SNAKE & PATCH', tone: 'cyan', js: 'rig-patch.js',
+  { id: 'patch', icon: 'cable', label: 'Rig & Patch', title: 'Rig & Patch', kicker: 'RIG, SNAKE & PATCH', tone: 'blue', js: 'rig-patch.js',
     desc: 'Switch or customize the rig (channels, ports, buses, DCAs, faults), map healthy stagebox inputs, and export printable patch sheets.' },
-  { id: 'channels', icon: 'sliders-horizontal', label: 'Channels', title: 'Channels', kicker: 'CONSOLE VAULT', tone: 'purp', js: 'channels.js',
+  { id: 'channels', icon: 'sliders-horizontal', label: 'Channels', title: 'Channels', kicker: 'CONSOLE VAULT', tone: 'blue', js: 'channels.js',
     desc: 'Interactive parametric EQ, high-pass filters, gate key filters and dynamics presets for every rig channel, with measured reference levels.' },
-  { id: 'checklist', icon: 'list-checks', label: 'Soundcheck', title: 'Soundcheck', kicker: 'PRE-SERVICE', tone: 'em', js: 'soundcheck.js',
+  { id: 'checklist', icon: 'list-checks', label: 'Soundcheck', title: 'Soundcheck', kicker: 'PRE-SERVICE', tone: 'blue', js: 'soundcheck.js',
     desc: 'Step-by-step pre-service verification from power-up sequencing and line check to multitrack arming.' },
-  { id: 'recording', icon: 'mic', label: 'Recording & Mastering', title: 'Recording & Mastering', kicker: 'CAPTURE, DAW & MASTER', tone: 'ind', js: 'recording-mastering.js',
+  { id: 'recording', icon: 'mic', label: 'Recording & Mastering', title: 'Recording & Mastering', kicker: 'CAPTURE, DAW & MASTER', tone: 'gold', js: 'recording-mastering.js',
     desc: 'Multitrack stem capture, Adobe Audition cleanup and export, live FOH mixing layers and a broadcast loudness simulator.',
     sections: [
       { id: 'rec-capture', label: 'Recording & Editing' },
       { id: 'rec-mastering', label: 'Mixing & Mastering' }
     ] },
-  { id: 'reference', icon: 'chart-column', label: 'Reference', title: 'Reference', kicker: 'BENCHMARKS & TOOLS', tone: 'rose', js: 'reference.js',
+  { id: 'reference', icon: 'chart-column', label: 'Reference', title: 'Reference', kicker: 'BENCHMARKS & TOOLS', tone: 'blue', js: 'reference.js',
     desc: 'Measured stem benchmarks, frequency masking guide, venue acoustic calculators and the department strategy vault.',
     sections: [
       { id: 'ref-audio', label: 'Audio Reference' },
@@ -36,7 +37,7 @@ export const PORTAL_MODULES = Object.freeze([
       { id: 'ref-calculators', label: 'Calculators' },
       { id: 'ref-strategies', label: 'Strategies' }
     ] },
-  { id: 'gear', icon: 'mic-vocal', label: 'Gear', title: 'Gear', kicker: 'STANDARD & GEAR', tone: 'em', js: 'gear.js',
+  { id: 'gear', icon: 'mic-vocal', label: 'Gear', title: 'Gear', kicker: 'STANDARD & GEAR', tone: 'blue', js: 'gear.js',
     desc: 'Wireless mic color-tape standard, rapid console swap procedure, handbooks, and equipment log.' }
 ].map(m => Object.freeze({ ...m, sections: Object.freeze((m.sections || []).map(s => Object.freeze(s))) })));
 
