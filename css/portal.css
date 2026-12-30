@@ -97,18 +97,32 @@
 }
 .spacious-table tr:hover td { background: var(--bg-subtle); }
 
+/* The input box is as tall as the thumb and the 6px groove is drawn on the track, so the shared
+   :focus-visible ring (css/styles.css) wraps the whole control. Never set outline here: this selector
+   outranks :focus-visible. */
 input[type=range] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 6px;
-  background: var(--bg-elevated);
+  height: 18px;
+  background: transparent;
   border-radius: 999px;
-  outline: none;
 }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--control-border); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--control-border); }
 input[type=range]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  width: 18px; height: 18px;
+  margin-top: -6px; /* centres the thumb on the 6px track */
+  border-radius: 50%;
+  background: var(--blue);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.3);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-thumb {
+  box-sizing: border-box;
   width: 18px; height: 18px;
   border-radius: 50%;
   background: var(--blue);
@@ -134,6 +148,8 @@ section[id^="view-"].active-view { display: block; }
    ========================================================= */
 /* ── Layout ── */
 .portal-view > :not([hidden]) ~ :not([hidden]) { margin-top: 2rem; }
+/* Focused only from code, when the focused control has gone (js/portal/main.js): the next Tab shows a ring. */
+.portal-view:focus { outline: none; }
 .portal-view-roomy > :not([hidden]) ~ :not([hidden]) { margin-top: 2.5rem; }
 .stack-1 > :not([hidden]) ~ :not([hidden]) { margin-top: .25rem; }
 .stack-1h > :not([hidden]) ~ :not([hidden]) { margin-top: .375rem; }
@@ -240,6 +256,8 @@ section[id^="view-"].active-view { display: block; }
 .readout-box { padding-left: 1rem; padding-right: 1rem; padding-top: .5rem; padding-bottom: .5rem; text-align: center; }
 .readout-box-lg { padding-left: .875rem; padding-right: .875rem; padding-top: .625rem; padding-bottom: .625rem; text-align: center; }
 .input-block { width: 100%; }
+/* relative: an absolutely placed .sr-only heading inside is clipped here instead of widening the page. */
+.table-scroll, .table-frame { position: relative; }
 .table-scroll { overflow-x: auto; }
 .table-frame { overflow-x: auto; border-radius: 1rem; border: 1px solid var(--border-light); border-color: var(--border-light); }
 .data-table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -424,13 +442,13 @@ html[data-theme=dark] .check-item--done { background-color: rgba(2, 44, 34, .38)
 .accent-top { border-top: 4px solid var(--blue); }
 .phase-tile { padding: .75rem; border-top: 4px solid var(--blue); }
 .out-card { display: flex; flex-direction: column; justify-content: space-between; gap: .375rem; }
-.out-card--open { border-color: rgba(180, 83, 9, .32); opacity: .8; }
+.out-card--open { border-color: rgba(180, 83, 9, .32); }
 .patch-select-card--on { box-shadow: var(--shadow-card); background-color: rgba(55, 48, 163, .10); border-color: var(--blue); }
 html[data-theme=dark] .patch-select-card--on { background-color: rgba(23, 37, 84, .55); }
 .patch-select-card--off { border-color: var(--border-light); background-color: rgba(255, 255, 255, .6); }
 .patch-select-card--off:hover { border-color: var(--blue); }
 html[data-theme=dark] .patch-select-card--off { background-color: rgba(15, 23, 42, .45); }
-.patch-select-card--locked { border-color: rgba(180, 83, 9, .32); background-color: rgba(217, 119, 6, .12); cursor: not-allowed; opacity: .8; }
+.patch-select-card--locked { border-color: rgba(180, 83, 9, .32); background-color: rgba(217, 119, 6, .12); cursor: not-allowed; }
 html[data-theme=dark] .patch-select-card--locked { background-color: rgba(69, 26, 3, .45); }
 .patch-select-card__state--off { background-color: var(--bg-elevated); }
 html[data-theme=dark] .patch-select-card__state--off { background-color: #1e293b; }
@@ -450,9 +468,12 @@ html[data-theme=dark] .progress-track-wide { background-color: #1e293b; }
 .loudness-track { width: 100%; height: 1rem; padding: .125rem; overflow: hidden; border-radius: 9999px; background-color: var(--bg-elevated); }
 html[data-theme=dark] .loudness-track { background-color: #1e293b; }
 .loudness-fill { height: 100%; border-radius: 9999px; background: linear-gradient(90deg, #10b981, #3730a3, #f59e0b); }
-.eq-scope { padding: 1.25rem; border-radius: 1rem; border: 1px solid var(--border-light); border-color: var(--border-light); background-color: #0b0f1d; box-shadow: inset 0 2px 6px rgba(0, 0, 0, .35); }
-.eq-scope-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-left: .25rem; padding-right: .25rem; margin-bottom: .75rem; font-size: .75rem; line-height: 1rem; font-weight: 600; color: #94a3b8; }
-.eq-scope-hint { font-size: 11px; color: #94a3b8; }
+/* The analyser is an instrument face: dark in every theme, so its colours are its own tokens. The canvas
+   (js/portal/modules/channels.js) reads them. On the #090d1a plot: label 7.6:1, HPF node 6.5:1; the node
+   digit is 4.9:1 or more on every band colour. */
+.eq-scope { --eq-label: #94a3b8; --eq-node-ink: #090d1a; --eq-hpf: #818cf8; padding: 1.25rem; border-radius: 1rem; border: 1px solid var(--border-light); border-color: var(--border-light); background-color: #0b0f1d; box-shadow: inset 0 2px 6px rgba(0, 0, 0, .35); }
+.eq-scope-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-left: .25rem; padding-right: .25rem; margin-bottom: .75rem; font-size: .75rem; line-height: 1rem; font-weight: 600; color: var(--eq-label); }
+.eq-scope-hint { font-size: 11px; color: var(--eq-label); }
 .eq-canvas { display: block; width: 100%; border-radius: .75rem; height: 360px; }
 @media (max-width: 640px) { .eq-canvas { height: 260px; } }
 .bpm-field { width: 7rem; }
@@ -497,8 +518,9 @@ html[data-theme=dark] .state-danger { color: #fda4af; }
 .meter-peak { left: calc(var(--pct) - 2px); }
 .progress-bar { width: var(--pct); }
 .loudness-fill { --pct: 72%; width: var(--pct); }
-/* EQ analyser canvas: pointer feedback is a class toggle */
-.eq-canvas { cursor: crosshair; touch-action: none; }
+/* EQ analyser canvas: pointer feedback is a class toggle. A vertical swipe scrolls the page and a pinch zooms;
+   dragging a band node is kept from scrolling by the touchmove handler in js/portal/modules/channels.js. */
+.eq-canvas { cursor: crosshair; touch-action: pan-y pinch-zoom; }
 .eq-canvas.is-grab { cursor: grab; }
 /* Page banner and rail (formerly inline styles) */
 .portal-rail-foot .rail-foot-btn { justify-content: center; font-size: .75rem; }
@@ -530,9 +552,10 @@ html[data-theme=dark] .warn {
 }
 .theme-lbl { display: inline-block; line-height: 1; }
 
+/* LIVE NOW pill: a ring that spreads and fades. The pill itself never fades, so its label keeps 4.7:1. */
 @keyframes portalPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .65; }
+  0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, .5); }
+  70%, 100% { box-shadow: 0 0 0 7px rgba(225, 29, 72, 0); }
 }
 
 /* ── Shared-device privacy screen: a modal <dialog> (Esc is blocked in js/portal/main.js) ── */
@@ -869,6 +892,8 @@ html[data-theme=dark] .re-confirm { border-color: #7f1d1d; background: rgba(127,
 html[data-theme=dark] .re-danger { color: #fda4af; border-color: rgba(253, 164, 175, .4); }
 .re-danger-solid { color: #fff; background: #b91c1c; }
 .re-danger-solid:hover { background: #991b1b; }
+/* The card is a grid: without this the widest table sets the column, and phones cut off its right edge. */
+.rig-editor { grid-template-columns: minmax(0, 1fr); }
 .re-tabs { flex-wrap: wrap; gap: 6px; }
 .re-section { padding-top: 4px; }
 .re-fieldset { min-width: 0; margin: 0; padding: 14px 16px 16px; border: 1px solid var(--border-light); border-radius: 14px; }
@@ -916,6 +941,9 @@ html[data-theme=dark] .re-danger { color: #fda4af; border-color: rgba(253, 164, 
 @media (max-width: 640px) {
   .re-ch__meta { margin-left: 0; flex-basis: 100%; }
   .rig-bar__main > .cluster { width: 100%; }
+  /* Readable fields: the table scrolls inside its frame instead of squeezing them. */
+  .re-table .dept-input { min-width: 8rem; }
+  .re-table .re-td-num .dept-input { min-width: 4rem; }
 }
 @media print { #rig-manager { display: none !important; } }
 
@@ -1106,7 +1134,9 @@ html[data-theme=dark] .cue-now__slot.is-live .cue-now__lbl { color: #fda4af; }
 .cue-now__count b { font-weight: 700; }
 .cue-now__count span { display: block; margin-top: 2px; font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .cue-now__go { margin: 0 18px 0 0; white-space: nowrap; }
-#view-planner tr.is-done td { opacity: .62; }
+/* Finished cues step back with muted text on a tint, not opacity: fading the row took its text below 4.5:1. */
+#view-planner tr.is-done { background: var(--bg-subtle); }
+#view-planner tr.is-done td { color: var(--text-muted); }
 #view-planner tr.is-live td { background: rgba(225, 29, 72, .06); }
 @media (max-width: 760px) {
   .cue-now { grid-template-columns: 1fr 1fr; }

@@ -6,7 +6,7 @@
    • Mixing & Mastering (#rec-mastering): master-bus loudness simulator and presets (masteringState).
    ========================================================= */
 import { html, rawHTML } from '../../core.js';
-import { byId, confirmAction } from '../helpers.js';
+import { byId, confirmAction, keepFocus } from '../helpers.js';
 
 const MASTER_PRESETS = {
   streaming: { drive: 4.2, comp: 2.0, width: 112, ceil: -1.0 },
@@ -120,7 +120,7 @@ export function createRecordingMastering(ctx) {
     if (txtEl) txtEl.textContent = `${done} / ${list.length} Recording & Editing Steps Completed (${pct}%)`;
     if (barEl) barEl.style.setProperty('--pct', pct + '%');
 
-    container.innerHTML = html`${list.map(it => {
+    keepFocus(container, () => { container.innerHTML = html`${list.map(it => {
       const isDone = !!recCheckedItems[it.id];
       return html`
         <label class="check-item ${isDone ? 'check-item--done' : 'check-item--todo'}">
@@ -131,7 +131,7 @@ export function createRecordingMastering(ctx) {
           </div>
         </label>
       `;
-    })}`;
+    })}`; });
   }
 
   function askResetRecordingChecklist() {

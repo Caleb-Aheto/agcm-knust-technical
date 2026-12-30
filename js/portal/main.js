@@ -35,7 +35,7 @@ import { buildContent as buildSopContent } from '../../data/content/sops.js';
 import { BACKUP_SCHEMA_VERSION } from './schema.js';
 import { validateBackup } from './migrate.js';
 import { PortalState } from './state.js';
-import { pad2, byId, fillTemplate, acceptConfirm, cancelConfirm } from './helpers.js';
+import { pad2, byId, fillTemplate, acceptConfirm, cancelConfirm, keepFocus } from './helpers.js';
 import { createPlanner } from './modules/planner.js';
 import { createRigPatch } from './modules/rig-patch.js';
 import { createChannels } from './modules/channels.js';
@@ -95,7 +95,10 @@ function showMergeNotice(conflicts) {
       <button type="button" data-action="dismiss-merge-notice" class="modal-btn btn-subtle">Dismiss</button>
     </div>`;
 }
-function dismissMergeNotice() { byId('merge-notice').innerHTML = ''; }
+function dismissMergeNotice() {
+  byId('merge-notice').innerHTML = '';
+  focusActiveView(); // the Dismiss button is gone
+}
 portalState.onConflict(showMergeNotice);
 
 // =========================================================================
@@ -204,8 +207,10 @@ function applyExternalChange() {
   const open = ctx.getActiveEvent();
   readSavedState();
   readSavedPrefs();
-  if (rigChanged) renderRigViews();
-  rerenderSavedState();
+  keepFocus(byId('portal-workspace-col'), () => {
+    if (rigChanged) renderRigViews();
+    rerenderSavedState();
+  });
   // The open plan belongs to this tab, so it only changes here when it no longer exists.
   const now = ctx.getActiveEvent();
   if (open && now && now.id !== open.id) toast(`“${open.name}” was deleted in another tab. Now showing ${now.name}.`);
@@ -338,6 +343,14 @@ function switchView(viewName, direction = 0) {
   if (mobKicker && nextIdx !== -1) mobKicker.textContent = `Module ${nextIdx + 1} / ${PORTAL_MODULE_IDS.length}`;
 
   if (typeof tools[viewName].onShow === 'function') tools[viewName].onShow();
+}
+
+/* Keyboard focus for when the focused control has gone and nothing replaced it: Tab goes on from the open module. */
+function focusActiveView() {
+  const view = byId('view-' + currentView);
+  if (!view) return;
+  if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
+  view.focus({ preventScroll: true });
 }
 
 /* Scroll to an in-page section of the open module and keep it in the URL (#ref-masking …). */
@@ -661,7 +674,7 @@ function bindPortalDelegatedEvents() {
   const click = {
     ...mergeActions('actions'),
     'switch-view': arg => switchView(arg),
-    'switch-view-mob': arg => { switchView(arg); closeMobilePortalGrid(); },
+    'switch-view-mob': arg => { switchView(arg); closeMobilePortalGrid(); byId('btn-portal-mob-toggle')?.focus({ preventScroll: true }); },
     'step-view': arg => stepPortalView(parseInt(arg, 10)),
     'toggle-mobile-grid': toggleMobilePortalGrid,
     'jump-section': arg => jumpToSection(arg),

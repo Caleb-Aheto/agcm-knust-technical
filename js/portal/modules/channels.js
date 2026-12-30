@@ -279,6 +279,9 @@ export function createChannels(ctx) {
     const c2d = canvas.getContext('2d');
     c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
     const W = rect.width, H = rect.height;
+    // Label and node colours: tokens on .eq-scope (css/portal.css).
+    const css = getComputedStyle(canvas), token = name => css.getPropertyValue(name).trim();
+    const labelInk = token('--eq-label'), nodeInk = token('--eq-node-ink'), hpfFill = token('--eq-hpf');
     const narrow = W < 520;
     const padL = narrow ? 38 : 44, padR = narrow ? 12 : 22, padT = 28, padB = 30;
     const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -316,7 +319,7 @@ export function createChannels(ctx) {
 
     // Acoustic spectrum zone headers
     const zones = [
-      { name: 'SUB', f1: 20, f2: 60 }, { name: 'BASS', f1: 60, f2: 250 }, { name: 'LOW-MID', f1: 250, f2: 500 },
+      { name: 'SUB', f1: 20, f2: 60 }, { name: 'BASS', f1: 60, f2: 250 }, { name: W < 420 ? 'L-MID' : 'LOW-MID', f1: 250, f2: 500 },
       { name: 'MID', f1: 500, f2: 2000 }, { name: 'PRESENCE', f1: 2000, f2: 6000 }, { name: 'AIR', f1: 6000, f2: 20000 }
     ];
     c2d.font = '600 9px Inter, sans-serif';
@@ -326,7 +329,7 @@ export function createChannels(ctx) {
         c2d.fillStyle = 'rgba(255,255,255,0.018)';
         c2d.fillRect(x1, padT, x2 - x1, plotH);
       }
-      c2d.fillStyle = '#475569';
+      c2d.fillStyle = labelInk;
       c2d.textAlign = 'center';
       c2d.fillText(z.name, (x1 + x2) / 2, 16);
     });
@@ -337,14 +340,14 @@ export function createChannels(ctx) {
       const x = fToX(f);
       c2d.strokeStyle = 'rgba(148,163,184,0.10)';
       c2d.beginPath(); c2d.moveTo(x, padT); c2d.lineTo(x, H - padB); c2d.stroke();
-      c2d.fillStyle = '#64748b'; c2d.font = '600 10px Inter, sans-serif'; c2d.textAlign = 'center';
+      c2d.fillStyle = labelInk; c2d.font = '600 10px Inter, sans-serif'; c2d.textAlign = 'center';
       c2d.fillText(f >= 1000 ? (f / 1000) + 'k' : f, x, H - 10);
     });
     [-12, -6, 0, 6, 12].forEach(db => {
       const y = dbToY(db);
       c2d.strokeStyle = db === 0 ? 'rgba(148,163,184,0.32)' : 'rgba(148,163,184,0.10)';
       c2d.beginPath(); c2d.moveTo(padL, y); c2d.lineTo(W - padR, y); c2d.stroke();
-      c2d.fillStyle = '#64748b'; c2d.font = '600 10px Inter, sans-serif'; c2d.textAlign = 'right';
+      c2d.fillStyle = labelInk; c2d.font = '600 10px Inter, sans-serif'; c2d.textAlign = 'right';
       c2d.fillText((db > 0 ? '+' : '') + db + 'dB', padL - 6, y + 3);
     });
 
@@ -421,10 +424,10 @@ export function createChannels(ctx) {
       c2d.fillStyle = 'rgba(99,102,241,0.28)';
       c2d.beginPath(); c2d.arc(hpfX, hpfY, 12, 0, Math.PI * 2); c2d.fill();
     }
-    c2d.fillStyle = '#6366f1';
+    c2d.fillStyle = hpfFill;
     c2d.beginPath(); c2d.arc(hpfX, hpfY, 6.5, 0, Math.PI * 2); c2d.fill();
     c2d.lineWidth = 2; c2d.strokeStyle = '#090d1a'; c2d.stroke();
-    c2d.fillStyle = '#ffffff'; c2d.font = '700 8px Inter, sans-serif'; c2d.textAlign = 'center';
+    c2d.fillStyle = nodeInk; c2d.font = '700 8px Inter, sans-serif'; c2d.textAlign = 'center';
     c2d.fillText('H', hpfX, hpfY + 2.8);
 
     // Interactive band nodes (1..eqBands)
@@ -437,7 +440,7 @@ export function createChannels(ctx) {
       c2d.fillStyle = bandColors[idx];
       c2d.beginPath(); c2d.arc(bx, by, 8, 0, Math.PI * 2); c2d.fill();
       c2d.lineWidth = 2; c2d.strokeStyle = '#090d1a'; c2d.stroke();
-      c2d.fillStyle = '#ffffff'; c2d.font = '700 9.5px Inter, sans-serif'; c2d.textAlign = 'center';
+      c2d.fillStyle = nodeInk; c2d.font = '700 9.5px Inter, sans-serif'; c2d.textAlign = 'center';
       c2d.fillText(String(idx + 1), bx, by + 3.2);
     });
 
@@ -568,10 +571,19 @@ export function createChannels(ctx) {
       onEQSliderChange();
     });
 
-    window.addEventListener('pointerup', () => {
+    // Touch: the canvas scrolls the page vertically (touch-action: pan-y), so a finger that started on a node
+    // must claim the gesture. On touchmove, not touchstart: a double tap still arrives as dblclick.
+    canvas.addEventListener('touchmove', e => {
+      if (dragBand >= 0 && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    // pointercancel: the browser took the gesture over (scroll, pinch), so the drag ends there.
+    const endDrag = () => {
       dragBand = -1;
       canvas.classList.toggle('is-grab', hoverBand >= 0);
-    });
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('pointerleave', () => {
       hoverX = -1; hoverY = -1; hoverBand = -1;
       drawEQCurve();

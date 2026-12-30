@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- AGCM-KNUST v1.16.1 • 2026-12-30 -->
+<!-- AGCM-KNUST v1.17.1 • 2026-12-30 -->
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
@@ -167,21 +167,21 @@
             </div>
             <div class="stack-3">
               <div>
-                <label class="field-label text-mut">Event / Service Name</label>
+                <label for="ev-name" class="field-label text-mut">Event / Service Name</label>
                 <input id="ev-name" maxlength="120" type="text" data-input-action="update-event-meta" data-arg="name" class="dept-input input-block emph-soft" />
               </div>
               <div class="grid-2">
                 <div>
-                  <label class="field-label text-mut">Venue / Setup</label>
+                  <label for="ev-venue" class="field-label text-mut">Venue / Setup</label>
                   <select id="ev-venue" data-change-action="update-event-meta" data-arg="venue" class="dept-input input-block emph-soft"></select>
                 </div>
                 <div>
-                  <label class="field-label text-mut">Date &amp; Call Time</label>
+                  <label for="ev-time" class="field-label text-mut">Date &amp; Call Time</label>
                   <input id="ev-time" maxlength="120" type="text" data-input-action="update-event-meta" data-arg="time" class="dept-input input-block" />
                 </div>
               </div>
               <div>
-                <label class="field-label text-mut">Technical Notes / Priorities</label>
+                <label for="ev-notes" class="field-label text-mut">Technical Notes / Priorities</label>
                 <textarea id="ev-notes" maxlength="2000" rows="2" data-input-action="update-event-meta" data-arg="notes" class="dept-input input-block"></textarea>
               </div>
             </div>
@@ -427,7 +427,7 @@
                 <span data-cfg-tpl="CONSOLE {eqBands}-BAND PARAMETRIC EQ + HPF ANALYZER (20 Hz — 20 kHz, ±15 dB)">CONSOLE PARAMETRIC EQ + HPF ANALYZER (20 Hz — 20 kHz, ±15 dB)</span>
                 <span class="eq-scope-hint" data-cfg-tpl="Drag nodes 1–{eqBands} for Freq & Gain • Scroll wheel (or Shift+Drag) on node for Q Width • Double-click node to reset">Drag band nodes for Freq &amp; Gain • Scroll wheel (or Shift+Drag) on node for Q Width • Double-click node to reset</span>
               </div>
-              <canvas id="eq-curve-canvas" width="1120" height="400" class="eq-canvas"></canvas>
+              <canvas id="eq-curve-canvas" width="1120" height="400" class="eq-canvas">EQ curve of the selected channel. The high-pass filter and band sliders below set the same values.</canvas>
             </div>
 
             <!-- HPF CONTROL + STAGE PLACEMENT ACTION NOTE -->
@@ -790,7 +790,7 @@
           <div class="grid-quarters">
             <div class="dept-subtle-box stack-2">
               <div class="slider-head">
-                <span class="text-main">Input Trim / Drive</span>
+                <label for="slider-mast-drive" class="text-main">Input Trim / Drive</label>
                 <span id="lbl-mast-drive" class="tone-blue tabular">+3.5 dB</span>
               </div>
               <input id="slider-mast-drive" type="range" min="-6" max="12" step="0.5" value="3.5" data-input-action="update-mastering-sim" />
@@ -799,7 +799,7 @@
 
             <div class="dept-subtle-box stack-2">
               <div class="slider-head">
-                <span class="text-main">SSL / VCA Bus Comp Ratio</span>
+                <label for="slider-mast-comp" class="text-main">SSL / VCA Bus Comp Ratio</label>
                 <span id="lbl-mast-comp" class="tone-warn tabular">2:1 (Glue)</span>
               </div>
               <input id="slider-mast-comp" type="range" min="1" max="6" step="0.5" value="2" data-input-action="update-mastering-sim" />
@@ -808,7 +808,7 @@
 
             <div class="dept-subtle-box stack-2">
               <div class="slider-head">
-                <span class="text-main">Mid/Side Stereo Width</span>
+                <label for="slider-mast-width" class="text-main">Mid/Side Stereo Width</label>
                 <span id="lbl-mast-width" class="tone-purple tabular">112%</span>
               </div>
               <input id="slider-mast-width" type="range" min="80" max="150" step="2" value="112" data-input-action="update-mastering-sim" />
@@ -817,7 +817,7 @@
 
             <div class="dept-subtle-box stack-2">
               <div class="slider-head">
-                <span class="text-main">True-Peak Ceiling</span>
+                <label for="slider-mast-ceiling" class="text-main">True-Peak Ceiling</label>
                 <span id="lbl-mast-ceiling" class="tone-ok tabular">-1.0 dBTP</span>
               </div>
               <input id="slider-mast-ceiling" type="range" min="-3.0" max="-0.1" step="0.1" value="-1.0" data-input-action="update-mastering-sim" />
@@ -867,8 +867,8 @@
             </p>
             </div>
           <div class="cluster-lg">
-            <input id="forensic-search" type="text" data-input-action="render-forensic-table" placeholder="Search channel or fix..." class="dept-input" />
-            <select id="forensic-band-filter" data-change-action="render-forensic-table" class="dept-input">
+            <input id="forensic-search" type="text" data-input-action="render-forensic-table" placeholder="Search channel or fix..." aria-label="Search channels and fixes" class="dept-input" />
+            <select id="forensic-band-filter" aria-label="Filter by severity" data-change-action="render-forensic-table" class="dept-input">
               <option value="ALL">All Severity Levels</option>
               <option value="CRITICAL">Critical Fixes Only</option>
               <option value="PHASE">Phase / Polarity Issues</option>
@@ -1005,15 +1005,15 @@
             <h3 class="card-title text-main" data-cfg-tpl="{primaryVenue} Acoustic Delay & {dspShort} Phase Calculator">Venue Acoustic Delay &amp; Crossover Phase Calculator</h3>
             <div class="grid-sm-thirds tabular">
               <div class="dept-subtle-box">
-                <label class="field-label text-mut">Distance (m)</label>
+                <label for="calc-dist" class="field-label text-mut">Distance (m)</label>
                 <input id="calc-dist" type="number" step="0.1" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
               </div>
               <div class="dept-subtle-box">
-                <label class="field-label text-mut">Hall Temp (°C)</label>
+                <label for="calc-temp" class="field-label text-mut">Hall Temp (°C)</label>
                 <input id="calc-temp" type="number" step="0.5" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
               </div>
               <div class="dept-subtle-box">
-                <label class="field-label text-mut">Sub X-Over (Hz)</label>
+                <label for="calc-xover" class="field-label text-mut">Sub X-Over (Hz)</label>
                 <input id="calc-xover" type="number" step="1" data-input-action="update-acoustic-calc" class="dept-input input-block emph-soft" />
               </div>
             </div>
@@ -1049,11 +1049,11 @@
             </div>
             <div class="dept-subtle-box row-lg tabular">
               <div class="bpm-field">
-                <label class="field-label text-mut">Song BPM</label>
+                <label for="calc-bpm" class="field-label text-mut">Song BPM</label>
                 <input id="calc-bpm" type="number" min="40" max="220" data-input-action="update-bpm-calc" data-change-action="commit-bpm" class="dept-input input-block emph" />
               </div>
               <div class="grow">
-                <input id="slider-bpm" type="range" min="50" max="180" value="76" data-input-action="update-bpm-calc" />
+                <input id="slider-bpm" type="range" min="50" max="180" value="76" aria-label="Song BPM slider" data-input-action="update-bpm-calc" />
               </div>
             </div>
             <div class="grid-stats-5 tabular">
@@ -1088,7 +1088,7 @@
           <div class="bar-lg">
             <h3 class="section-title text-main">Department FOH Strategy Vault</h3>
             <div class="row-md">
-              <select id="strategy-cat-filter" data-change-action="render-strategies" class="dept-input caption-strong">
+              <select id="strategy-cat-filter" aria-label="Filter strategies by category" data-change-action="render-strategies" class="dept-input caption-strong">
                 <option value="ALL">All Categories</option>
                 <option value="VOCALS">Vocals &amp; Mic Swap</option>
                 <option value="LOWEND">Kick, Bass &amp; Subs</option>

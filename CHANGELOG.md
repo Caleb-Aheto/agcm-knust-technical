@@ -2,6 +2,17 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
 
+## [Unreleased] — Accessibility, Contrast & Mobile (PR 2) — v1.17.1
+
+- **Keyboard focus shows on sliders:** the EQ, mastering and tempo sliders hid their focus ring in every theme. They now show the site's 2px ring around the whole slider, and the groove is dark enough to see (3:1 or more, was about 1.1:1).
+- **Every control has a name:** 16 portal fields (plan name, venue, time, notes, the mastering sliders, the calculators, search and filters) and the Rig Editor's bus, output and crew table fields are now labelled for screen readers. The home page form already was.
+- **Focus stays put after a redraw:** ticking a soundcheck or recording step, changing a gear or cue status, removing a cue or a Rig Editor row, opening a channel card, and a save from another tab no longer send keyboard focus back to the top of the page. Focus stays on the same control; if that control is gone it moves to the one that took its place (`keepFocus()` in `js/portal/helpers.js`). Dismissing the "Also changed in another tab" notice and choosing a module in the phone menu also leave focus somewhere useful.
+- **EQ graph on phones:** a vertical swipe that starts on the graph now scrolls the page, and a pinch zooms. Dragging a band node still edits the EQ without scrolling, and a double tap still resets it.
+- **Rig Editor tabs:** Left / Right (wrapping), Home and End move between the sections, and only the open tab is a Tab stop.
+- **Rig Editor on phones:** wide tables scroll inside their frame. On the Buses tab the Remove buttons were cut off and the number fields too narrow to read.
+- **Contrast (WCAG AA) in Light, Dark and Booth:** finished cues use muted text on a tint instead of a faded row; open outputs and locked patch cards are no longer faded; EQ graph labels and node numbers are readable; placeholders use the muted text colour; text fields have a visible edge, on the home page too. The LIVE NOW pill pulses with a ring instead of fading its label. New tokens: `--control-border` in each theme, and `--eq-label`, `--eq-node-ink` and `--eq-hpf` for the EQ graph.
+- **Release:** `APP_VERSION` `1.17.1`, service worker `agcm-v1.17.1`, still schema v2. No files were added or removed, so `PRECACHE` and the `modulepreload` lists are unchanged.
+
 ## [Unreleased] — Two Tabs & Soundcheck per Plan (PR 1B) — v1.17.0
 
 - **Two open tabs no longer overwrite each other's plans:** every save is now a three-way merge against what that tab last read or wrote. Edits to different plans, fields, cues, crew rows or ticks are all kept. If one tab deletes a plan or cue while the other edits it, the edited one stays, in its original position (a plan keeps its ticks). If both tabs send a cue live, the saving tab's cue stays LIVE NOW and the other becomes Done. Restoring a backup still replaces, never merges.

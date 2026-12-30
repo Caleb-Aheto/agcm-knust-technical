@@ -39,6 +39,27 @@ export function formatFreqLabel(hz) {
 
 export const byId = id => document.getElementById(id);
 
+/* Redraw part of the page without dropping keyboard focus. Rebuilding markup removes the focused control and
+   the browser then sends focus to <body>. After redraw() focus goes to, in order: the same control (its id, or
+   its action + data-arg), the control that took its place in the list, then fallback(). Does nothing when focus
+   was outside root, survived, or was moved by redraw() itself. Only a visible (keyboard) focus may scroll. */
+const ACTION_ATTRS = ['data-action', 'data-change-action', 'data-input-action'];
+export function keepFocus(root, redraw, fallback) {
+  const from = document.activeElement;
+  if (!root || !from || from === document.body || !root.contains(from)) { redraw(); return; }
+  const preventScroll = !from.matches(':focus-visible');
+  const attr = ACTION_ATTRS.find(a => from.hasAttribute(a));
+  const peers = () => (attr ? [...root.querySelectorAll(`[${attr}="${CSS.escape(from.getAttribute(attr))}"]`)] : []);
+  const at = peers().indexOf(from);
+  redraw();
+  const now = document.activeElement;
+  if (now && now !== document.body) return;
+  const list = peers();
+  const same = from.id ? byId(from.id) : list.find(el => el.getAttribute('data-arg') === from.getAttribute('data-arg'));
+  const to = same || list[Math.min(at, list.length - 1)] || (fallback && fallback());
+  if (to) to.focus({ preventScroll });
+}
+
 /* Fill one data-cfg-tpl template: {name} → values[name] (an unknown name stays as written) and rig tokens
    such as {ch:lead-vocal} (js/rig/tokens.js) → the active rig's number, or "—" when a custom rig has no
    such channel. asHtml: every inserted value is escaped; only the template's own markup is trusted. */

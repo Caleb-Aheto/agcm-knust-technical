@@ -4,7 +4,7 @@
    (gearInventory) and the department handbook downloads (also used by Recording & Mastering's SOP button).
    ========================================================= */
 import { html, downloadBlob } from '../../core.js';
-import { fresh, byId } from '../helpers.js';
+import { fresh, byId, keepFocus } from '../helpers.js';
 
 const TAPE_TONES = {
   danger: ['accent-top-danger', 'fill-danger'], blue: ['accent-blue', 'fill-blue'], ok: ['accent-top-ok', 'fill-ok'],
@@ -48,10 +48,10 @@ export function createGear(ctx) {
   function renderGearInventory() {
     const tbody = byId('gear-inventory-body');
     if (!tbody) return;
-    tbody.innerHTML = html`${gearInventory.map(g => {
+    keepFocus(tbody, () => { tbody.innerHTML = html`${gearInventory.map(g => {
       const pill = g.status === 'Healthy' ? 'state-ok' : (g.status === 'Needs Attention' ? 'state-warn' : 'state-danger');
       return html`<tr><td class="caption-bold tone-blue">${g.id}</td><td class="emph text-main">${g.name}</td><td class="text-sec">${g.role}</td><td class="text-sec cell-wide">${g.note}</td><td><button type="button" data-action="toggle-gear-status" data-arg="${g.id}" class="status-btn ${pill}">${g.status}</button></td></tr>`;
-    })}`;
+    })}`; });
   }
 
   /* Cycle one gear item's status, found by its stable id (never by list position: another tab or a
