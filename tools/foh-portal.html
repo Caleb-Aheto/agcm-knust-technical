@@ -168,21 +168,21 @@
             <div class="stack-3">
               <div>
                 <label class="field-label text-mut">Event / Service Name</label>
-                <input id="ev-name" maxlength="120" type="text" data-input-action="update-event-meta" class="dept-input input-block emph-soft" />
+                <input id="ev-name" maxlength="120" type="text" data-input-action="update-event-meta" data-arg="name" class="dept-input input-block emph-soft" />
               </div>
               <div class="grid-2">
                 <div>
                   <label class="field-label text-mut">Venue / Setup</label>
-                  <select id="ev-venue" data-change-action="update-event-meta" class="dept-input input-block emph-soft"></select>
+                  <select id="ev-venue" data-change-action="update-event-meta" data-arg="venue" class="dept-input input-block emph-soft"></select>
                 </div>
                 <div>
                   <label class="field-label text-mut">Date &amp; Call Time</label>
-                  <input id="ev-time" maxlength="120" type="text" data-input-action="update-event-meta" class="dept-input input-block" />
+                  <input id="ev-time" maxlength="120" type="text" data-input-action="update-event-meta" data-arg="time" class="dept-input input-block" />
                 </div>
               </div>
               <div>
                 <label class="field-label text-mut">Technical Notes / Priorities</label>
-                <textarea id="ev-notes" maxlength="2000" rows="2" data-input-action="update-event-meta" class="dept-input input-block"></textarea>
+                <textarea id="ev-notes" maxlength="2000" rows="2" data-input-action="update-event-meta" data-arg="notes" class="dept-input input-block"></textarea>
               </div>
             </div>
           </div>
@@ -486,6 +486,7 @@
         <div class="dept-card-compact resp-bar">
           <div>
             <div class="label-caps text-mut">Soundcheck Readiness Progress</div>
+            <div class="caption-strong text-sec">Service plan: <span id="checklist-plan-name" class="text-main"></span></div>
             <div id="checklist-progress-text" class="stat-value-lg text-main tabular">0 / 21 Steps Completed (0%)</div>
           </div>
           <div class="progress-track-wide">
@@ -1198,10 +1199,15 @@
     </div>
   </div>
 
-  <!-- Shown on every tool while saving fails (showSaveStatus in js/portal/main.js); last in <main> so it sticks to the bottom of the screen -->
-  <div id="save-alert" class="save-alert tone-danger" role="alert" hidden>
-    <p class="save-alert__text"><strong>Not saved.</strong> <span class="text-main">Browser storage is full or blocked, so your edits last only until this tab closes. Copy a backup now.</span></p>
-    <button type="button" data-action="export-json" class="modal-btn btn-solid">Backup JSON</button>
+  <!-- Notices on every tool; last in <main> so they stick to the bottom of the screen. -->
+  <div class="notice-dock">
+    <!-- Two tabs changed the same field (showMergeNotice in js/portal/main.js). The live region is always here; only its content comes and goes. -->
+    <div id="merge-notice" role="status" aria-live="polite"></div>
+    <!-- Shown while saving fails (showSaveStatus in js/portal/main.js) -->
+    <div id="save-alert" class="save-alert tone-danger" role="alert" hidden>
+      <p class="save-alert__text"><strong>Not saved.</strong> <span class="text-main">Browser storage is full or blocked, so your edits last only until this tab closes. Copy a backup now.</span></p>
+      <button type="button" data-action="export-json" class="modal-btn btn-solid">Backup JSON</button>
+    </div>
   </div>
 </main>
 

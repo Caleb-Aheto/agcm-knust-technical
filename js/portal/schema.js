@@ -15,7 +15,10 @@
      rigState  { [rigId]: { selectedChannels?: channel id[], eqOverrides?: { [channel id]: { hpf, gains, freqs, qs } } } }  (gains/freqs/qs: one per rig.console.eqBands)
      eventsList [{ id, name, rigId, type, venue, time, notes,
                    crew: [{ roleId, role, person }], cues: [{ id, time, seg, lead, audio, media, status }] }]
-     … plus the unchanged v1 sections (checklists, strategies, gear, mastering, calculators, notes, prefs).
+     planChecks { [plan id]: { [checklist item id]: boolean } }   soundcheck ticks, one set per plan
+     … plus the unchanged v1 sections (recording checklist, strategies, gear, mastering, calculators, notes, prefs).
+   Import-only: checkedItems, the one flat set of soundcheck ticks saved before v1.17. It is never stored again:
+   the ticks move to the open plan at the end of validateSections().
    Channel references are stable channel ids (js/rig) validated against THAT rig's channel list, never a
    fixed 1–32 range. Missing cue ids, crew roleIds and plan rigIds are filled in deterministically (they
    are derivable, not bad data); malformed or duplicate ones are errors (strict) or replaced (lenient).
@@ -230,6 +233,16 @@ function vBoolMap(v, path, ctx, validIds) {
   });
   return out;
 }
+/* planChecks { [plan id]: ticks }. Ticks of plans that are gone are pruned in settlePlanChecks(). */
+function vPlanChecks(v, path, ctx) {
+  if (!isPlainObject(v)) { ctx.errors.push(`${path} must be an object`); return undefined; }
+  const out = {};
+  Object.entries(v).forEach(([planId, ticks]) => {
+    const clean = vBoolMap(ticks, `${path}.${String(planId).slice(0, LIMITS.eventId)}`, ctx, CHECKLIST_IDS);
+    if (clean !== undefined) out[planId] = clean;
+  });
+  return out;
+}
 function vStrategy(s, path, ctx) {
   if (!isPlainObject(s)) { ctx.errors.push(`${path} must be an object`); return undefined; }
   const id = vId(s.id, `${path}.id`, ctx, LIMITS.eventId);
@@ -413,7 +426,7 @@ export const BACKUP_SECTIONS = Object.freeze({
   rigs: vRigs,
   rigState: vRigState,
   eventsList: vEventsList,
-  checkedItems: (v, p, c) => vBoolMap(v, p, c, CHECKLIST_IDS),
+  planChecks: vPlanChecks,
   recCheckedItems: (v, p, c) => vBoolMap(v, p, c, REC_CHECKLIST_IDS),
   customStrategies: (v, p, c) => vArray(v, p, c, LIMITS.maxStrats, vStrategy),
   gearInventory: (v, p, c) => vArray(v, p, c, LIMITS.maxGear, vGear),
@@ -426,15 +439,39 @@ export const BACKUP_SECTIONS = Object.freeze({
 export const SECTION_KEYS = Object.freeze(Object.keys(BACKUP_SECTIONS));
 // v1 sections replaced by rigState (js/portal/migrate.js upgrades them).
 export const V1_ONLY_SECTION_KEYS = Object.freeze(['selectedServiceChannels', 'channelEqOverrides']);
+// Read from older documents and backups, never stored or exported: the flat soundcheck ticks (→ planChecks).
+export const IMPORT_ONLY_KEYS = Object.freeze(['checkedItems']);
 // Top-level keys that are not sections. activeEventId is checked against the plans.
 export const META_KEYS = Object.freeze(['activeEventId', 'schemaVersion', 'app', 'exportedAt', 'stateVersion', 'appVersion', 'savedAt']);
 
+const present = (data, key) => data[key] !== undefined && data[key] !== null;
+
+/* Soundcheck ticks belong to a plan. The flat checkedItems of an older document or backup move to its open
+   plan (activeEventId, else the first plan); planChecks wins when both are there. Then ticks of plans that do
+   not exist are dropped. Every way in passes here: startup, v0/v1 upgrades, pre-v1.9 keys, backups. */
+function settlePlanChecks(data, value, ctx, plans, openPlanId) {
+  if (present(data, 'checkedItems')) {
+    if (value.planChecks !== undefined) ctx.warnings.push('checkedItems: ignored, planChecks holds the soundcheck ticks');
+    else {
+      const ticks = vBoolMap(data.checkedItems, 'checkedItems', ctx, CHECKLIST_IDS);
+      const target = plans.find(e => e.id === openPlanId) || plans[0];
+      if (ticks !== undefined && target) value.planChecks = { [target.id]: ticks };
+      else if (ticks !== undefined && Object.keys(ticks).length) ctx.warnings.push('checkedItems: ignored, there is no plan to keep the soundcheck ticks for');
+    }
+  }
+  if (value.planChecks === undefined || !plans.length) return;
+  Object.keys(value.planChecks).filter(id => !plans.some(e => e.id === id)).forEach(id => {
+    ctx.warnings.push(`planChecks: dropped the soundcheck ticks of unknown plan "${id.slice(0, LIMITS.eventId)}"`);
+    delete value.planChecks[id];
+  });
+}
+
 /* Validate every present section of a v2 document into ctx. Returns the clean sections. */
-function validateSections(data, ctx, { currentRigs, fallbackEvents = [] } = {}) {
+function validateSections(data, ctx, { currentRigs, fallbackEvents = [], fallbackActiveId } = {}) {
   const value = {};
   ctx.rigs = currentRigs || emptyRigs();
   SECTION_KEYS.forEach(key => {
-    if (data[key] === undefined || data[key] === null) return; // null = "nothing saved" in older exports
+    if (!present(data, key)) return; // null = "nothing saved" in older exports
     const clean = BACKUP_SECTIONS[key](data[key], key, ctx);
     // An empty rigState (nothing readable) is not stored: the portal then uses each rig's defaults.
     if (clean !== undefined && !(key === 'rigState' && !Object.keys(clean).length)) value[key] = clean;
@@ -445,22 +482,25 @@ function validateSections(data, ctx, { currentRigs, fallbackEvents = [] } = {}) 
     if (typeof data.activeEventId === 'string' && events.some(e => e.id === data.activeEventId)) value.activeEventId = data.activeEventId;
     else ctx.warnings.push(ctx.lenient ? 'activeEventId did not match a plan; dropped' : 'activeEventId did not match a plan — the first plan will be selected.');
   }
+  // Without plans of its own, a backup's ticks belong to the plan open now.
+  settlePlanChecks(data, value, ctx, value.eventsList || fallbackEvents, value.activeEventId ?? (value.eventsList ? undefined : fallbackActiveId));
   return value;
 }
 
 /* Strict validation of a parsed v2 backup object (js/portal/migrate.js validateBackup() parses the
    text and upgrades v0/v1 first). Returns { ok, value, errors, warnings }.
-   opts.currentEvents / opts.currentRigs: what is in use now, for references when the backup lacks them.
+   opts.currentEvents / opts.currentActiveId / opts.currentRigs: what is in use now, for references when the
+   backup lacks them.
    opts.notes: { errors, warnings } produced while upgrading an older backup. */
-export function validateBackupDocument(data, { currentEvents = [], currentRigs, notes } = {}) {
+export function validateBackupDocument(data, { currentEvents = [], currentActiveId, currentRigs, notes } = {}) {
   const ctx = newValidationCtx();
   if (notes) { ctx.errors.push(...notes.errors); ctx.warnings.push(...notes.warnings); }
   if (!isPlainObject(data)) return { ok: false, value: null, errors: ['The backup must be a JSON object ({ ... }).'], warnings: [] };
   if (data.app !== undefined && data.app !== BACKUP_APP_ID) ctx.warnings.push(`Backup "app" is "${String(data.app).slice(0, 40)}", not ${BACKUP_APP_ID}.`);
-  const known = new Set([...SECTION_KEYS, ...META_KEYS]);
+  const known = new Set([...SECTION_KEYS, ...IMPORT_ONLY_KEYS, ...META_KEYS]);
   Object.keys(data).forEach(k => { if (!known.has(k)) ctx.warnings.push(`Ignored unknown section "${k.slice(0, 40)}".`); });
-  const value = validateSections(data, ctx, { currentRigs, fallbackEvents: currentEvents });
-  if (!SECTION_KEYS.some(k => k !== 'prefs' && data[k] !== undefined && data[k] !== null)) ctx.errors.push('No portal data found in this backup.');
+  const value = validateSections(data, ctx, { currentRigs, fallbackEvents: currentEvents, fallbackActiveId: currentActiveId });
+  if (![...SECTION_KEYS, ...IMPORT_ONLY_KEYS].some(k => k !== 'prefs' && present(data, k))) ctx.errors.push('No portal data found in this backup.');
   return { ok: ctx.errors.length === 0, value, errors: ctx.errors, warnings: ctx.warnings };
 }
 
@@ -472,7 +512,7 @@ export function sanitizeDocument(raw, { defaultEvents = [] } = {}) {
   if (!isPlainObject(raw)) return { doc: {}, issues: ['document is not an object'], changed: true };
   const doc = validateSections(raw, ctx, { fallbackEvents: defaultEvents });
   const issues = ctx.errors.concat(ctx.warnings);
-  const sameAsRaw = SECTION_KEYS.concat('activeEventId').every(k => JSON.stringify(doc[k] ?? null) === JSON.stringify(raw[k] ?? null));
+  const sameAsRaw = !IMPORT_ONLY_KEYS.some(k => k in raw) && SECTION_KEYS.concat('activeEventId').every(k => JSON.stringify(doc[k] ?? null) === JSON.stringify(raw[k] ?? null));
   return { doc, issues, changed: issues.length > 0 || !sameAsRaw };
 }
 

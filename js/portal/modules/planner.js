@@ -3,7 +3,8 @@
    Service plans (eventsList / activeEventId), crew roster, live Order of Service cue sheet with its
    Now / Next strip, the new-plan, add-cue, delete-plan and remove-cue dialogs (native <dialog>), the WhatsApp
    run-sheet and the printable cue-sheet header.
-   Every other module reads the open plan through ctx.getActiveEvent().
+   Every other module reads the open plan through ctx.getActiveEvent(). Which plan is open belongs to this
+   browser tab (PortalState.openPlanId); saves are merged with what other tabs saved meanwhile.
    ========================================================= */
 import { html, rawHTML, copyText, openDialog, closeDialog } from '../../core.js';
 import { LIMITS, clipText } from '../schema.js';
@@ -12,20 +13,23 @@ import { fresh, fillVenueSelect, byId, requireFields, resetFields, confirmAction
 export function createPlanner(ctx) {
   const { portalState, toast } = ctx;
   let eventsList = [], activeEventId = '';
+  let dialogPlanId = ''; // the plan the add-cue / delete-plan dialog was opened for
 
   function readState() {
-    eventsList = portalState.get('eventsList') || fresh(ctx.content.DEFAULT_EVENTS);
-    activeEventId = portalState.get('activeEventId');
-    if (!eventsList.some(e => e.id === activeEventId)) activeEventId = eventsList[0] ? eventsList[0].id : '';
+    eventsList = portalState.get('eventsList', fresh(ctx.content.DEFAULT_EVENTS));
+    activeEventId = portalState.openPlanId(eventsList);
   }
 
   const getActiveEvent = () => eventsList.find(e => e.id === activeEventId) || eventsList[0];
 
   function saveEvents() {
     portalState.update({ eventsList, activeEventId });
-    // Adopt the stored copy: PortalState fills in new cue ids, crew roleIds and the plan's rigId.
+    // Adopt the stored copy: PortalState fills in new cue ids, crew roleIds and the plan's rigId, and merges
+    // what another tab saved meanwhile.
     eventsList = portalState.get('eventsList', eventsList);
+    activeEventId = portalState.openPlanId(eventsList);
   }
+  const planById = id => eventsList.find(e => e.id === id);
 
   function render() {
     const sel = byId('event-selector');
@@ -97,7 +101,12 @@ export function createPlanner(ctx) {
   // New-plan venue list from the active rig (the open plan's own venue select is filled by render()).
   function renderRig() { fillVenueSelect(byId('new-ev-venue'), ctx.CFG.primaryVenue, ctx.CFG.venues); }
 
-  function selectEvent(id) { activeEventId = id; saveEvents(); render(); }
+  function selectEvent(id) {
+    portalState.set('activeEventId', id); // this tab only: other tabs keep their own open plan
+    activeEventId = id;
+    render();
+    ctx.planSwitched();
+  }
 
   /* One cue is LIVE NOW at a time: going live finishes the cue that was live. */
   function setCueStatus(ev, cue, status) {
@@ -116,16 +125,16 @@ export function createPlanner(ctx) {
     byId('cue-now')?.querySelector('[data-action="advance-cue"]')?.focus();
   }
 
-  function updateActiveEventMeta() {
+  /* Save the one field that was edited. The other fields on screen may be older than what another tab saved. */
+  const META_LIMITS = { name: LIMITS.eventName, venue: LIMITS.eventField, time: LIMITS.eventField, notes: LIMITS.eventNotes };
+  function updateEventMeta(field, el) {
     const ev = getActiveEvent();
-    if (!ev) return;
-    ev.name = clipText(byId('ev-name').value, LIMITS.eventName) || 'Untitled plan';
-    ev.venue = clipText(byId('ev-venue').value, LIMITS.eventField);
-    ev.time = clipText(byId('ev-time').value, LIMITS.eventField);
-    ev.notes = clipText(byId('ev-notes').value, LIMITS.eventNotes);
+    if (!ev || !Object.hasOwn(META_LIMITS, field)) return;
+    ev[field] = clipText(el.value, META_LIMITS[field]) || (field === 'name' ? 'Untitled plan' : '');
+    const { id, name } = ev;
     saveEvents();
-    const sel = byId('event-selector');
-    if (sel && sel.selectedIndex >= 0) sel.options[sel.selectedIndex].textContent = ev.name;
+    const opt = [...(byId('event-selector')?.options || [])].find(o => o.value === id);
+    if (opt) opt.textContent = name;
   }
 
   function updateCrewMember(roleId, val) {
@@ -161,12 +170,13 @@ export function createPlanner(ctx) {
   }
   /* The plan and the cue are looked up again: another tab may have changed either while the dialog was open. */
   function removeCue(planId, cueId) {
-    const ev = eventsList.find(e => e.id === planId);
+    const ev = planById(planId);
     const idx = ev ? ev.cues.findIndex(c => c.id === cueId) : -1;
     if (idx === -1) { toast('That cue is no longer in the plan. Nothing was removed.'); return; }
     const [cue] = ev.cues.splice(idx, 1);
     saveEvents();
     render();
+    if (planById(planId)?.cues.some(c => c.id === cueId)) { toast(`Kept “${cue.seg}”: it was just edited in another tab.`); return; }
     // The row is gone: keep keyboard focus in the cue sheet, on the cue that took its place.
     const rows = document.querySelectorAll('#cue-sheet-body [data-action="remove-cue"]');
     (rows[Math.min(idx, rows.length - 1)] || document.querySelector('[data-action="open-add-cue-modal"]'))?.focus();
@@ -225,6 +235,7 @@ export function createPlanner(ctx) {
     saveEvents();
     closeDialog(byId('modal-new-event'));
     render();
+    ctx.planSwitched();
     toast('Created new service plan: ' + newEv.name);
   }
 
@@ -233,26 +244,34 @@ export function createPlanner(ctx) {
   function askDeleteEvent() {
     const ev = getActiveEvent();
     if (!ev) return;
+    dialogPlanId = ev.id;
     const last = eventsList.length === 1;
     byId('delete-event-text').textContent = last
       ? `“${ev.name}” is the only plan. Deleting it removes its crew roster and ${ev.cues.length} cue${ev.cues.length === 1 ? '' : 's'}, and starts a blank plan in its place. This cannot be undone.`
       : `“${ev.name}” and its crew roster and ${ev.cues.length} cue${ev.cues.length === 1 ? '' : 's'} will be removed from this browser. This cannot be undone.`;
     openDialog(byId('modal-delete-event'));
   }
+  /* Deletes the plan the dialog named, never "whichever is open now": another tab may have deleted it while
+     the dialog was up. */
   function confirmDeleteEvent() {
-    const ev = getActiveEvent();
-    if (!ev) return;
+    const ev = planById(dialogPlanId);
+    if (!ev) { closeDialog(byId('modal-delete-event')); toast('That plan was already deleted in another tab.'); return; }
     const idx = eventsList.indexOf(ev);
     eventsList = eventsList.filter(e => e !== ev);
     if (!eventsList.length) eventsList = [makePlan({ name: 'Untitled plan' })];
     activeEventId = eventsList[Math.min(idx, eventsList.length - 1)].id;
     saveEvents();
+    const kept = !!planById(ev.id); // another tab edited it at the same time: the edited plan stays
+    if (kept) { portalState.set('activeEventId', ev.id); activeEventId = ev.id; }
     closeDialog(byId('modal-delete-event'));
     render();
-    toast(`Deleted plan: ${ev.name}. Now showing ${getActiveEvent().name}.`);
+    ctx.planSwitched();
+    if (kept) toast(`Kept “${ev.name}”: it was just edited in another tab.`);
+    else toast(`Deleted plan: ${ev.name}. Now showing ${getActiveEvent().name}.`);
   }
 
   function openAddCue() {
+    dialogPlanId = getActiveEvent()?.id || '';
     resetFields(CUE_FIELDS);
     openDialog(byId('modal-add-cue'), byId('cue-time'));
   }
@@ -260,8 +279,8 @@ export function createPlanner(ctx) {
   function saveNewCue() {
     if (!requireFields([['cue-seg', 'Segment']])) return;
     const seg = clipText(byId('cue-seg').value.trim(), LIMITS.cueSeg);
-    const ev = getActiveEvent();
-    if (!ev) return;
+    const ev = planById(dialogPlanId);
+    if (!ev) { closeDialog(byId('modal-add-cue')); toast('That plan was deleted in another tab. The cue was not added.'); return; }
     if (ev.cues.length >= LIMITS.maxCues) { toast(`Limit reached: ${LIMITS.maxCues} cues per plan.`); return; }
     ev.cues.push({
       id: newCueId(ev),
@@ -324,12 +343,12 @@ export function createPlanner(ctx) {
       'remove-cue': askRemoveCue
     },
     inputActions: {
-      'update-event-meta': updateActiveEventMeta,
+      'update-event-meta': updateEventMeta,
       'update-crew-member': (arg, el) => updateCrewMember(arg, el.value)
     },
     changeActions: {
       'select-event': (arg, el) => selectEvent(el.value),
-      'update-event-meta': updateActiveEventMeta
+      'update-event-meta': updateEventMeta
     }
   };
 }

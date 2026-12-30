@@ -17,8 +17,8 @@ export function createGear(ctx) {
   let gearInventory = [];
 
   function readState() {
-    gearInventory = portalState.get('gearInventory');
-    if (!gearInventory || !gearInventory.length) gearInventory = fresh(ctx.content.DEFAULT_GEAR);
+    gearInventory = portalState.get('gearInventory', fresh(ctx.content.DEFAULT_GEAR));
+    if (!gearInventory.length) gearInventory = fresh(ctx.content.DEFAULT_GEAR);
   }
 
   /* Stage mic colour-tape cards (data/content/defaults.js MIC_COLOR_CODES, resolved for this rig). */

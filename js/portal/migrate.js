@@ -16,6 +16,8 @@
      data/rigs/agcm-default.js, never hard-coded here.
    • Every plan gets rigId "agcm-default"; cue ids and crew roleIds are then filled in by the v2
      validator (js/portal/schema.js), deterministically, so the same v1 data always gets the same ids.
+   • The flat soundcheck ticks (checkedItems) move to the open plan (planChecks), also in the v2 validator,
+     so v2 documents and backups saved before v1.17 take the same path.
    • Partial or corrupt v1 data never aborts the upgrade: a section that cannot be read is dropped and
      reported, every other section is kept.
 
@@ -329,8 +331,9 @@ export function writeDoc(st, doc, appVersion, now) {
 /* Strict validation of a pasted backup (any schema version this portal understands).
    Returns { ok, value, errors, warnings, legacy, upgradedFrom }: value is a clean v2 section set,
    legacy is true for a v0 backup (no schemaVersion), upgradedFrom is 0/1 when it was upgraded.
-   currentEvents / opts.currentRigs: what is in use now, for references the backup does not carry. */
-export function validateBackup(text, currentEvents = [], { currentRigs } = {}) {
+   currentEvents / opts.currentActiveId / opts.currentRigs: what is in use now, for references the backup
+   does not carry. */
+export function validateBackup(text, currentEvents = [], { currentRigs, currentActiveId } = {}) {
   const fail = msg => ({ ok: false, value: null, errors: [msg], warnings: [], legacy: false, upgradedFrom: null });
   if (typeof text !== 'string' || !text.trim()) return fail('Paste a backup first.');
   if (text.length > BACKUP_MAX_CHARS) return fail(`Backup is too large (${text.length.toLocaleString()} characters; max ${BACKUP_MAX_CHARS.toLocaleString()}).`);
@@ -358,7 +361,7 @@ export function validateBackup(text, currentEvents = [], { currentRigs } = {}) {
   } else if (V1_ONLY_SECTION_KEYS.some(k => data[k] !== undefined)) {
     V1_ONLY_SECTION_KEYS.forEach(k => { if (data[k] !== undefined) notes.warnings.push(`Ignored v1 section "${k}" in a v${data.schemaVersion} backup (use rigState).`); });
   }
-  const r = validateBackupDocument(doc, { currentEvents, currentRigs, notes });
+  const r = validateBackupDocument(doc, { currentEvents, currentActiveId, currentRigs, notes });
   return { ...r, legacy, upgradedFrom };
 }
 

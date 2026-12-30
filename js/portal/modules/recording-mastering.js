@@ -43,7 +43,9 @@ export function createRecordingMastering(ctx) {
       'rec-out-mp3-tg': (((96000 / 8) * totalSecs) / MB).toFixed(1) + ' MB'
     };
     Object.entries(out).forEach(([id, v]) => { const el = byId(id); if (el) el.textContent = v; });
-    if (persist) portalState.set('recCalcState', { tracks, mins, sr, bits });
+    const shown = { tracks, mins, sr, bits };
+    if (persist) portalState.set('recCalcState', shown);
+    else portalState.get('recCalcState', shown); // nothing saved yet: the defaults on screen are the merge base
   }
 
   /* Sample-rate choices: the rig's rate (the default) and its alternate rate, plus 48 / 44.1 kHz. */
@@ -168,7 +170,9 @@ export function createRecordingMastering(ctx) {
     const pct = Math.min(98, Math.max(18, Math.round(((lufs + 24) / 18) * 100)));
     byId('mast-meter-fill')?.style.setProperty('--pct', pct + '%');
 
-    if (persist) portalState.set('masteringState', { drive, comp, width, ceil });
+    const shown = { drive, comp, width, ceil };
+    if (persist) portalState.set('masteringState', shown);
+    else portalState.get('masteringState', shown); // nothing saved yet: the defaults on screen are the merge base
     const verdict = byId('mast-profile-verdict');
     if (verdict) {
       if (lufs > -10.5) {
