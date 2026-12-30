@@ -9,6 +9,8 @@
    "Duplicate to Customize", and commit() refuses any edit while a built-in rig is active.
    An edit that would make the rig invalid (an empty name, a duplicate MIX number) is not saved; its
    problems are listed and the form shows the last saved value again.
+   Removing a bus, output, DCA, crew role or template asks first (confirmAction in js/portal/helpers.js);
+   removing a channel or the whole rig has its own inline confirmation.
    All markup is built with html`` (escape-by-default); controls carry data-re / data-re-change /
    data-fk attributes and are handled by delegated listeners on #rig-manager only.
    ========================================================= */
@@ -16,6 +18,7 @@ import { html, downloadBlob, openDialog, closeDialog } from '../core.js';
 import * as Ed from '../rig/editor.js';
 import { savedPresetProblems, isBuiltInRigId, getRigPreset, RIG_FILE_MAX_CHARS } from '../rig/presets.js';
 import { TAPE_COLORS, MAX_EQ_BANDS, SHORT_LABEL_MAX } from '../rig/schema.js';
+import { confirmAction } from './helpers.js';
 
 const pad2 = n => String(n).padStart(2, '0');
 const TABS = [
@@ -478,7 +481,38 @@ export function createRigEditor(host) {
     if (kind === 'tpl' && parts[2] === 'ch') return commit(p => Ed.togglePatchPresetChannel(p, parts[1], parts[3]));
   }
 
+  /* Removals that ask first: what to name in the dialog, and the edit. find() runs again on confirm. */
+  const byItemId = (list, id) => list.find(x => x.id === id);
+  const REMOVALS = {
+    'bus-remove': {
+      what: 'bus', find: (p, id) => byItemId(p.buses, id), name: (b, p) => `${p.console.busPrefix} ${b.mix} ${b.name}`,
+      effect: 'Its stagebox output is left unassigned and its channel sends are dropped.', edit: Ed.removeBus, done: 'Bus removed'
+    },
+    'out-remove': { what: 'stagebox output', find: (p, id) => byItemId(p.outputs, id), name: o => `Out ${o.port} ${o.name}`, edit: Ed.removeOutput, done: 'Output removed' },
+    'dca-remove': { what: 'DCA', find: (p, id) => byItemId(p.dcas, id), name: d => d.name, effect: 'Its channels stay in the rig.', edit: Ed.removeDca, done: 'DCA removed' },
+    'crew-remove': { what: 'crew role', find: (p, id) => byItemId(p.crewRoles, id), name: r => r.role, effect: 'Existing plans keep their crew.', edit: Ed.removeCrewRole, done: 'Crew role removed' },
+    'tpl-remove': {
+      what: 'service template', find: (p, key) => (Object.prototype.hasOwnProperty.call(p.patchPresets, key) ? p.patchPresets[key] : undefined), name: t => t.label,
+      edit: Ed.removePatchPreset, done: 'Service template removed'
+    }
+  };
+  function askRemove(re, arg) {
+    const r = REMOVALS[re], rigId = activeId(), p = activePreset();
+    const item = r.find(p, arg);
+    if (!item) return render();
+    confirmAction({
+      title: `Remove this ${r.what}?`,
+      body: `“${r.name(item, p)}” will be removed from “${p.name}”. ${r.effect ? r.effect + ' ' : ''}This cannot be undone.`,
+      label: 'Remove',
+      onConfirm: () => {
+        if (activeId() !== rigId || !r.find(activePreset(), arg)) { toast(`That ${r.what} is no longer in the active rig. Nothing was removed.`); render(); return; }
+        commit(q => r.edit(q, arg), r.done);
+      }
+    });
+  }
+
   function onAction(re, arg) {
+    if (Object.prototype.hasOwnProperty.call(REMOVALS, re)) return askRemove(re, arg);
     switch (re) {
       case 'duplicate': return duplicateActive();
       case 'rename': ui.renaming = true; ui.confirmDelete = false; return render();
@@ -508,19 +542,14 @@ export function createRigEditor(host) {
       case 'ch-remove-cancel': ui.confirmRemove = null; return render();
       case 'ch-remove-confirm': ui.confirmRemove = null; ui.open.delete(arg); return commit(p => Ed.removeChannel(p, arg), 'Channel removed');
       case 'bus-add': return commit(p => Ed.addBus(p).preset, 'Bus added');
-      case 'bus-remove': return commit(p => Ed.removeBus(p, arg), 'Bus removed');
       case 'out-add': {
         const sel = root.querySelector('[data-fk="addOutput"]');
         if (sel) commit(p => Ed.addOutput(p, sel.value).preset, `Output ${sel.value} added`);
         return;
       }
-      case 'out-remove': return commit(p => Ed.removeOutput(p, arg), 'Output removed');
       case 'dca-add': return commit(p => Ed.addDca(p).preset, 'DCA added');
-      case 'dca-remove': return commit(p => Ed.removeDca(p, arg), 'DCA removed');
       case 'crew-add': return commit(p => Ed.addCrewRole(p).preset, 'Crew role added');
-      case 'crew-remove': return commit(p => Ed.removeCrewRole(p, arg), 'Crew role removed');
       case 'tpl-add': return commit(p => Ed.addPatchPreset(p).preset, 'Service template added');
-      case 'tpl-remove': return commit(p => Ed.removePatchPreset(p, arg), 'Service template removed');
     }
   }
 

@@ -35,7 +35,7 @@ import { buildContent as buildSopContent } from '../../data/content/sops.js';
 import { BACKUP_SCHEMA_VERSION } from './schema.js';
 import { validateBackup } from './migrate.js';
 import { PortalState } from './state.js';
-import { pad2, byId } from './helpers.js';
+import { pad2, byId, fillTemplate, acceptConfirm, cancelConfirm } from './helpers.js';
 import { createPlanner } from './modules/planner.js';
 import { createRigPatch } from './modules/rig-patch.js';
 import { createChannels } from './modules/channels.js';
@@ -56,6 +56,19 @@ if (stateReport.issues.length) console.warn('[AGCM portal] Cleaned saved state o
 if (stateReport.migrated) console.info(`[AGCM portal] Moved ${stateReport.removedKeys.length} saved keys into "agcm_portal_state" (raw copy kept in "agcm_legacy_backup_v1").`);
 if (stateReport.staleKeys.length) console.warn('[AGCM portal] Old-version keys found after migration were backed up to "agcm_legacy_backup_v1":', stateReport.staleKeys);
 if (!stateReport.persisted) console.warn('[AGCM portal] Browser storage is full or blocked: changes are kept in memory for this visit only.');
+
+/* Never claim "Auto-saved" while saving fails: the alert (#save-alert) stays up on every tool, and the
+   Planner's label changes, until a save works again. */
+function showSaveStatus(saved) {
+  const box = byId('save-alert');
+  if (box) box.hidden = saved;
+  const label = byId('planner-save-label');
+  if (!label) return;
+  label.textContent = saved ? 'Auto-saved per event' : 'Not saved';
+  label.classList.toggle('text-mut', saved);
+  label.classList.toggle('tone-danger', !saved);
+}
+portalState.onSaveStatus(showSaveStatus);
 
 // =========================================================================
 // ACTIVE RIG. rig = the derived rig (deep-frozen, js/rig/derive.js); content = data/content/* built
@@ -594,17 +607,14 @@ function hydratePortalConfigDOM() {
     deadSnakePorts: f.deadPorts.join(', ') || 'none',
     busRoutingSummary
   };
-  // Hydrate text/html elements tagged with data-cfg-tpl ({name} → values[name]; unknown names stay).
+  // Hydrate text/html elements tagged with data-cfg-tpl: {name} → values[name], {ch:…} / {port:…} rig tokens
+  // → the active rig (fillTemplate in js/portal/helpers.js). Runs again whenever the active rig changes.
+  // Tagged elements hold text only (no controls), and every event is delegated, so no listener is lost.
   // TRUSTED PATH: data-cfg-tpl markup and rig labels are authored in this repo or a validated rig
   // preset; only data-cfg-html elements are parsed as HTML, and their values are escaped first.
-  const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   document.querySelectorAll('[data-cfg-tpl]').forEach(el => {
     const asHtml = el.hasAttribute('data-cfg-html');
-    const rendered = (el.getAttribute('data-cfg-tpl') || '').replace(/\{([A-Za-z]+)\}/g, (m, k) => {
-      const val = values[k];
-      if (val === undefined || val === null || typeof val === 'object') return m;
-      return asHtml ? esc(val) : String(val);
-    });
+    const rendered = fillTemplate(el.getAttribute('data-cfg-tpl'), values, rig, asHtml);
     if (asHtml) el.innerHTML = rendered;
     else el.textContent = rendered;
   });
@@ -626,7 +636,9 @@ function bindPortalDelegatedEvents() {
     'export-json': exportStateJSON,
     'open-import-modal': openImportModal,
     'close-import-modal': closeImportModal,
-    'confirm-import-json': confirmImportJSON
+    'confirm-import-json': confirmImportJSON,
+    'accept-confirm': acceptConfirm,
+    'cancel-confirm': cancelConfirm
   };
   const input = mergeActions('inputActions');
   const change = mergeActions('changeActions');
@@ -653,6 +665,7 @@ function start() {
   initRailKeyboard();
   bindPortalDelegatedEvents();
   document.querySelectorAll('dialog').forEach(trackDialog);
+  showSaveStatus(portalState.persisted);
   initPortalGate();
   initMoreMenu();
   each('init');

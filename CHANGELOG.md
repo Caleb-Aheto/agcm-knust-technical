@@ -2,6 +2,17 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
 
+## [Unreleased] — Trust & Data Safety (PR 1A) — v1.16.1
+
+- **Failed saves are no longer silent or lossy:** when browser storage is full or blocked, an alert stays on screen on every tool ("Not saved… Copy a backup now", with a Backup JSON button) and the Planner's "Auto-saved per event" label reads "Not saved" until a save works again. `PortalState` now remembers which sections could not be written: before, the next save of any *other* section went back to the older stored copy and dropped the edit. Every later save retries them, rig actions (duplicate, switch, edit, delete) work for the visit, and Backup JSON always includes them.
+- **Recording guide channels:** the Capture card told crews to check Ch 13 (LV) and Ch 17 (BV 4); on the real rig those are the Saxophone and the Lead Vocal. It now reads the active rig (Lead Vocal is Ch 17, BV 4 is Ch 25), and so does the emergency soft-swap card. `data-cfg-tpl` text accepts rig tokens such as `{ch:lead-vocal}`.
+- **One confirmation for every removal:** removing a cue, resetting the soundcheck or recording checklist, and removing a bus, output, DCA, crew role or service template in the Rig Editor now ask first in one shared native dialog that names what will be lost. Cancel has focus, Esc cancels, and a reset with nothing ticked skips the dialog.
+- **Dialogs are centred:** the site-wide `margin: 0` reset had pinned every portal dialog to the top-left corner.
+- **Tempo field:** typing `120` no longer turns into `220`. The field is left alone while typing; leaving it clamps to 40–220, and an empty field goes back to the last tempo.
+- **Patch sheet download:** the output table is headed with the active rig's stagebox name instead of always "AudioLink Output".
+- **Tests:** `test-state` 44 tests (failed saves, retries, backup contents, save status, tempo field, page templates); `test-rig` 31 tests (the real patch-sheet download on a custom rig). `check-data` fails if `tools/foh-portal.html` types a channel or port number by hand or uses a token that does not resolve.
+- **Release:** `APP_VERSION` `1.16.1`, service worker `agcm-v1.16.1`, so every device installs the changed modules together. No files were added or removed, so `PRECACHE` and the `modulepreload` lists are unchanged.
+
 ## [Unreleased] — Site & Crew Portal Redesign — v1.16.0
 
 **Public site**

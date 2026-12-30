@@ -1,13 +1,13 @@
 /* =========================================================
    AGCM - KNUST Crew Portal  |  js/portal/modules/planner.js  — tool 1: Planner
    Service plans (eventsList / activeEventId), crew roster, live Order of Service cue sheet with its
-   Now / Next strip, the new-plan, add-cue and delete-plan dialogs (native <dialog>), the WhatsApp
+   Now / Next strip, the new-plan, add-cue, delete-plan and remove-cue dialogs (native <dialog>), the WhatsApp
    run-sheet and the printable cue-sheet header.
    Every other module reads the open plan through ctx.getActiveEvent().
    ========================================================= */
 import { html, rawHTML, copyText, openDialog, closeDialog } from '../../core.js';
 import { LIMITS, clipText } from '../schema.js';
-import { fresh, fillVenueSelect, byId, requireFields, resetFields } from '../helpers.js';
+import { fresh, fillVenueSelect, byId, requireFields, resetFields, confirmAction } from '../helpers.js';
 
 export function createPlanner(ctx) {
   const { portalState, toast } = ctx;
@@ -148,14 +148,29 @@ export function createPlanner(ctx) {
     document.querySelector(`#cue-sheet-body [data-action="cycle-cue"][data-arg="${CSS.escape(cueId)}"]`)?.focus();
   }
 
-  function removeCue(cueId) {
+  function askRemoveCue(cueId) {
     const ev = getActiveEvent();
-    if (!ev) return;
-    const before = ev.cues.length;
-    ev.cues = ev.cues.filter(c => c.id !== cueId);
-    if (ev.cues.length === before) return;
+    const cue = ev && ev.cues.find(c => c.id === cueId);
+    if (!cue) return;
+    confirmAction({
+      title: 'Remove this cue?',
+      body: `“${cue.seg}” (${cue.time}) will be removed from “${ev.name}”. This cannot be undone.`,
+      label: 'Remove Cue',
+      onConfirm: () => removeCue(ev.id, cueId)
+    });
+  }
+  /* The plan and the cue are looked up again: another tab may have changed either while the dialog was open. */
+  function removeCue(planId, cueId) {
+    const ev = eventsList.find(e => e.id === planId);
+    const idx = ev ? ev.cues.findIndex(c => c.id === cueId) : -1;
+    if (idx === -1) { toast('That cue is no longer in the plan. Nothing was removed.'); return; }
+    const [cue] = ev.cues.splice(idx, 1);
     saveEvents();
     render();
+    // The row is gone: keep keyboard focus in the cue sheet, on the cue that took its place.
+    const rows = document.querySelectorAll('#cue-sheet-body [data-action="remove-cue"]');
+    (rows[Math.min(idx, rows.length - 1)] || document.querySelector('[data-action="open-add-cue-modal"]'))?.focus();
+    toast('Removed cue: ' + cue.seg);
   }
 
   // A cue id unique within the plan (cue ids are what the cue sheet's buttons act on).
@@ -306,7 +321,7 @@ export function createPlanner(ctx) {
       'save-new-cue': saveNewCue,
       'advance-cue': advanceCue,
       'cycle-cue': cycleCueStatus,
-      'remove-cue': removeCue
+      'remove-cue': askRemoveCue
     },
     inputActions: {
       'update-event-meta': updateActiveEventMeta,

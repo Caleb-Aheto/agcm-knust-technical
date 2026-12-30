@@ -15,6 +15,8 @@
       fader, the faulty mix, soft patches, spare ports and the console channels left open.
    3. docs/database-schema-blueprint.sql's hardware_faults seed disagrees with it: one 'Port N' DEAD row per dead
       port, one 'Fader N' BROKEN row and one MIX FAULTY row.
+   4. tools/foh-portal.html types a rig number by hand ("Ch 13", "Channel 17", "Port 17") instead of a
+      data-cfg-tpl token such as {ch:lead-vocal}, or one of its tokens does not resolve.
    ========================================================= */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -139,6 +141,41 @@ notes.push(`data/hardware.js: dead ports ${FAULTS.deadPortRanges}, broken fader 
     if (!/KEEP IN SYNC with data\/rigs\/agcm-default\.js/.test(sql)) errors.push(`${FILE}: the seed comment must point at data/rigs/agcm-default.js`);
     if (!errors.some(e => e.startsWith(FILE))) notes.push(`${FILE}: hardware_faults seed matches (${rows.length} rows)`);
   }
+}
+
+// ── 4. tools/foh-portal.html: rig numbers come from tokens, never typed by hand ──
+{
+  const FILE = 'tools/foh-portal.html';
+  // Capitalised label + number only, so "32-channel", "export 320 kbps", "port 8000" or "Chapter 3" never match.
+  const LITERAL = /\b(?:Ch|Channels?|Ports?)(?:\.|\s|&nbsp;)+\d+/g;
+  const hits = s => s.match(LITERAL) || [];
+  const mustHit = ['Ch 13 (LV)', 'Channel 17', 'Channels 1–4', 'Port 17', 'Ports 18–21', 'Ch.&nbsp;5'];
+  const mustPass = ['32-Channel console', 'Export 320 kbps', 'port 8000', 'Chapter 3', 'Support 24/7', '2 Channels', 'Channel strip 1',
+    'Ch {ch:lead-vocal} (LV)', 'BV Port, and', '-16 LUFS', '24-Bit / 48 kHz', 'Tom 1', 'BV 4'];
+  mustHit.filter(s => !hits(s).length).forEach(s => errors.push(`check-data: the literal-number rule misses "${s}"`));
+  mustPass.filter(s => hits(s).length).forEach(s => errors.push(`check-data: the literal-number rule wrongly flags "${s}"`));
+
+  const page = read(FILE).replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
+  const before = errors.length;
+  for (const m of page.matchAll(LITERAL)) errors.push(`${FILE}:${page.slice(0, m.index).split('\n').length} "${m[0]}" is typed by hand: use a data-cfg-tpl token, e.g. {ch:lead-vocal}`);
+
+  const { AGCM_DEFAULT_RIG } = await load('data/rigs/agcm-default.js');
+  const { deriveRig } = await load('js/rig/derive.js');
+  const { resolveTokens, TOKEN_TYPES } = await load('js/rig/tokens.js');
+  const rig = deriveRig(AGCM_DEFAULT_RIG);
+  const issues = [];
+  const isRigToken = new RegExp(`\\{(?:${TOKEN_TYPES.join('|')}):[^{}\\s]+\\}`, 'g');
+  let count = 0;
+  for (const m of page.matchAll(/\sdata-cfg-tpl="([^"]*)"/g)) {
+    count += (m[1].match(isRigToken) || []).length;
+    resolveTokens(m[1], rig, issues, `line ${page.slice(0, m.index).split('\n').length}`);
+  }
+  issues.forEach(i => errors.push(`${FILE}: ${i.where}: ${i.token} — ${i.reason}`));
+  if (!count) errors.push(`${FILE}: no rig tokens found in data-cfg-tpl — this check would prove nothing`);
+  // A rig token outside data-cfg-tpl is never filled in: the crew would read the raw placeholder.
+  const outside = page.replace(/\sdata-cfg-tpl="[^"]*"/g, m => m.replace(/[^\n]/g, ' '));
+  for (const m of outside.matchAll(isRigToken)) errors.push(`${FILE}:${outside.slice(0, m.index).split('\n').length} ${m[0]} is outside data-cfg-tpl, so it would show as written`);
+  if (errors.length === before) notes.push(`${FILE}: ${count} rig tokens resolve, no channel or port number typed by hand`);
 }
 
 notes.forEach(n => console.log('  ok   ' + n));

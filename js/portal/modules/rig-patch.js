@@ -328,7 +328,7 @@ ${outLines.join('\n')}`;
       <h2>1. Input Patch (${CFG.snakeBrand} Ports ${CFG.inputRange} → Console Ch ${CFG.channelRange})</h2>
       <table><thead><tr><th>Console Ch</th><th>Input Source &amp; Mic</th><th>Physical Port</th><th>Console Patch Mode</th><th>HPF / Polarity / Gate</th><th>Bus &amp; Monitor</th></tr></thead><tbody>${rowsHtml}</tbody></table>
       <h2 class="next">2. Output Patch (Console ${CFG.busRange} → ${CFG.snakeBrand} Returns ${CFG.outputRange})</h2>
-      <table><thead><tr><th>Console Output</th><th>Bus Name</th><th>AudioLink Output</th><th>Routing Note</th></tr></thead><tbody>${outRowsHtml}</tbody></table>
+      <table><thead><tr><th>Console Output</th><th>Bus Name</th><th>${CFG.snakeBrand || 'Stagebox'} Output</th><th>Routing Note</th></tr></thead><tbody>${outRowsHtml}</tbody></table>
     </body></html>`);
     // Standalone file opened from a phone's Downloads folder: plain text only, no sprite icons or /assets links.
     // Its embedded stylesheet is the only one in the codebase (allowlisted in scripts/check-html.mjs): the saved file

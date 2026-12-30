@@ -11,6 +11,8 @@
    • restoring JSON backups (legacy v0, v1 and v2) and the export round-trip;
    • rig preset files: export/import, strict validation, id/name auto-suffixing, built-in protection;
    • rig editor saves: renaming, and editor operations saved over a preset keeping its per-rig state;
+   • failed saves (storage full): nothing is lost, later saves retry, backups include it, the page is told;
+   • the Reference tempo field and the page's data-cfg-tpl templates (js/portal/helpers.js);
    • the 7-tool module registry: legacy hashes / saved views of the 10-module layout resolve to a real module.
    ========================================================= */
 import { test } from 'node:test';
@@ -31,6 +33,8 @@ import { AGCM_DEFAULT_RIG } from '../data/rigs/agcm-default.js';
 import { DEFAULT_EVENTS } from '../data/content/defaults.js';
 import { PORTAL_MODULES, PORTAL_MODULE_IDS, LEGACY_PORTAL_ROUTES, resolvePortalRoute } from '../data/modules.js';
 import { CHECKLIST_PHASES } from '../data/content/checklists.js';
+import { deriveRig } from '../js/rig/derive.js';
+import { typedBpm, clampBpm, fillTemplate } from '../js/portal/helpers.js';
 
 /* localStorage double: optional quota (characters), failure injection and write log. */
 class FakeStorage {
@@ -475,6 +479,100 @@ test('blocked storage: the portal still loads (memory only)', () => {
   assert.equal(new PortalState(null, opts).load().persisted, true);
 });
 
+/* A portal with saved plans whose storage has just filled up (every later write fails until full = false). */
+function fullStorage() {
+  const state = { full: false };
+  const st = new FakeStorage({}, { failSet: () => state.full });
+  const ps = new PortalState(st, opts); ps.load();
+  ps.set('eventsList', customEventsV2);
+  const edited = clone(customEventsV2);
+  edited[0].notes = 'EDITED WHILE FULL';
+  state.full = true;
+  return { state, st, ps, edited };
+}
+
+test('storage full: a failed edit survives a later save of another section and is written with it', () => {
+  const { state, st, ps, edited } = fullStorage();
+  assert.equal(ps.set('eventsList', edited), false);
+  assert.equal(ps.set('checkedItems', { [FIRST_CHECK_ID]: true }), false);
+  ps.setPref('view', 'patch');
+  assert.equal(ps.get('eventsList')[0].notes, 'EDITED WHILE FULL', 'other failed saves keep it in memory');
+  state.full = false;
+  assert.equal(ps.set('recCheckedItems', { rec_1: true }), true);
+  const doc = st.json(STATE_KEY);
+  assert.equal(doc.eventsList[0].notes, 'EDITED WHILE FULL');
+  assert.deepEqual(doc.checkedItems, { [FIRST_CHECK_ID]: true });
+  assert.equal(doc.prefs.view, 'patch');
+  assert.equal(ps.unsaved.size, 0);
+});
+
+test('storage full: an unchanged save retries what is pending; undoing the edit settles without a write', () => {
+  const { state, st, ps, edited } = fullStorage();
+  ps.set('eventsList', edited);
+  state.full = false;
+  assert.equal(ps.set('eventsList', edited), true, 'same value again: still has to be written');
+  assert.equal(st.json(STATE_KEY).eventsList[0].notes, 'EDITED WHILE FULL');
+  const b = fullStorage();
+  b.ps.set('eventsList', b.edited);
+  assert.equal(b.ps.set('eventsList', customEventsV2), true, 'back to the stored copy: nothing is unsaved');
+  assert.equal(b.ps.unsaved.size, 0);
+});
+
+test('storage full: the backup export contains the unsaved edits, also after another tab saved', () => {
+  const { state, st, ps, edited } = fullStorage();
+  let fire;
+  ps.onExternalChange(() => {}, { addEventListener: (type, fn) => { fire = fn; }, removeEventListener() {} });
+  ps.set('eventsList', edited);
+  assert.equal(ps.exportDocument().eventsList[0].notes, 'EDITED WHILE FULL');
+  state.full = false;
+  const other = new PortalState(st, opts); other.load();
+  other.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  fire({ key: STATE_KEY });
+  const out = ps.exportDocument();
+  assert.equal(out.eventsList[0].notes, 'EDITED WHILE FULL', 'the unsaved section wins over the stored one');
+  assert.deepEqual(out.checkedItems, { [FIRST_CHECK_ID]: true }, 'the other tab\'s section is picked up');
+  const check = validateBackup(JSON.stringify(out));
+  assert.ok(check.ok, check.errors.join('; '));
+  assert.equal(check.value.eventsList[0].notes, 'EDITED WHILE FULL');
+});
+
+test('storage full: a rig can still be duplicated, opened, edited and deleted for this visit', () => {
+  const { state, st, ps } = fullStorage();
+  const dup = ps.duplicateRigPreset(DEFAULT_RIG_ID);
+  assert.ok(dup.ok);
+  assert.equal(dup.stored, false);
+  const id = dup.preset.id;
+  assert.ok(ps.setActiveRig(id).ok, 'the unsaved copy is known to the next rig action');
+  assert.equal(ps.activeRigId(), id);
+  ps.setRigState(id, { selectedChannels: ['kick-in'] });
+  assert.ok(ps.saveRigPreset(Ed.setStageboxField(dup.preset, 'brand', 'StageRack'), { overwrite: true }).ok);
+  assert.equal(ps.activeRig().stagebox.brand, 'StageRack');
+  assert.deepEqual(ps.exportDocument().rigState[id], { selectedChannels: ['kick-in'] });
+  assert.ok(ps.deleteRigPreset(id).ok);
+  assert.equal(ps.activeRigId(), DEFAULT_RIG_ID);
+  assert.equal(ps.getRigState(id).selectedChannels, undefined);
+  state.full = false;
+  ps.set('checkedItems', {});
+  assert.deepEqual(st.json(STATE_KEY).rigs, { activeRigId: DEFAULT_RIG_ID, presets: {} });
+});
+
+test('save status: the page is told once when saving stops working and once when it works again', () => {
+  const { state, ps, edited } = fullStorage();
+  const seen = [];
+  const off = ps.onSaveStatus(ok => seen.push(ok));
+  ps.set('eventsList', edited);
+  ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  assert.deepEqual(seen, [false]);
+  state.full = false;
+  ps.set('checkedItems', {});
+  ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  assert.deepEqual(seen, [false, true]);
+  off();
+  state.full = true;
+  ps.set('checkedItems', {});
+  assert.deepEqual(seen, [false, true]);
+});
+
 test('two tabs: each save replaces only its own section', () => {
   const st = new FakeStorage();
   const tabA = new PortalState(st, opts); tabA.load();
@@ -881,6 +979,29 @@ test('editor saves: moving and removing channels keeps selections and EQ edits k
   const broken = current(); broken.channels[0].name = '';
   assert.equal(ps.saveRigPreset(broken, { overwrite: true }).ok, false);
   assert.deepEqual(st.writes, []);
+});
+
+test('tempo field: half-typed values are ignored, leaving the field clamps, an empty field keeps the last tempo', () => {
+  assert.deepEqual(['1', '12', '120', '', '-', 'abc', '221', '39.9', '40', '220'].map(typedBpm), [null, null, 120, null, null, null, null, null, 40, 220]);
+  assert.equal(clampBpm('1', 76), 40);
+  assert.equal(clampBpm('999', 76), 220);
+  assert.equal(clampBpm('0', 76), 40);
+  for (const empty of ['', ' ', undefined, null, 'abc']) assert.equal(clampBpm(empty, 92), 92);
+});
+
+test('page templates: names and rig tokens fill in, follow the rig, fall back to "—" and are escaped as HTML', () => {
+  const rig = deriveRig(AGCM_DEFAULT_RIG);
+  const LV = 'Ch {ch:lead-vocal} (LV) and Ch {ch:bv4} (BV 4)';
+  assert.equal(fillTemplate(LV, {}, rig), 'Ch 17 (LV) and Ch 25 (BV 4)');
+  const moved = deriveRig(Ed.moveChannel({ ...clone(AGCM_DEFAULT_RIG), id: 'moved', builtIn: false }, 'lead-vocal', -1));
+  assert.equal(fillTemplate(LV, {}, moved), 'Ch 16 (LV) and Ch 25 (BV 4)');
+  const without = deriveRig(Ed.removeChannel({ ...clone(AGCM_DEFAULT_RIG), id: 'less', builtIn: false }, 'bv4'));
+  assert.equal(fillTemplate(LV, {}, without), 'Ch 17 (LV) and Ch — (BV 4)');
+  assert.equal(fillTemplate('{brand} {unknown} {not a name}', { brand: '<i>A&B</i>' }, rig), '<i>A&B</i> {unknown} {not a name}');
+  assert.equal(fillTemplate('<b>{brand}</b>', { brand: '<i>A&B</i>' }, rig, true), '<b>&lt;i&gt;A&amp;B&lt;/i&gt;</b>');
+  const hostile = clone(AGCM_DEFAULT_RIG);
+  hostile.buses[0].name = '<img src=x>';
+  assert.equal(fillTemplate('{bus:subs|name}', {}, deriveRig(hostile), true), '&lt;img src=x&gt;', 'rig text from an imported preset is escaped too');
 });
 
 test('module registry: 7 tools, legacy hashes and saved views always resolve to a real module', () => {

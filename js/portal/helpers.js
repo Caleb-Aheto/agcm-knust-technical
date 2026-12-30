@@ -1,9 +1,10 @@
 /* =========================================================
    AGCM - KNUST Crew Portal  |  js/portal/helpers.js
-   Small pure helpers shared by js/portal/main.js and the per-tool modules in js/portal/modules/.
+   Small helpers shared by js/portal/main.js and the per-tool modules in js/portal/modules/.
    Anything that needs the active rig takes it as an argument: no module-level state lives here.
    ========================================================= */
-import { html } from '../core.js';
+import { html, escapeHTML, openDialog, closeDialog } from '../core.js';
+import { resolveTokens, TOKEN_FALLBACK } from '../rig/tokens.js';
 
 export const fresh = v => JSON.parse(JSON.stringify(v)); // never mutate the shared seed data
 export const pad2 = n => String(n).padStart(2, '0');
@@ -37,6 +38,55 @@ export function formatFreqLabel(hz) {
 }
 
 export const byId = id => document.getElementById(id);
+
+/* Fill one data-cfg-tpl template: {name} → values[name] (an unknown name stays as written) and rig tokens
+   such as {ch:lead-vocal} (js/rig/tokens.js) → the active rig's number, or "—" when a custom rig has no
+   such channel. asHtml: every inserted value is escaped; only the template's own markup is trusted. */
+export function fillTemplate(tpl, values, rig, asHtml = false) {
+  return String(tpl ?? '').replace(/\{([^{}]+)\}/g, (m, key) => {
+    const v = /^[A-Za-z]+$/.test(key) ? values[key] : resolveTokens(m, rig, null, '', TOKEN_FALLBACK);
+    if (v === undefined || v === null || typeof v === 'object') return m;
+    return asHtml ? escapeHTML(v) : String(v);
+  });
+}
+
+/* ── Song tempo field. While someone types, only a finished value in range counts ("1" and "12" on the way
+   to "120" do not); clampBpm() is for leaving the field, where an empty one goes back to the last tempo. ── */
+export const BPM_MIN = 40, BPM_MAX = 220;
+export function typedBpm(text) {
+  const n = parseFloat(text);
+  return n >= BPM_MIN && n <= BPM_MAX ? n : null;
+}
+export function clampBpm(text, fallback) {
+  const n = parseFloat(text);
+  return Number.isFinite(n) ? Math.max(BPM_MIN, Math.min(BPM_MAX, n)) : fallback;
+}
+
+/* ── One confirmation dialog (#modal-confirm, native <dialog>) for every removal that cannot be undone.
+   onConfirm runs only after the confirm button; Cancel, the X, Esc and the privacy screen drop it. The page
+   behind can be redrawn while the dialog is open (another tab saved), so onConfirm must look its target up
+   again by id, never use an object captured earlier. ── */
+let pendingConfirm = null;
+export function confirmAction({ title, body, label, onConfirm }) {
+  const dlg = byId('modal-confirm');
+  if (!dlg) return;
+  byId('modal-confirm-title').textContent = title;
+  byId('modal-confirm-text').textContent = body;
+  byId('modal-confirm-ok').textContent = label;
+  if (!dlg.dataset.confirmWatch) {
+    dlg.dataset.confirmWatch = '1';
+    dlg.addEventListener('close', () => { if (!dlg.open) pendingConfirm = null; });
+  }
+  pendingConfirm = onConfirm;
+  openDialog(dlg, byId('modal-confirm-cancel'));
+}
+export function acceptConfirm() {
+  const run = pendingConfirm;
+  pendingConfirm = null;
+  closeDialog(byId('modal-confirm'));
+  if (run) run();
+}
+export const cancelConfirm = () => closeDialog(byId('modal-confirm'));
 
 /* ── Dialog form validation: the same inline pattern as the public request form (css/styles.css .field-err).
    requireFields() marks every empty required field with aria-invalid and a linked message, focuses the

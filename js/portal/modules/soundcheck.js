@@ -4,7 +4,7 @@
    (checkedItems), the All / Remaining / Critical filter (pref) and the readiness progress bar.
    ========================================================= */
 import { html, rawHTML } from '../../core.js';
-import { byId } from '../helpers.js';
+import { byId, confirmAction } from '../helpers.js';
 
 const FILTER_BUTTONS = { ALL: 'chk-filter-all', TODO: 'chk-filter-todo', CRITICAL: 'chk-filter-critical' };
 
@@ -62,6 +62,17 @@ export function createSoundcheck(ctx) {
     renderChecklist();
   }
 
+  function askReset() {
+    const n = Object.values(checkedItems).filter(Boolean).length;
+    if (!n) { toast('Nothing to reset: no soundcheck steps are ticked.'); return; }
+    confirmAction({
+      title: 'Reset the soundcheck checklist?',
+      body: `${n} ticked step${n === 1 ? '' : 's'} will be cleared. This cannot be undone.`,
+      label: 'Reset Checks',
+      onConfirm: () => { checkedItems = {}; portalState.set('checkedItems', checkedItems); renderChecklist(); toast('Soundcheck checklist reset'); }
+    });
+  }
+
   return {
     id: 'checklist',
     readState, readPrefs,
@@ -69,7 +80,7 @@ export function createSoundcheck(ctx) {
     exportState: () => ({ checkedItems }),
     actions: {
       'checklist-filter': setChecklistFilter,
-      'reset-checklist': () => { checkedItems = {}; portalState.set('checkedItems', checkedItems); renderChecklist(); toast('Soundcheck checklist reset'); }
+      'reset-checklist': askReset
     },
     changeActions: {
       'toggle-check-item': id => { checkedItems[id] = !checkedItems[id]; portalState.set('checkedItems', checkedItems); renderChecklist(); }
