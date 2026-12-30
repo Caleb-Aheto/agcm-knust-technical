@@ -7,6 +7,9 @@
      storage, stale keys from an old tab, unreadable documents);
    • the v1 → v2 document upgrade (legacy channel keys and numeric channels → stable channel ids, cue ids,
      crew roleIds, backup-before-write, failed writes, partial/corrupt v1 data);
+   • three-way merges between two tabs (every rule in js/portal/state.js), the conflict notice, the per-tab
+     open plan, and unsaved sections retried after another tab wrote in between;
+   • soundcheck ticks per plan (planChecks): the flat checkedItems migration from every older form, pruning, backups;
    • multi-tab saves, multi-rig state isolation and rig-bounded validation;
    • restoring JSON backups (legacy v0, v1 and v2) and the export round-trip;
    • rig preset files: export/import, strict validation, id/name auto-suffixing, built-in protection;
@@ -62,7 +65,11 @@ class FakeStorage {
 const now = () => '2026-12-05T10:00:00.000Z';
 const opts = { appVersion: 'test', defaultEvents: DEFAULT_EVENTS, now };
 const FIRST_CHECK_ID = CHECKLIST_PHASES[0].items[0].id;
+const SECOND_CHECK_ID = CHECKLIST_PHASES[0].items[1].id;
 const clone = v => JSON.parse(JSON.stringify(v));
+// Ticks of a plan that is in the built-in plans and in customEventsV1/V2.
+const TICK_PLAN = DEFAULT_EVENTS[1].id;
+const TICKS = { [TICK_PLAN]: { [FIRST_CHECK_ID]: true } };
 const EQ = (hpf = 90) => ({ hpf, gains: [1, -2, 3, 0], freqs: [200, 800, 3000, 9000], qs: [1, 2, 1.5, 0.7] });
 
 // v1 plans as the pre-v2 portal stored them (no rigId, no cue ids, no crew roleIds).
@@ -174,7 +181,8 @@ test('full legacy set migrates to v2 with zero data loss and backs up every raw 
   assert.deepEqual(doc.rigs, { activeRigId: DEFAULT_RIG_ID, presets: {} });
   assert.deepEqual(doc.eventsList, customEventsV2);
   assert.equal(doc.activeEventId, 'ev_custom');
-  assert.deepEqual(doc.checkedItems, JSON.parse(raw.sdu_checked_v35));
+  assert.deepEqual(doc.planChecks, { ev_custom: JSON.parse(raw.sdu_checked_v35) }, 'the flat ticks go to the open plan');
+  assert.equal(doc.checkedItems, undefined, 'the flat section is not stored');
   assert.deepEqual(doc.recCheckedItems, { rec_1: true });
   assert.deepEqual(doc.customStrategies, JSON.parse(raw.sdu_custom_strats_v35));
   assert.deepEqual(doc.gearInventory, JSON.parse(raw.sdu_gear_v35));
@@ -238,7 +246,7 @@ test('corrupt or invalid legacy values: valid sections kept, raw kept in the bac
   assert.equal(doc.eventsList[0].rigId, DEFAULT_RIG_ID);
   assert.deepEqual(doc.eventsList[0].cues.map(c => [c.id, c.status]), [['cue-1', 'Upcoming']]);
   assert.equal(doc.activeEventId, undefined, 'active plan no longer exists');
-  assert.deepEqual(doc.checkedItems, JSON.parse(raw.sdu_checked_v35), 'other sections untouched');
+  assert.deepEqual(doc.planChecks, { ok_1: JSON.parse(raw.sdu_checked_v35) }, 'no open plan left: the ticks go to the first one');
   assert.ok(r.issues.some(i => i.includes('selectedServiceChannels[2]')));
   assert.ok(r.issues.some(i => i.includes('selectedServiceChannels[4]') && i.includes('1 to 32')));
   assert.ok(r.issues.some(i => i.includes('open-18')), 'unpatchable channel reported');
@@ -326,7 +334,7 @@ test('invalid fields in a stored v2 document are dropped; the original is kept o
   const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, checkedItems: { [FIRST_CHECK_ID]: true, p2_1: 'yes' }, prefs: { view: 'nope', matrixFilter: 'LOW' } }) });
   const r = loadOrMigrate(st, opts);
   assert.equal(r.upgraded, false);
-  assert.deepEqual(r.doc.checkedItems, { [FIRST_CHECK_ID]: true });
+  assert.deepEqual(r.doc.planChecks, { [DEFAULT_EVENTS[0].id]: { [FIRST_CHECK_ID]: true } });
   assert.deepEqual(r.doc.prefs, { matrixFilter: 'LOW' });
   assert.ok(JSON.parse(st.getItem('agcm_sanitize_backup_v1'))[STATE_KEY].includes('"yes"'));
 });
@@ -368,7 +376,7 @@ test('v1 → v2: legacy channel keys, numeric channels, cue ids and crew roleIds
   assert.deepEqual(ev.crew.map(c => c.roleId), ['foh-engineer', 'mic-runner', 'mic-runner-2', 'lights-and-video']);
   assert.deepEqual(ev.crew.map(c => c.person), ['Kofi', 'Esi', 'Yaw', '']);
   assert.equal(doc.activeEventId, 'ev_a');
-  assert.deepEqual(doc.checkedItems, v1.checkedItems);
+  assert.deepEqual(doc.planChecks, { ev_a: v1.checkedItems });
   assert.deepEqual(doc.recCalcState, v1.recCalcState);
   assert.deepEqual(doc.prefs, v1.prefs);
   assert.equal(doc.selectedServiceChannels, undefined);
@@ -449,7 +457,7 @@ test('v1 → v2: partial / corrupt v1 payloads keep every readable section', () 
   // A valid id is kept; a duplicate or malformed id is replaced; a missing one is filled.
   assert.deepEqual(out.eventsList[0].cues.map(c => [c.id, c.seg]), [['c-1', 'A'], ['cue-2', 'B'], ['cue-3', 'C'], ['cue-4', 'D']]);
   assert.deepEqual(out.customStrategies, []);
-  assert.deepEqual(out.checkedItems, doc.checkedItems);
+  assert.deepEqual(out.planChecks, { ok: doc.checkedItems });
   assert.equal(out.activeEventId, undefined);
   for (const what of ['selectedServiceChannels must be a list', 'channelEqOverrides must be an object', 'duplicates cue id', 'ghost']) {
     assert.ok(r.issues.some(i => i.includes(what)), `issue reported: ${what}`);
@@ -462,7 +470,7 @@ test('a document from a newer portal is backed up before this portal cleans it u
   const v3 = JSON.stringify({ schemaVersion: 3, stateVersion: 3, checkedItems: { [FIRST_CHECK_ID]: true }, futureSection: { a: 1 } });
   const st = new FakeStorage({ [STATE_KEY]: v3 });
   const r = loadOrMigrate(st, opts);
-  assert.deepEqual(r.doc.checkedItems, { [FIRST_CHECK_ID]: true });
+  assert.deepEqual(r.doc.planChecks, { [DEFAULT_EVENTS[0].id]: { [FIRST_CHECK_ID]: true } });
   assert.equal(st.json(LEGACY_BACKUP_KEY).entries[0].reason, 'newer-schema-v3');
   assert.equal(st.json(LEGACY_BACKUP_KEY).entries[0].keys[STATE_KEY], v3);
 });
@@ -474,8 +482,8 @@ test('blocked storage: the portal still loads (memory only)', () => {
   const ps = new PortalState(st, opts);
   const r = ps.load();
   assert.deepEqual(r.doc, {});
-  assert.equal(ps.set('checkedItems', { [FIRST_CHECK_ID]: true }), false);
-  assert.deepEqual(ps.get('checkedItems'), { [FIRST_CHECK_ID]: true });
+  assert.equal(ps.set('planChecks', TICKS), false);
+  assert.deepEqual(ps.get('planChecks'), TICKS);
   assert.equal(new PortalState(null, opts).load().persisted, true);
 });
 
@@ -494,14 +502,14 @@ function fullStorage() {
 test('storage full: a failed edit survives a later save of another section and is written with it', () => {
   const { state, st, ps, edited } = fullStorage();
   assert.equal(ps.set('eventsList', edited), false);
-  assert.equal(ps.set('checkedItems', { [FIRST_CHECK_ID]: true }), false);
+  assert.equal(ps.set('planChecks', TICKS), false);
   ps.setPref('view', 'patch');
   assert.equal(ps.get('eventsList')[0].notes, 'EDITED WHILE FULL', 'other failed saves keep it in memory');
   state.full = false;
   assert.equal(ps.set('recCheckedItems', { rec_1: true }), true);
   const doc = st.json(STATE_KEY);
   assert.equal(doc.eventsList[0].notes, 'EDITED WHILE FULL');
-  assert.deepEqual(doc.checkedItems, { [FIRST_CHECK_ID]: true });
+  assert.deepEqual(doc.planChecks, TICKS);
   assert.equal(doc.prefs.view, 'patch');
   assert.equal(ps.unsaved.size, 0);
 });
@@ -526,11 +534,11 @@ test('storage full: the backup export contains the unsaved edits, also after ano
   assert.equal(ps.exportDocument().eventsList[0].notes, 'EDITED WHILE FULL');
   state.full = false;
   const other = new PortalState(st, opts); other.load();
-  other.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  other.set('planChecks', TICKS);
   fire({ key: STATE_KEY });
   const out = ps.exportDocument();
   assert.equal(out.eventsList[0].notes, 'EDITED WHILE FULL', 'the unsaved section wins over the stored one');
-  assert.deepEqual(out.checkedItems, { [FIRST_CHECK_ID]: true }, 'the other tab\'s section is picked up');
+  assert.deepEqual(out.planChecks, TICKS, 'the other tab\'s section is picked up');
   const check = validateBackup(JSON.stringify(out));
   assert.ok(check.ok, check.errors.join('; '));
   assert.equal(check.value.eventsList[0].notes, 'EDITED WHILE FULL');
@@ -552,7 +560,7 @@ test('storage full: a rig can still be duplicated, opened, edited and deleted fo
   assert.equal(ps.activeRigId(), DEFAULT_RIG_ID);
   assert.equal(ps.getRigState(id).selectedChannels, undefined);
   state.full = false;
-  ps.set('checkedItems', {});
+  ps.set('planChecks', {});
   assert.deepEqual(st.json(STATE_KEY).rigs, { activeRigId: DEFAULT_RIG_ID, presets: {} });
 });
 
@@ -561,15 +569,15 @@ test('save status: the page is told once when saving stops working and once when
   const seen = [];
   const off = ps.onSaveStatus(ok => seen.push(ok));
   ps.set('eventsList', edited);
-  ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  ps.set('planChecks', TICKS);
   assert.deepEqual(seen, [false]);
   state.full = false;
-  ps.set('checkedItems', {});
-  ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  ps.set('planChecks', {});
+  ps.set('planChecks', TICKS);
   assert.deepEqual(seen, [false, true]);
   off();
   state.full = true;
-  ps.set('checkedItems', {});
+  ps.set('planChecks', {});
   assert.deepEqual(seen, [false, true]);
 });
 
@@ -577,10 +585,10 @@ test('two tabs: each save replaces only its own section', () => {
   const st = new FakeStorage();
   const tabA = new PortalState(st, opts); tabA.load();
   const tabB = new PortalState(st, opts); tabB.load();
-  tabA.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  tabA.set('planChecks', TICKS);
   tabB.set('eventsList', customEventsV1); // tabB never saw tabA's change in memory
   const doc = st.json(STATE_KEY);
-  assert.deepEqual(doc.checkedItems, { [FIRST_CHECK_ID]: true });
+  assert.deepEqual(doc.planChecks, TICKS);
   assert.deepEqual(doc.eventsList, customEventsV2, 'plans are normalized (rigId, cue ids, roleIds) on save');
   tabA.setPref('view', 'patch');
   tabB.setPref('matrixFilter', 'LOW');
@@ -590,12 +598,12 @@ test('two tabs: each save replaces only its own section', () => {
 test('unchanged saves are skipped (no storage event ping-pong between tabs)', () => {
   const st = new FakeStorage();
   const ps = new PortalState(st, opts); ps.load();
-  ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  ps.set('planChecks', TICKS);
   ps.setPref('view', 'channels');
   ps.set('selectedServiceChannels', [1, 2]);
   ps.set('eventsList', customEventsV1);
   st.writes = [];
-  ps.set('checkedItems', { [FIRST_CHECK_ID]: true });
+  ps.set('planChecks', TICKS);
   ps.setPref('view', 'channels');
   ps.set('selectedServiceChannels', [2, 1]);
   ps.set('eventsList', customEventsV1); // same plans without ids: normalize to the same stored copy
@@ -690,6 +698,436 @@ test('rig-bounded fields: recording track count is checked against the active ri
   assert.deepEqual(doc.recCalcState, { mins: 60, sr: 48000, bits: 24 });
 });
 
+// ───────────────────────── Two tabs: three-way merge ─────────────────────────
+
+const cue = (id, status = 'Upcoming', extra = {}) => ({ id, time: '', seg: id.toUpperCase(), lead: '', audio: '', media: '', status, ...extra });
+const plan = (id, extra = {}) => ({ id, name: 'Plan ' + id, rigId: DEFAULT_RIG_ID, type: '', venue: '', time: '', notes: '',
+  crew: [{ roleId: 'foh', role: 'FOH', person: '' }, { roleId: 'stage', role: 'Stage', person: '' }], cues: [cue('a'), cue('b'), cue('c')], ...extra });
+
+/* Two open tabs on the same storage, both showing the same plans. edit(tab, fn) does what a tool does: change
+   the copy it holds and save it. A tab learns about the other one's save only when told to (tab.sync()). */
+function twoTabs(plans = [plan('p1'), plan('p2'), plan('p3')], extra = {}) {
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, eventsList: plans, ...extra }) });
+  const open = () => {
+    const ps = new PortalState(st, { ...opts, tabStorage: new FakeStorage() }); ps.load();
+    const tab = { ps, conflicts: [], events: ps.get('eventsList'), checks: ps.get('planChecks', {}) };
+    ps.onConflict(list => tab.conflicts.push(...list.map(c => c.path.join('/'))));
+    ps.onExternalChange(() => {}, { addEventListener: (type, fn) => { tab.fire = () => fn({ key: STATE_KEY }); }, removeEventListener() {} });
+    tab.read = () => { tab.events = ps.get('eventsList'); tab.checks = ps.get('planChecks', {}); };
+    tab.sync = () => { tab.fire(); tab.read(); };
+    return tab;
+  };
+  return { st, A: open(), B: open(), stored: () => st.json(STATE_KEY).eventsList, byId: id => st.json(STATE_KEY).eventsList.find(e => e.id === id) };
+}
+const find = (list, id, key = 'id') => list.find(x => x[key] === id);
+const edit = (tab, fn) => { const next = fn(tab.events); if (Array.isArray(next)) tab.events = next; return tab.ps.set('eventsList', tab.events); };
+const without = (list, id) => list.filter(x => x.id !== id);
+
+test('merge: edits to different plans, fields, cues and crew rows are all kept, without a notice', () => {
+  const { A, B, byId } = twoTabs();
+  edit(A, l => { find(l, 'p1').notes = 'A notes'; find(find(l, 'p1').cues, 'a').audio = 'A audio'; find(find(l, 'p1').crew, 'foh', 'roleId').person = 'Ama'; });
+  edit(B, l => {
+    find(l, 'p2').name = 'B name'; find(l, 'p1').venue = 'B venue';
+    find(find(l, 'p1').cues, 'a').media = 'B media'; find(find(l, 'p1').cues, 'b').lead = 'B lead'; find(find(l, 'p1').crew, 'stage', 'roleId').person = 'Yaw';
+  });
+  const p1 = byId('p1');
+  assert.deepEqual([p1.notes, p1.venue, byId('p2').name], ['A notes', 'B venue', 'B name']);
+  assert.deepEqual(p1.cues, [cue('a', 'Upcoming', { audio: 'A audio', media: 'B media' }), cue('b', 'Upcoming', { lead: 'B lead' }), cue('c')]);
+  assert.deepEqual(p1.crew.map(c => c.person), ['Ama', 'Yaw']);
+  assert.deepEqual([...A.conflicts, ...B.conflicts], []);
+});
+
+test('merge: a tab that has not re-read the plans can save again and again without undoing the other tab', () => {
+  const { A, B, byId } = twoTabs();
+  edit(A, l => { find(l, 'p1').notes = 'A'; });
+  edit(B, l => { find(l, 'p2').notes = 'B1'; });
+  edit(B, l => { find(l, 'p2').notes = 'B2'; });
+  B.fire(); // the storage event arrived, but the page is waiting for a text field and still holds its old copy
+  edit(B, l => { find(l, 'p2').notes = 'B3'; });
+  edit(A, l => { find(l, 'p1').notes = 'A2'; });
+  assert.deepEqual([byId('p1').notes, byId('p2').notes], ['A2', 'B3']);
+  assert.deepEqual([...A.conflicts, ...B.conflicts], []);
+});
+
+test('merge: ticks from both tabs are kept, on the same plan and on different plans', () => {
+  const { st, A, B } = twoTabs();
+  A.ps.set('planChecks', { p1: { [FIRST_CHECK_ID]: true } });
+  B.ps.set('planChecks', { p1: { [SECOND_CHECK_ID]: true }, p2: { [FIRST_CHECK_ID]: true } });
+  assert.deepEqual(st.json(STATE_KEY).planChecks, { p1: { [FIRST_CHECK_ID]: true, [SECOND_CHECK_ID]: true }, p2: { [FIRST_CHECK_ID]: true } });
+  // A resets its plan while B ticks one more step: only what A saw is cleared.
+  A.sync(); B.sync();
+  B.ps.set('planChecks', { ...B.checks, p1: { ...B.checks.p1, p2_1: true } });
+  A.ps.set('planChecks', { ...A.checks, p1: {} });
+  assert.deepEqual(st.json(STATE_KEY).planChecks, { p1: { p2_1: true }, p2: { [FIRST_CHECK_ID]: true } });
+  assert.deepEqual([...A.conflicts, ...B.conflicts], []);
+});
+
+test('merge: items added in both tabs are all kept, in order', () => {
+  const { A, B, stored, byId } = twoTabs();
+  edit(A, l => { l.push(plan('new-a')); find(l, 'p1').cues.push(cue('x-a')); });
+  edit(B, l => { l.push(plan('new-b')); find(l, 'p1').cues.push(cue('x-b')); });
+  assert.deepEqual(stored().map(e => e.id), ['p1', 'p2', 'p3', 'new-a', 'new-b']);
+  assert.deepEqual(byId('p1').cues.map(c => c.id), ['a', 'b', 'c', 'x-a', 'x-b']);
+});
+
+test('merge: the same field changed in both tabs → the last save wins and that tab is told', () => {
+  const { A, B, byId } = twoTabs();
+  const seen = [];
+  B.ps.onConflict(list => seen.push(...list));
+  edit(A, l => { find(l, 'p1').notes = 'from A'; find(find(l, 'p1').crew, 'foh', 'roleId').person = 'Ama'; });
+  edit(B, l => { find(l, 'p1').notes = 'from B'; find(find(l, 'p1').crew, 'foh', 'roleId').person = 'Kofi'; });
+  assert.equal(byId('p1').notes, 'from B');
+  assert.equal(byId('p1').crew[0].person, 'Kofi');
+  assert.deepEqual(A.conflicts, []);
+  assert.deepEqual(B.conflicts, ['eventsList/p1/notes', 'eventsList/p1/crew/foh/person']);
+  assert.equal(seen[0].plan, 'Plan p1');
+  edit(B, l => { find(l, 'p1').notes = 'from B, typed on'; });
+  assert.equal(B.conflicts.length, 2, 'typing on is not a new conflict');
+  // The same change in both tabs is not a conflict.
+  A.sync(); B.sync();
+  edit(A, l => { find(l, 'p2').venue = 'Great Hall'; });
+  edit(B, l => { find(l, 'p2').venue = 'Great Hall'; });
+  assert.deepEqual([A.conflicts.length, B.conflicts.length], [0, 2]);
+});
+
+test('merge: deleted in one tab, edited in the other → the edited plan stays where it was (either save order)', () => {
+  for (const editFirst of [true, false]) {
+    for (const id of ['p1', 'p2', 'p3']) {
+      const { A, B, stored, byId } = twoTabs();
+      const del = () => edit(A, l => [...without(l, id), plan('new')]);
+      const change = () => edit(B, l => { find(l, id).notes = 'still needed'; });
+      if (editFirst) { change(); del(); } else { del(); change(); }
+      assert.deepEqual(stored().map(e => e.id), ['p1', 'p2', 'p3', 'new'], `${id}, ${editFirst ? 'edit' : 'delete'} first`);
+      assert.equal(byId(id).notes, 'still needed');
+    }
+  }
+  // Nobody edited it: the deletion stands.
+  const { A, B, stored } = twoTabs();
+  edit(A, l => without(l, 'p2'));
+  edit(B, l => { find(l, 'p3').notes = 'x'; });
+  assert.deepEqual(stored().map(e => e.id), ['p1', 'p3']);
+});
+
+test('merge: a deleted and an edited cue follow the same rule; neighbours deleted by the other tab do not move it', () => {
+  const { A, B, byId } = twoTabs();
+  edit(A, l => { const p = find(l, 'p1'); p.cues = without(p.cues, 'b'); find(p.cues, 'a').lead = 'kept by A'; });
+  edit(B, l => { const p = find(l, 'p1'); p.cues = without(p.cues, 'a'); find(p.cues, 'b').lead = 'kept by B'; });
+  assert.deepEqual(byId('p1').cues.map(c => [c.id, c.lead]), [['a', 'kept by A'], ['b', 'kept by B'], ['c', '']]);
+});
+
+test('merge: a plan that survives a deletion keeps its soundcheck ticks', () => {
+  const { st, A, B } = twoTabs(undefined, { planChecks: { p2: { [FIRST_CHECK_ID]: true }, p1: { [SECOND_CHECK_ID]: true } } });
+  edit(A, l => without(l, 'p2'));
+  assert.deepEqual(st.json(STATE_KEY).planChecks, { p1: { [SECOND_CHECK_ID]: true } });
+  edit(B, l => { find(l, 'p2').notes = 'still needed'; });
+  assert.deepEqual(st.json(STATE_KEY).planChecks, { p1: { [SECOND_CHECK_ID]: true }, p2: { [FIRST_CHECK_ID]: true } });
+});
+
+test('merge: two cues LIVE NOW → the saving tab\'s cue stays live, the other becomes Done', () => {
+  const live = (l, id, done) => { const { cues } = find(l, 'p1'); if (done) find(cues, done).status = 'Done'; find(cues, id).status = 'LIVE NOW'; };
+  const one = twoTabs();
+  edit(one.A, l => live(l, 'a'));
+  edit(one.B, l => live(l, 'b'));
+  assert.deepEqual(one.byId('p1').cues.map(c => c.status), ['Done', 'LIVE NOW', 'Upcoming']);
+  // Both tabs move on from the same live cue, to different cues.
+  const two = twoTabs([plan('p1', { cues: [cue('a', 'LIVE NOW'), cue('b'), cue('c')] })]);
+  edit(two.A, l => live(l, 'c', 'a'));
+  edit(two.B, l => live(l, 'b', 'a'));
+  assert.deepEqual(two.byId('p1').cues.map(c => c.status), ['Done', 'LIVE NOW', 'Done']);
+  // B only edits text while A goes live: A's cue is left alone.
+  const three = twoTabs([plan('p1', { cues: [cue('a', 'LIVE NOW'), cue('b'), cue('c')] })]);
+  edit(three.A, l => live(l, 'b', 'a'));
+  edit(three.B, l => { find(find(l, 'p1').cues, 'a').lead = 'MC'; });
+  assert.deepEqual(three.byId('p1').cues.map(c => c.status), ['Done', 'LIVE NOW', 'Upcoming']);
+});
+
+test('merge: a restored backup replaces what the other tab saved', () => {
+  const { st, A, B, stored } = twoTabs();
+  edit(B, l => { find(l, 'p1').notes = 'B edit'; l.push(plan('b-only')); });
+  const backup = validateBackup(JSON.stringify({ schemaVersion: 2, eventsList: [plan('p1'), plan('old')], activeEventId: 'old', planChecks: { old: { [FIRST_CHECK_ID]: true } } }));
+  assert.equal(backup.ok, true, backup.errors.join('; '));
+  A.ps.applyBackup(backup.value);
+  assert.deepEqual(stored(), [plan('p1'), plan('old')]);
+  assert.deepEqual(st.json(STATE_KEY).planChecks, { old: { [FIRST_CHECK_ID]: true } });
+  assert.deepEqual(A.conflicts, []);
+  assert.equal(A.ps.openPlanId(), 'old', 'the restoring tab opens the backup\'s plan');
+});
+
+test('merge: first saves on a fresh device — the built-in defaults are the base in both tabs', () => {
+  const st = new FakeStorage();
+  const [a, b] = [0, 1].map(() => { const ps = new PortalState(st, opts); ps.load(); return ps; });
+  const conflicts = [];
+  [a, b].forEach(ps => ps.onConflict(l => conflicts.push(...l)));
+  const [la, lb] = [a, b].map(ps => ps.get('eventsList', clone(DEFAULT_EVENTS)));
+  const calc = { dist: 3.2, temp: 28 };
+  [a, b].forEach(ps => ps.get('calcState', calc));
+  la[0].notes = 'A'; a.set('eventsList', la); a.set('calcState', { ...calc, temp: 31 });
+  lb[1].notes = 'B'; b.set('eventsList', lb); b.set('calcState', { ...calc, dist: 20 });
+  const doc = st.json(STATE_KEY);
+  assert.deepEqual([doc.eventsList[0].notes, doc.eventsList[1].notes], ['A', 'B']);
+  assert.deepEqual(doc.calcState, { dist: 20, temp: 31 });
+  assert.deepEqual(conflicts, []);
+  // Saving the defaults unchanged stores nothing, so the device keeps receiving updated defaults.
+  const st2 = new FakeStorage();
+  const c = new PortalState(st2, opts); c.load();
+  c.set('eventsList', c.get('eventsList', clone(DEFAULT_EVENTS)));
+  assert.deepEqual(st2.writes, []);
+});
+
+test('merge: other sections — strategies, gear, patch selection and EQ edits by channel', () => {
+  const { st, A, B } = twoTabs(undefined, { gearInventory: ['G1', 'G2'].map(id => ({ id, name: id, role: '', note: '', status: 'Healthy' })),
+    rigState: { [DEFAULT_RIG_ID]: { selectedChannels: ['kick-in', 'snare-top'], eqOverrides: { bass: EQ(50) } } } });
+  const strat = id => ({ id, cat: 'VOCALS', title: id, body: 'x' });
+  [A, B].forEach(t => { t.gear = t.ps.get('gearInventory'); t.sel = t.ps.get('selectedServiceChannels'); t.eq = t.ps.get('channelEqOverrides', {}); t.ps.get('customStrategies', []); });
+  A.gear[0].status = 'Needs Attention'; A.ps.set('gearInventory', A.gear);
+  B.gear[1].status = 'Faulty / Bypassed'; B.ps.set('gearInventory', B.gear);
+  A.ps.set('customStrategies', [strat('s-a')]); B.ps.set('customStrategies', [strat('s-b')]);
+  A.ps.set('selectedServiceChannels', [...A.sel, 17]); B.ps.set('selectedServiceChannels', [2, 3]); // B drops Ch 1, adds Ch 2
+  A.ps.set('channelEqOverrides', { ...A.eq, lv: EQ(110) }); B.ps.set('channelEqOverrides', { ...B.eq, kick: EQ(40) });
+  const doc = st.json(STATE_KEY);
+  assert.deepEqual(doc.gearInventory.map(g => g.status), ['Needs Attention', 'Faulty / Bypassed']);
+  assert.deepEqual(doc.customStrategies.map(s => s.id), ['s-a', 's-b']);
+  assert.deepEqual(doc.rigState[DEFAULT_RIG_ID].selectedChannels, ['kick-out', 'snare-top', 'lead-vocal'], 'in channel order');
+  assert.deepEqual(doc.rigState[DEFAULT_RIG_ID].eqOverrides, { bass: EQ(50), 'lead-vocal': EQ(110), 'kick-in': EQ(40) });
+  assert.deepEqual([...A.conflicts, ...B.conflicts], []);
+});
+
+test('merge: an EQ edit made before the page noticed a rig switch stays with the rig it was made on', () => {
+  const { st, A, B } = twoTabs();
+  A.ps.get('channelEqOverrides', {});
+  B.ps.saveRigPreset(miniRig()); B.ps.setActiveRig('mini-rig');
+  A.fire(); // not re-read yet
+  A.ps.set('channelEqOverrides', { lv: EQ() });
+  assert.deepEqual(st.json(STATE_KEY).rigState, { [DEFAULT_RIG_ID]: { eqOverrides: { 'lead-vocal': EQ() } } });
+  assert.equal(st.json(STATE_KEY).rigs.activeRigId, 'mini-rig');
+});
+
+test('merge: a list with a repeated id is never merged item by item (nothing is silently dropped)', () => {
+  const g = (name, status = 'Healthy') => ({ id: 'SAME', name, role: '', note: '', status });
+  const { st, A, B } = twoTabs(undefined, { gearInventory: [g('one'), g('two')] });
+  A.ps.get('gearInventory'); B.ps.get('gearInventory');
+  A.ps.set('gearInventory', [g('one', 'Needs Attention'), g('two')]);
+  B.ps.set('gearInventory', [g('one'), g('two', 'Needs Attention')]);
+  assert.deepEqual(st.json(STATE_KEY).gearInventory, [g('one'), g('two', 'Needs Attention')]);
+  assert.deepEqual(B.conflicts, ['gearInventory']);
+});
+
+// ── Failed saves + another tab ──
+
+/* Tab A cannot write; tab B can (A's storage double fails only for A). */
+function oneTabFull(plans) {
+  const t = twoTabs(plans);
+  const real = t.st;
+  const state = { full: true };
+  const gate = { getItem: k => real.getItem(k), removeItem: k => real.removeItem(k), key: i => real.key(i), get length() { return real.length; },
+    setItem: (k, v) => { if (state.full) throw new Error('QuotaExceededError'); real.setItem(k, v); } };
+  t.A.ps.storage = gate; t.A.ps.st = { ...t.A.ps.st, set: (k, v) => { try { gate.setItem(k, v); return true; } catch { return false; } } };
+  return { ...t, state };
+}
+
+test('unsaved + another tab: the retry keeps both tabs\' edits, with or without a storage event in between', () => {
+  for (const event of [true, false]) {
+    const { A, B, state, byId } = oneTabFull();
+    assert.equal(edit(A, l => { find(l, 'p1').notes = 'A unsaved'; }), false);
+    edit(B, l => { find(l, 'p2').notes = 'B1'; find(l, 'p1').venue = 'B venue'; });
+    if (event) A.sync();
+    assert.equal(find(A.ps.latest().eventsList, 'p1').notes, 'A unsaved');
+    assert.equal(find(A.ps.latest().eventsList, 'p2').notes, 'B1');
+    B.read();
+    edit(B, l => { find(l, 'p2').notes = 'B2'; }); // B goes on editing: A's older picture of p2 must not win
+    if (event) A.sync();
+    assert.equal(edit(A, l => { find(l, 'p3').notes = 'A second, also unsaved'; }), false);
+    assert.equal(find(A.ps.exportDocument({ eventsList: A.events }).eventsList, 'p2').notes, 'B2', 'the backup has both');
+    state.full = false;
+    assert.equal(A.ps.set('recCheckedItems', { rec_1: true }), true, 'any later save retries');
+    assert.deepEqual([byId('p1').notes, byId('p1').venue, byId('p2').notes, byId('p3').notes], ['A unsaved', 'B venue', 'B2', 'A second, also unsaved']);
+    assert.equal(A.ps.unsaved.size, 0);
+    assert.deepEqual([...A.conflicts, ...B.conflicts], []);
+  }
+});
+
+test('unsaved + another tab: the same field → the unsaved edit wins once it is written, and the tab is told once', () => {
+  const { A, B, state, byId } = oneTabFull();
+  edit(A, l => { find(l, 'p1').notes = 'A unsaved'; });
+  edit(B, l => { find(l, 'p1').notes = 'B'; });
+  A.sync();
+  assert.deepEqual(A.conflicts, ['eventsList/p1/notes']);
+  state.full = false;
+  A.ps.setPref('view', 'patch');
+  assert.equal(byId('p1').notes, 'A unsaved');
+  assert.equal(A.conflicts.length, 1);
+});
+
+test('unsaved + another tab: a plan the other tab deleted comes back with its edit and its ticks', () => {
+  const { st, A, B, state, stored } = oneTabFull();
+  B.ps.set('planChecks', { p2: { [FIRST_CHECK_ID]: true } });
+  A.sync();
+  edit(A, l => { find(l, 'p2').notes = 'A unsaved'; });
+  B.read();
+  edit(B, l => without(l, 'p2'));
+  A.sync();
+  assert.equal(find(A.events, 'p2').notes, 'A unsaved');
+  assert.equal(A.checks.p2[FIRST_CHECK_ID], true);
+  state.full = false;
+  A.ps.setPref('view', 'patch');
+  assert.deepEqual(stored().map(e => e.id), ['p1', 'p2', 'p3']);
+  assert.deepEqual(st.json(STATE_KEY).planChecks, { p2: { [FIRST_CHECK_ID]: true } });
+});
+
+test('unsaved + another tab: a backup that could not be written still replaces when it is retried', () => {
+  const { A, B, state, stored } = oneTabFull();
+  assert.equal(A.ps.applyBackup({ eventsList: [plan('p1', { name: 'Restored' })], activeEventId: 'p1' }), false);
+  edit(B, l => { find(l, 'p2').notes = 'B'; });
+  A.sync();
+  assert.deepEqual(A.events.map(e => e.name), ['Restored']);
+  state.full = false;
+  A.ps.setPref('view', 'patch');
+  assert.deepEqual(stored(), [plan('p1', { name: 'Restored' })]);
+});
+
+test('unsaved on a fresh device: another tab\'s first save is merged, not replaced', () => {
+  const st = new FakeStorage();
+  const a = new PortalState(st, opts); a.load();
+  const b = new PortalState(st, opts); b.load();
+  const [la, lb] = [a, b].map(ps => ps.get('eventsList', clone(DEFAULT_EVENTS)));
+  st.failSet = () => true;
+  la[0].notes = 'A'; assert.equal(a.set('eventsList', la), false);
+  st.failSet = null;
+  lb[1].notes = 'B'; b.set('eventsList', lb);
+  assert.equal(a.setPref('view', 'patch'), true);
+  assert.deepEqual(st.json(STATE_KEY).eventsList.slice(0, 2).map(e => e.notes), ['A', 'B']);
+});
+
+// ── The open plan of each tab ──
+
+test('open plan: selecting a plan in one tab does not switch the other; a reload keeps it; a new tab starts on the last one', () => {
+  const { st, A, B } = twoTabs();
+  assert.deepEqual([A.ps.openPlanId(), B.ps.openPlanId()], ['p1', 'p1']);
+  A.ps.set('activeEventId', 'p2');
+  B.sync();
+  assert.deepEqual([A.ps.openPlanId(), B.ps.openPlanId()], ['p2', 'p1']);
+  edit(B, l => { find(l, 'p1').notes = 'x'; });
+  B.ps.set('activeEventId', 'p3');
+  A.sync();
+  assert.equal(A.ps.openPlanId(), 'p2');
+  assert.equal(A.ps.exportDocument({ eventsList: A.events, activeEventId: 'p2' }).activeEventId, 'p2', 'a backup opens the plan this tab shows');
+  const reloaded = new PortalState(st, { ...opts, tabStorage: A.ps.tab && { getItem: k => A.ps.tab.get(k), setItem: (k, v) => A.ps.tab.set(k, v), removeItem: k => A.ps.tab.remove(k) } });
+  reloaded.load();
+  assert.equal(reloaded.openPlanId(), 'p2');
+  const fresh = new PortalState(st, { ...opts, tabStorage: new FakeStorage() }); fresh.load();
+  assert.equal(fresh.openPlanId(), 'p3');
+  // Session storage blocked: remembered for the visit.
+  const blocked = new PortalState(st, { ...opts, tabStorage: new FakeStorage({}, { blocked: true }) }); blocked.load();
+  blocked.set('activeEventId', 'p1');
+  assert.equal(blocked.openPlanId(), 'p1');
+});
+
+test('open plan: deleted by another tab → the first available plan opens, and stays open', () => {
+  const { st, A, B } = twoTabs();
+  A.ps.set('activeEventId', 'p2');
+  B.sync();
+  B.events = without(B.events, 'p2');
+  B.ps.update({ eventsList: B.events, activeEventId: 'p3' });
+  A.sync();
+  assert.equal(A.ps.openPlanId(A.events), 'p1', 'the first plan, not the one the other tab has open');
+  assert.equal(B.ps.openPlanId(), 'p3');
+  // The only plan is replaced by a blank one.
+  B.ps.update({ eventsList: [plan('blank')], activeEventId: 'blank' });
+  A.sync();
+  assert.equal(A.ps.openPlanId(A.events), 'blank');
+  // Opening a plan that was deleted a moment ago never stores a dangling id.
+  A.ps.set('activeEventId', 'p2');
+  assert.equal(st.json(STATE_KEY).activeEventId, undefined);
+  assert.equal(A.ps.openPlanId(), 'blank');
+});
+
+// ───────────────────────── Soundcheck ticks per plan (planChecks) ─────────────────────────
+
+const FLAT = { [FIRST_CHECK_ID]: true, [SECOND_CHECK_ID]: false };
+
+test('planChecks: the flat ticks of a stored v1 or v2 document move to the open plan once', () => {
+  for (const [activeEventId, target] of [['p2', 'p2'], [undefined, 'p1'], ['gone', 'p1']]) {
+    for (const version of [{ schemaVersion: 1, stateVersion: 1 }, { schemaVersion: 2, stateVersion: 2 }]) {
+      const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ ...version, eventsList: [plan('p1'), plan('p2')], activeEventId, checkedItems: FLAT }) });
+      const r = loadOrMigrate(st, opts);
+      assert.deepEqual(r.doc.planChecks, { [target]: FLAT });
+      const doc = st.json(STATE_KEY);
+      assert.deepEqual(doc.planChecks, { [target]: FLAT });
+      assert.equal('checkedItems' in doc, false, 'the flat section is gone from storage');
+      assert.equal(doc.schemaVersion, 2);
+      st.writes = [];
+      assert.deepEqual(loadOrMigrate(st, opts).doc, r.doc);
+      assert.deepEqual(st.writes, [], 'a second load has nothing to do');
+    }
+  }
+  // No plans saved: the built-in plans are in use.
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, checkedItems: FLAT, activeEventId: DEFAULT_EVENTS[1].id }) });
+  assert.deepEqual(loadOrMigrate(st, opts).doc.planChecks, { [DEFAULT_EVENTS[1].id]: FLAT });
+});
+
+test('planChecks: pre-v1.9 keys, with and without an open plan', () => {
+  const raw = { agcm_events_v4: JSON.stringify([plan('p1'), plan('p2')]), sdu_checked_v35: JSON.stringify(FLAT) };
+  assert.deepEqual(loadOrMigrate(new FakeStorage({ ...raw, agcm_active_ev_v4: 'p2' }), opts).doc.planChecks, { p2: FLAT });
+  assert.deepEqual(loadOrMigrate(new FakeStorage(raw), opts).doc.planChecks, { p1: FLAT });
+  assert.deepEqual(loadOrMigrate(new FakeStorage({ sdu_checked_v35: JSON.stringify(FLAT) }), opts).doc.planChecks, { [DEFAULT_EVENTS[0].id]: FLAT });
+});
+
+test('planChecks: v0, v1 and v2 backups with flat ticks', () => {
+  const body = { eventsList: [plan('p1'), plan('p2')], activeEventId: 'p2', checkedItems: FLAT };
+  for (const v of [{}, { schemaVersion: 1 }, { schemaVersion: 2 }]) {
+    const r = validateBackup(JSON.stringify({ ...v, ...body }));
+    assert.equal(r.ok, true, r.errors.join('; '));
+    assert.deepEqual(r.value.planChecks, { p2: FLAT });
+    assert.equal(r.value.checkedItems, undefined);
+    assert.ok(!r.warnings.some(w => w.includes('checkedItems')), 'a normal upgrade needs no note');
+  }
+  // Ticks only: they belong to the plan open now (else the first plan in use).
+  const only = JSON.stringify({ schemaVersion: 2, checkedItems: FLAT });
+  assert.deepEqual(validateBackup(only, [plan('x'), plan('y')], { currentActiveId: 'y' }).value.planChecks, { y: FLAT });
+  assert.deepEqual(validateBackup(only, [plan('x'), plan('y')]).value.planChecks, { x: FLAT });
+  // A backup with its own plans never uses the id of the plan open now.
+  assert.deepEqual(validateBackup(JSON.stringify({ ...body, activeEventId: undefined }), [], { currentActiveId: 'p2' }).value.planChecks, { p1: FLAT });
+  assert.equal(validateBackup(JSON.stringify({ schemaVersion: 2, checkedItems: { [FIRST_CHECK_ID]: 1 } }), [plan('x')]).ok, false, 'still strict');
+});
+
+test('planChecks: wins over checkedItems when both are there; ticks of deleted plans are pruned; bad ticks rejected', () => {
+  const both = { schemaVersion: 2, stateVersion: 2, eventsList: [plan('p1'), plan('p2')], activeEventId: 'p1', checkedItems: FLAT,
+    planChecks: { p2: { [SECOND_CHECK_ID]: true, 'no-such-step': true }, gone: { [FIRST_CHECK_ID]: true } } };
+  const kept = { p2: { [SECOND_CHECK_ID]: true } };
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify(both) });
+  assert.deepEqual(loadOrMigrate(st, opts).doc.planChecks, kept);
+  assert.equal(st.json(STATE_KEY).checkedItems, undefined);
+  const r = validateBackup(JSON.stringify(both));
+  assert.equal(r.ok, true, r.errors.join('; '));
+  assert.deepEqual(r.value.planChecks, kept);
+  assert.ok(r.warnings.some(w => w.includes('checkedItems: ignored')) && r.warnings.some(w => w.includes('unknown plan "gone"')));
+  // An empty planChecks (everything was reset) still wins.
+  assert.deepEqual(validateBackup(JSON.stringify({ ...both, planChecks: {} })).value.planChecks, {});
+  for (const bad of [[], { p1: 'x' }, { p1: { [FIRST_CHECK_ID]: 'yes' } }]) assert.equal(validateBackup(JSON.stringify({ ...both, planChecks: bad })).ok, false);
+  // Deleting a plan in the portal takes its ticks along, in the same write.
+  const ps = new PortalState(st, opts); ps.load();
+  st.writes = [];
+  ps.set('eventsList', [plan('p1')]);
+  assert.deepEqual(st.json(STATE_KEY).planChecks, {});
+  assert.equal(st.writes.length, 1);
+  assert.throws(() => ps.set('checkedItems', FLAT), /Unknown PortalState section/);
+});
+
+test('planChecks: a backup round-trips every plan\'s ticks and drops nothing', () => {
+  const checks = { p1: { [FIRST_CHECK_ID]: true }, p2: FLAT };
+  const { A } = twoTabs([plan('p1'), plan('p2')], { planChecks: checks });
+  const text = JSON.stringify(A.ps.exportDocument({ eventsList: A.events, activeEventId: 'p2', planChecks: A.checks }));
+  assert.equal(JSON.parse(text).checkedItems, undefined);
+  const r = validateBackup(text);
+  assert.equal(r.ok, true, r.errors.join('; '));
+  assert.deepEqual(r.warnings, []);
+  const st = new FakeStorage({ [STATE_KEY]: JSON.stringify({ schemaVersion: 2, stateVersion: 2, eventsList: [plan('p1')], planChecks: { p1: { [SECOND_CHECK_ID]: true } } }) });
+  const ps = new PortalState(st, opts); ps.load();
+  assert.equal(ps.applyBackup(r.value), true);
+  assert.deepEqual(st.json(STATE_KEY).planChecks, checks, 'replaced, not merged');
+  assert.equal(ps.openPlanId(), 'p2');
+});
+
 // ───────────────────────── Backups ─────────────────────────
 
 test('restore: legacy v0 backup (no schemaVersion)', () => {
@@ -707,6 +1145,7 @@ test('restore: legacy v0 backup (no schemaVersion)', () => {
   const doc = st.json(STATE_KEY);
   assert.deepEqual(doc.eventsList, customEventsV2);
   assert.equal(doc.activeEventId, 'ev_custom');
+  assert.deepEqual(doc.planChecks, { ev_custom: { [FIRST_CHECK_ID]: true } });
   assert.equal(doc.gearInventory, undefined);
   assert.deepEqual(doc.handoverNotes, { techhead: { text: 'note', savedAt: '1' } });
 });

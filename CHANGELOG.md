@@ -2,6 +2,19 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
 
+## [Unreleased] — Two Tabs & Soundcheck per Plan (PR 1B) — v1.17.0
+
+- **Two open tabs no longer overwrite each other's plans:** every save is now a three-way merge against what that tab last read or wrote. Edits to different plans, fields, cues, crew rows or ticks are all kept. If one tab deletes a plan or cue while the other edits it, the edited one stays, in its original position (a plan keeps its ticks). If both tabs send a cue live, the saving tab's cue stays LIVE NOW and the other becomes Done. Restoring a backup still replaces, never merges.
+- **Same field changed in both tabs:** the last save wins, and that tab shows a notice naming the field and the plan ("Also changed in another tab…"). It does not interrupt and stays until dismissed.
+- **The open plan belongs to the tab:** choosing a plan in one tab no longer switches the other. A reload keeps it, and a new tab starts on the plan opened last on the device. If another tab deletes the plan that is open here, the first plan opens and a message says so.
+- **Planner saves only the field you edit:** before, typing in one field also rewrote the name, venue, time and notes from the screen, which could undo another tab's change.
+- **Dialogs stay on their plan:** Delete plan and Add cue act on the plan they were opened for, even if another tab deletes it meanwhile.
+- **Soundcheck ticks belong to a plan:** the Soundcheck screen names the open plan and shows its own ticks. Existing ticks move to the open plan (otherwise the first one); other plans start empty. A plan keeps its ticks until they are reset, and Reset clears only that plan. Older backups import the same way, and new backups carry every plan's ticks (`planChecks` replaces `checkedItems`). The recording checklist is unchanged.
+- **Unsaved edits and another tab:** when storage is full and another tab saves in between, the retry merges both instead of putting back the older copy of the whole section.
+- **Number fields:** a refresh from another tab now waits while a number field has focus, as it already did for text fields.
+- **Tests:** `test-state` 70 tests (every merge rule, unsaved sections retried after another tab wrote, the open plan of each tab, `planChecks` migration, pruning and backups).
+- **Release:** `APP_VERSION` `1.17.0`, service worker `agcm-v1.17.0`, still schema v2. No files were added or removed, so `PRECACHE` and the `modulepreload` lists are unchanged. **Reload any tab still open on v1.16:** it does not know `planChecks` and drops the soundcheck ticks when it saves.
+
 ## [Unreleased] — Trust & Data Safety (PR 1A) — v1.16.1
 
 - **Failed saves are no longer silent or lossy:** when browser storage is full or blocked, an alert stays on screen on every tool ("Not saved… Copy a backup now", with a Backup JSON button) and the Planner's "Auto-saved per event" label reads "Not saved" until a save works again. `PortalState` now remembers which sections could not be written: before, the next save of any *other* section went back to the older stored copy and dropped the edit. Every later save retries them, rig actions (duplicate, switch, edit, delete) work for the visit, and Backup JSON always includes them.

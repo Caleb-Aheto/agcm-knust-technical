@@ -17,7 +17,7 @@
    • Backup export / restore, print sheets, the [data-cfg-tpl] text and the shared-device privacy screen.
 
    Module contract (all members optional except id): { id, init(), readState(), readPrefs(), renderRig(),
-   render(), onShow(), onThemeChange(), exportState(), printHeader(kind, ev, meta, printed),
+   render(), onShow(), onPlanSwitch(), onThemeChange(), exportState(), printHeader(kind, ev, meta, printed),
    actions, inputActions, changeActions }. A module reads ctx.rig / ctx.content / ctx.CFG at call time,
    never caches them, so a rig change is picked up by the next render.
    ========================================================= */
@@ -48,9 +48,10 @@ import { createGear } from './modules/gear.js';
 // SAVED STATE (PortalState). The first load on a device moves the pre-v1.9 keys into the document;
 // see js/portal/migrate.js. Invalid saved fields are dropped, valid data is kept.
 // =========================================================================
-let browserStorage = null;
+let browserStorage = null, tabStorage = null;
 try { browserStorage = window.localStorage; } catch (e) { /* blocked: the portal runs from memory */ }
-const portalState = new PortalState(browserStorage, { appVersion: APP_VERSION, defaultEvents: DEFAULT_EVENTS });
+try { tabStorage = window.sessionStorage; } catch (e) { /* blocked: the open plan is remembered until a reload */ }
+const portalState = new PortalState(browserStorage, { appVersion: APP_VERSION, defaultEvents: DEFAULT_EVENTS, tabStorage });
 const stateReport = portalState.load();
 if (stateReport.issues.length) console.warn('[AGCM portal] Cleaned saved state on load:', stateReport.issues);
 if (stateReport.migrated) console.info(`[AGCM portal] Moved ${stateReport.removedKeys.length} saved keys into "agcm_portal_state" (raw copy kept in "agcm_legacy_backup_v1").`);
@@ -69,6 +70,33 @@ function showSaveStatus(saved) {
   label.classList.toggle('tone-danger', !saved);
 }
 portalState.onSaveStatus(showSaveStatus);
+
+/* This tab and another one changed the same field: the last save (this one) was kept. Say so in a notice that
+   does not interrupt (#merge-notice, role="status") and stays until it is dismissed or replaced. */
+const FIELD_LABELS = {
+  name: 'Plan name', venue: 'Venue', time: 'Date & call time', notes: 'Technical notes', crew: 'Crew roster', cues: 'Cue sheet'
+};
+const SECTION_LABELS = {
+  eventsList: 'Service plan', planChecks: 'Soundcheck checklist', recCheckedItems: 'Recording checklist', rigs: 'Rig setup',
+  rigState: 'Patch & channel settings', customStrategies: 'Strategy vault', gearInventory: 'Gear registry', masteringState: 'Mastering simulator',
+  calcState: 'Calculators', recCalcState: 'Recording calculator', handoverNotes: 'Handover notes'
+};
+function showMergeNotice(conflicts) {
+  const box = byId('merge-notice');
+  if (!box) return;
+  const what = [...new Set(conflicts.map(({ path, plan }) => {
+    const label = (path[0] === 'eventsList' && FIELD_LABELS[path[2]]) || SECTION_LABELS[path[0]] || 'A setting';
+    return plan ? `${label} (${plan})` : label;
+  }))];
+  const list = what.slice(0, 3).join(', ') + (what.length > 3 ? ` and ${what.length - 3} more` : '');
+  box.innerHTML = html`
+    <div class="merge-notice__card">
+      <p class="save-alert__text"><strong class="tone-warn">Also changed in another tab:</strong> <span class="text-main">${list}. The edit from this tab was saved last, so it was kept.</span></p>
+      <button type="button" data-action="dismiss-merge-notice" class="modal-btn btn-subtle">Dismiss</button>
+    </div>`;
+}
+function dismissMergeNotice() { byId('merge-notice').innerHTML = ''; }
+portalState.onConflict(showMergeNotice);
 
 // =========================================================================
 // ACTIVE RIG. rig = the derived rig (deep-frozen, js/rig/derive.js); content = data/content/* built
@@ -122,6 +150,7 @@ const ctx = {
   getActiveEvent: () => tools.planner.getActiveEvent(),
   switchView: v => switchView(v),
   applyRigChange: () => applyRigChange(),
+  planSwitched: () => each('onPlanSwitch'),
   loadChannelEditor: id => { tools.channels.selectChannel(id); switchView('channels'); }
 };
 const FACTORIES = {
@@ -164,7 +193,7 @@ function renderRigViews() {
 let pendingExternalRender = false;
 function applyExternalChange() {
   const a = document.activeElement;
-  if (a && a.matches && a.matches('input[type="text"], input:not([type]), textarea, select')) {
+  if (a && a.matches && a.matches('input[type="text"], input[type="number"], input:not([type]), textarea, select')) {
     if (!pendingExternalRender) {
       pendingExternalRender = true;
       a.addEventListener('blur', () => { pendingExternalRender = false; applyExternalChange(); }, { once: true });
@@ -172,10 +201,14 @@ function applyExternalChange() {
     return;
   }
   const rigChanged = loadActiveRig();
+  const open = ctx.getActiveEvent();
   readSavedState();
   readSavedPrefs();
   if (rigChanged) renderRigViews();
   rerenderSavedState();
+  // The open plan belongs to this tab, so it only changes here when it no longer exists.
+  const now = ctx.getActiveEvent();
+  if (open && now && now.id !== open.id) toast(`“${open.name}” was deleted in another tab. Now showing ${now.name}.`);
 }
 portalState.onExternalChange(applyExternalChange);
 
@@ -429,7 +462,8 @@ function openImportModal() {
 const closeImportModal = () => closeDialog(byId('modal-import'));
 // All-or-nothing restore: validate the whole backup first; apply only if there are zero errors.
 function confirmImportJSON() {
-  const result = validateBackup(byId('import-json-textarea').value, collectSections().eventsList, { currentRigs: portalState.rigs() });
+  const result = validateBackup(byId('import-json-textarea').value, collectSections().eventsList,
+    { currentRigs: portalState.rigs(), currentActiveId: portalState.openPlanId() });
   if (!result.ok) {
     showImportErrors(result.errors, result.warnings);
     toast(`Backup rejected — ${result.errors.length} problem${result.errors.length === 1 ? '' : 's'} found. Nothing was changed.`);
@@ -638,7 +672,8 @@ function bindPortalDelegatedEvents() {
     'close-import-modal': closeImportModal,
     'confirm-import-json': confirmImportJSON,
     'accept-confirm': acceptConfirm,
-    'cancel-confirm': cancelConfirm
+    'cancel-confirm': cancelConfirm,
+    'dismiss-merge-notice': dismissMergeNotice
   };
   const input = mergeActions('inputActions');
   const change = mergeActions('changeActions');

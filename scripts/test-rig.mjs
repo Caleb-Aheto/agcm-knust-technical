@@ -596,7 +596,7 @@ async function patchSheetFor(rig, snakeBrand) {
   globalThis.setTimeout = () => 0;
   try {
     const CFG = { departmentName: 'AGCM', snakeBrand, inputRange: '1–32', channelRange: '1–32', outputRange: 'A–H', busRange: 'MIX 1–8' };
-    const tool = createRigPatch({ rig, CFG, portalState: { get: () => undefined }, toast() {}, getActiveEvent: () => ({ name: 'Sunday', venue: 'Hall', time: '8am' }) });
+    const tool = createRigPatch({ rig, CFG, portalState: { get: (key, fallback) => fallback }, toast() {}, getActiveEvent: () => ({ name: 'Sunday', venue: 'Hall', time: '8am' }) });
     tool.readState();
     tool.actions['download-patch-html']();
   } finally {

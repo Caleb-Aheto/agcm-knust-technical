@@ -16,8 +16,8 @@ export function createRigPatch(ctx) {
   let rigEditor = null;
 
   function readState() {
-    selectedServiceChannels = portalState.get('selectedServiceChannels')
-      || ctx.rig.channels.filter(c => c.defaultOn && c.patchable).map(c => c.ch);
+    selectedServiceChannels = portalState.get('selectedServiceChannels',
+      ctx.rig.channels.filter(c => c.defaultOn && c.patchable).map(c => c.ch));
   }
 
   function init() {

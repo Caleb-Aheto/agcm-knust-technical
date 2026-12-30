@@ -1,7 +1,10 @@
 /* =========================================================
    AGCM - KNUST Crew Portal  |  js/portal/modules/soundcheck.js  — tool 4: Soundcheck
-   Pre-service checklist built for the active rig (data/content/checklists.js), its ticks
-   (checkedItems), the All / Remaining / Critical filter (pref) and the readiness progress bar.
+   Pre-service checklist built for the active rig (data/content/checklists.js), its ticks, the All /
+   Remaining / Critical filter (pref) and the readiness progress bar.
+   Ticks belong to a service plan: planChecks { [plan id]: { [item id]: boolean } }. The screen shows the plan
+   open in this tab (ctx.getActiveEvent()) and is redrawn when it opens, when the plan changes and when
+   another tab saves. A plan keeps its ticks until they are reset here.
    ========================================================= */
 import { html, rawHTML } from '../../core.js';
 import { byId, confirmAction } from '../helpers.js';
@@ -10,15 +13,24 @@ const FILTER_BUTTONS = { ALL: 'chk-filter-all', TODO: 'chk-filter-todo', CRITICA
 
 export function createSoundcheck(ctx) {
   const { portalState, toast } = ctx;
-  let checkedItems = {};
+  let planChecks = {};
   let checklistFilter = portalState.getPref('checklistFilter', 'ALL');
 
-  function readState() { checkedItems = portalState.get('checkedItems', {}); }
+  function readState() { planChecks = portalState.get('planChecks', {}); }
+  const checksOf = planId => (Object.hasOwn(planChecks, planId) ? planChecks[planId] : {});
+  function saveChecks(planId, checks) {
+    portalState.set('planChecks', { ...planChecks, [planId]: checks });
+    readState(); // with the ticks another tab saved meanwhile
+    renderChecklist();
+  }
   function readPrefs() { checklistFilter = portalState.getPref('checklistFilter', checklistFilter); }
 
   function renderChecklist() {
     const container = byId('checklist-phases-container');
     if (!container) return;
+    const plan = ctx.getActiveEvent();
+    const checkedItems = checksOf(plan?.id);
+    byId('checklist-plan-name').textContent = plan ? plan.name : '';
     const phases = ctx.content.CHECKLIST_PHASES;
     let total = 0, done = 0;
     phases.forEach(p => p.items.forEach(it => { total++; if (checkedItems[it.id]) done++; }));
@@ -63,13 +75,16 @@ export function createSoundcheck(ctx) {
   }
 
   function askReset() {
-    const n = Object.values(checkedItems).filter(Boolean).length;
-    if (!n) { toast('Nothing to reset: no soundcheck steps are ticked.'); return; }
+    const plan = ctx.getActiveEvent();
+    if (!plan) return;
+    const { id, name } = plan;
+    const n = Object.values(checksOf(id)).filter(Boolean).length;
+    if (!n) { toast('Nothing to reset: no soundcheck steps are ticked for this plan.'); return; }
     confirmAction({
       title: 'Reset the soundcheck checklist?',
-      body: `${n} ticked step${n === 1 ? '' : 's'} will be cleared. This cannot be undone.`,
+      body: `${n} ticked step${n === 1 ? '' : 's'} will be cleared for “${name}”. Other plans keep theirs. This cannot be undone.`,
       label: 'Reset Checks',
-      onConfirm: () => { checkedItems = {}; portalState.set('checkedItems', checkedItems); renderChecklist(); toast('Soundcheck checklist reset'); }
+      onConfirm: () => { saveChecks(id, {}); toast(`Soundcheck checklist reset for ${name}`); }
     });
   }
 
@@ -77,13 +92,17 @@ export function createSoundcheck(ctx) {
     id: 'checklist',
     readState, readPrefs,
     render() { setChecklistFilter(checklistFilter); },
-    exportState: () => ({ checkedItems }),
+    onShow: renderChecklist, onPlanSwitch: renderChecklist,
+    exportState: () => ({ planChecks }),
     actions: {
       'checklist-filter': setChecklistFilter,
       'reset-checklist': askReset
     },
     changeActions: {
-      'toggle-check-item': id => { checkedItems[id] = !checkedItems[id]; portalState.set('checkedItems', checkedItems); renderChecklist(); }
+      'toggle-check-item': (itemId, el) => {
+        const plan = ctx.getActiveEvent();
+        if (plan) saveChecks(plan.id, { ...checksOf(plan.id), [itemId]: el.checked });
+      }
     }
   };
 }

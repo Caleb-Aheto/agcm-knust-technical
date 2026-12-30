@@ -926,7 +926,7 @@ html[data-theme=dark] .re-danger { color: #fda4af; border-color: rgba(253, 164, 
    ========================================================= */
 @media print {
   /* Never print the portal chrome or controls */
-  .portal-rail, .portal-mobile-bar, .portal-toolbar, .save-alert, dialog:not([open]) { display: none !important; }
+  .portal-rail, .portal-mobile-bar, .portal-toolbar, .notice-dock, dialog:not([open]) { display: none !important; }
   .portal-shell { display: block; }
   #portal-workspace-col button, #portal-workspace-col select,
   #portal-workspace-col textarea, #portal-workspace-col input { display: none !important; }
@@ -1058,16 +1058,22 @@ html[data-theme=dark] .legend-broken { color: #fb7185; }
 .more-menu__item:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: -2px; }
 .more-menu__note { margin: 4px 0 0; padding: 10px 12px 6px; border-top: 1px solid var(--hairline); font-size: .75rem; line-height: 1.5; color: var(--text-muted); }
 
-/* Save-failure alert: stays above the bottom edge on every tool until a save works again. */
-.save-alert { position: sticky; bottom: 12px; z-index: 92; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 18px; padding: 12px 16px; background: var(--bg-surface); border: 2px solid currentColor; border-radius: var(--r-group); box-shadow: var(--shadow-float); }
+/* Notices above the bottom edge on every tool: the save-failure alert (until a save works again) and the
+   "also changed in another tab" notice (until dismissed). */
+.notice-dock { position: sticky; bottom: 12px; z-index: 92; }
+.save-alert, .merge-notice__card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 18px; padding: 12px 16px; background: var(--bg-surface); border: 2px solid currentColor; border-radius: var(--r-group); box-shadow: var(--shadow-float); }
+.merge-notice__card { border: 1px solid var(--hairline-strong); }
+#merge-notice:not(:empty) + .save-alert { margin-top: 10px; }
 .save-alert[hidden] { display: none; }
 .save-alert__text { flex: 1 1 16rem; margin: 0; font-size: .85rem; line-height: 1.45; }
 .save-alert button { border: 0; }
-/* The toast rises above the alert instead of covering it. */
-body:has(#save-alert:not([hidden])) #toast.on { transform: translate(-50%, -76px); }
+/* The toast rises above the notices instead of covering them. */
+body:has(#save-alert:not([hidden])) #toast.on, body:has(.merge-notice__card) #toast.on { transform: translate(-50%, -76px); }
+body:has(#save-alert:not([hidden])):has(.merge-notice__card) #toast.on { transform: translate(-50%, -152px); }
 @media (max-width: 1023.98px), (pointer: coarse) {
-  .save-alert button { min-height: 44px; }
-  body:has(#save-alert:not([hidden])) #toast.on { transform: translate(-50%, -156px); }
+  .save-alert button, .merge-notice__card button { min-height: 44px; }
+  body:has(#save-alert:not([hidden])) #toast.on, body:has(.merge-notice__card) #toast.on { transform: translate(-50%, -156px); }
+  body:has(#save-alert:not([hidden])):has(.merge-notice__card) #toast.on { transform: translate(-50%, -312px); }
 }
 
 /* Native <dialog>: the browser handles the top layer, focus trap, inert page and Esc. */

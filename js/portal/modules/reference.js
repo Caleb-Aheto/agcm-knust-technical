@@ -167,7 +167,7 @@ export function createReference(ctx) {
   const commitBPM = el => setBPM(clampBpm(el.value, bpm));
 
   function restoreCalcState() {
-    const saved = portalState.get('calcState', null) || {};
+    const saved = portalState.get('calcState', { ...CALC_DEFAULTS, xover: ctx.rig.pa.dsp.crossoverHz });
     const put = (id, v) => { const el = byId(id); if (el) el.value = v; };
     put('calc-dist', typeof saved.dist === 'number' ? saved.dist : CALC_DEFAULTS.dist);
     put('calc-temp', typeof saved.temp === 'number' ? saved.temp : CALC_DEFAULTS.temp);
