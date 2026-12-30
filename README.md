@@ -7,7 +7,7 @@ Zero build, zero framework: native ES modules, a rig-driven data model, strict C
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Caleb-Aheto/agcm-knust-technical/ci.yml?branch=main&style=flat-square&labelColor=0d1117&label=CI&logo=githubactions&logoColor=white)](https://github.com/Caleb-Aheto/agcm-knust-technical/actions/workflows/ci.yml)
 [![Site](https://img.shields.io/website?url=https%3A%2F%2Fagcm-knust-technical.vercel.app&style=flat-square&labelColor=0d1117&label=site&up_message=online&logo=vercel&logoColor=white)](https://agcm-knust-technical.vercel.app)
-![Version](https://img.shields.io/badge/version-1.17.0-6366f1?style=flat-square&labelColor=0d1117)
+![Version](https://img.shields.io/badge/version-1.17.1-6366f1?style=flat-square&labelColor=0d1117)
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-F7DF1E?style=flat-square&labelColor=0d1117&logo=javascript&logoColor=F7DF1E)
 ![HTML5](https://img.shields.io/badge/HTML5-validated-E34F26?style=flat-square&labelColor=0d1117&logo=html5&logoColor=white)

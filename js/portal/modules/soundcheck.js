@@ -7,7 +7,7 @@
    another tab saves. A plan keeps its ticks until they are reset here.
    ========================================================= */
 import { html, rawHTML } from '../../core.js';
-import { byId, confirmAction } from '../helpers.js';
+import { byId, confirmAction, keepFocus } from '../helpers.js';
 
 const FILTER_BUTTONS = { ALL: 'chk-filter-all', TODO: 'chk-filter-todo', CRITICAL: 'chk-filter-critical' };
 
@@ -37,7 +37,8 @@ export function createSoundcheck(ctx) {
     const pct = total ? Math.round((done / total) * 100) : 0;
     byId('checklist-progress-text').textContent = `${done} / ${total} Steps Completed (${pct}%)`;
     byId('checklist-progress-bar').style.setProperty('--pct', pct + '%');
-    container.innerHTML = html`${phases.map(p => {
+    // Ticking a step under "Remaining" removes it: focus moves to the next one, or to the filter when none is left.
+    keepFocus(container, () => { container.innerHTML = html`${phases.map(p => {
       const items = p.items.filter(it => !(checklistFilter === 'TODO' && checkedItems[it.id]) && !(checklistFilter === 'CRITICAL' && !it.critical));
       return html`
         <div class="dept-card stack-4">
@@ -58,7 +59,7 @@ export function createSoundcheck(ctx) {
           </div>
         </div>
       `;
-    })}`;
+    })}`; }, () => byId(FILTER_BUTTONS[checklistFilter]));
   }
 
   function setChecklistFilter(f) {

@@ -8,7 +8,7 @@
    ========================================================= */
 import { html, rawHTML, copyText, openDialog, closeDialog } from '../../core.js';
 import { LIMITS, clipText } from '../schema.js';
-import { fresh, fillVenueSelect, byId, requireFields, resetFields, confirmAction } from '../helpers.js';
+import { fresh, fillVenueSelect, byId, requireFields, resetFields, confirmAction, keepFocus } from '../helpers.js';
 
 export function createPlanner(ctx) {
   const { portalState, toast } = ctx;
@@ -31,7 +31,13 @@ export function createPlanner(ctx) {
   }
   const planById = id => eventsList.find(e => e.id === id);
 
+  /* Redraw, keeping keyboard focus on the same control (a cue's status, its Remove button, "Next cue"). When that
+     control is gone: the cue that took its place, else the cue that is live, else "Add Cue". */
   function render() {
+    keepFocus(byId('view-planner'), draw, () => document.querySelector('#cue-sheet-body .state-live')
+      || document.querySelector('#view-planner [data-action="open-add-cue-modal"]'));
+  }
+  function draw() {
     const sel = byId('event-selector');
     if (sel) sel.innerHTML = html`${eventsList.map(e => html`<option value="${e.id}" ${e.id === activeEventId ? rawHTML('selected') : ''}>${e.name}</option>`)}`;
     const ev = getActiveEvent();
@@ -122,7 +128,6 @@ export function createPlanner(ctx) {
     setCueStatus(ev, next, 'LIVE NOW');
     saveEvents();
     render();
-    byId('cue-now')?.querySelector('[data-action="advance-cue"]')?.focus();
   }
 
   /* Save the one field that was edited. The other fields on screen may be older than what another tab saved. */
@@ -153,8 +158,6 @@ export function createPlanner(ctx) {
     setCueStatus(ev, cue, states[(states.indexOf(cue.status) + 1) % states.length]);
     saveEvents();
     render();
-    // The cue sheet was redrawn: keep keyboard focus on the same cue's status button.
-    document.querySelector(`#cue-sheet-body [data-action="cycle-cue"][data-arg="${CSS.escape(cueId)}"]`)?.focus();
   }
 
   function askRemoveCue(cueId) {
@@ -177,9 +180,6 @@ export function createPlanner(ctx) {
     saveEvents();
     render();
     if (planById(planId)?.cues.some(c => c.id === cueId)) { toast(`Kept “${cue.seg}”: it was just edited in another tab.`); return; }
-    // The row is gone: keep keyboard focus in the cue sheet, on the cue that took its place.
-    const rows = document.querySelectorAll('#cue-sheet-body [data-action="remove-cue"]');
-    (rows[Math.min(idx, rows.length - 1)] || document.querySelector('[data-action="open-add-cue-modal"]'))?.focus();
     toast('Removed cue: ' + cue.seg);
   }
 

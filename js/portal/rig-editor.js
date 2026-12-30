@@ -139,8 +139,8 @@ export function createRigEditor(host) {
 
   // ── Markup: shared bits ──
   const field = (label, control, cls = '') => html`<label class="re-field ${cls}"><span class="re-label">${label}</span>${control}</label>`;
-  const textInput = (fk, value, attrs = {}) => html`<input type="text" class="dept-input" data-fk="${fk}" value="${value ?? ''}" maxlength="${attrs.max || Ed.TEXT_MAX}"${attrs.placeholder ? html` placeholder="${attrs.placeholder}"` : ''} />`;
-  const numInput = (fk, value, min, max) => html`<input type="number" inputmode="numeric" class="dept-input" data-fk="${fk}" value="${value}" min="${min}" max="${max}" step="1" />`;
+  const textInput = (fk, value, attrs = {}) => html`<input type="text" class="dept-input" data-fk="${fk}" value="${value ?? ''}" maxlength="${attrs.max || Ed.TEXT_MAX}"${attrs.placeholder ? html` placeholder="${attrs.placeholder}"` : ''}${attrs.label ? html` aria-label="${attrs.label}"` : ''} />`;
+  const numInput = (fk, value, min, max, label = '') => html`<input type="number" inputmode="numeric" class="dept-input" data-fk="${fk}" value="${value}" min="${min}" max="${max}" step="1"${label ? html` aria-label="${label}"` : ''} />`;
   const check = (fk, on, label) => html`<label class="re-check"><input type="checkbox" data-fk="${fk}"${on ? html` checked` : ''} /><span>${label}</span></label>`;
   const chip = (fk, on, label, extra = '') => html`<button type="button" class="re-chip${on ? ' is-on' : ''}${extra ? ' ' + extra : ''}" data-fk="${fk}" aria-pressed="${on ? 'true' : 'false'}">${label}</button>`;
   const btn = (re, label, cls = 'btn-subtle', arg = '') => html`<button type="button" class="seg-btn ${cls}" data-re="${re}" data-arg="${arg}">${label}</button>`;
@@ -255,7 +255,7 @@ export function createRigEditor(host) {
     const confirming = ui.confirmRemove === c.id;
     return html`
       <details class="re-ch" data-ch="${c.id}"${open ? html` open` : ''}>
-        <summary class="re-ch__sum">
+        <summary class="re-ch__sum" data-fk="card.${c.id}">
           <span class="re-ch__num tabular">Ch ${pad2(c.ch)}</span>
           ${c.tape ? html`<span class="re-tape re-tape--${c.tape}" title="${c.tape} tape"></span>` : ''}
           <span class="re-ch__name">${d.name || c.name}${c.shortLabel ? html` <span class="text-mut">(${c.shortLabel})</span>` : ''}</span>
@@ -317,13 +317,14 @@ export function createRigEditor(host) {
             <tbody>${p.buses.map(b => {
               const d = rig.buses.find(x => x.id === b.id) || {};
               const o = outByBus.get(b.id);
+              const bus = `${p.console.busPrefix} ${b.mix}`;
               return html`<tr>
-                <td class="re-td-num">${numInput(`bus.${b.id}.mix`, b.mix, 1, 256)}</td>
-                <td>${textInput(`bus.${b.id}.name`, b.name)}</td>
-                <td>${textInput(`bus.${b.id}.note`, b.note, { max: 200 })}</td>
-                <td><select class="dept-input" data-fk="bus.${b.id}.output" aria-label="Stagebox output for ${p.console.busPrefix} ${b.mix}"><option value="">Not routed</option>${p.stagebox.outputPorts.map(l => html`<option value="${l}"${o && o.port === l ? html` selected` : ''}>Out ${l}${deadOut.has(l) ? ' (dead)' : ''}</option>`)}</select></td>
+                <td class="re-td-num">${numInput(`bus.${b.id}.mix`, b.mix, 1, 256, `${bus}: number`)}</td>
+                <td>${textInput(`bus.${b.id}.name`, b.name, { label: `${bus}: name` })}</td>
+                <td>${textInput(`bus.${b.id}.note`, b.note, { max: 200, label: `${bus}: note` })}</td>
+                <td><select class="dept-input" data-fk="bus.${b.id}.output" aria-label="Stagebox output for ${bus}"><option value="">Not routed</option>${p.stagebox.outputPorts.map(l => html`<option value="${l}"${o && o.port === l ? html` selected` : ''}>Out ${l}${deadOut.has(l) ? ' (dead)' : ''}</option>`)}</select></td>
                 <td><div class="cluster-tight">${check(`bus.${b.id}.faulty`, d.faulty, 'Faulty')}<span class="tag-xs ${d.status === 'ACTIVE' ? 'chip-ok' : 'chip-warn'}">${d.status}</span></div></td>
-                <td>${removeBtn('bus-remove', b.id, `${p.console.busPrefix} ${b.mix}`)}</td>
+                <td>${removeBtn('bus-remove', b.id, bus)}</td>
               </tr>`;
             })}</tbody>
           </table></div>
@@ -339,9 +340,9 @@ export function createRigEditor(host) {
               const d = rig.outputs.find(x => x.id === o.id) || {};
               return html`<tr>
                 <td class="caption-bold">${o.port}${d.dead ? html` <span class="tag-xs chip-warn">dead</span>` : ''}</td>
-                <td>${textInput(`out.${o.id}.name`, o.name)}</td>
-                <td>${textInput(`out.${o.id}.role`, o.role)}</td>
-                <td>${o.bus ? html`<span class="caption-strong">${d.busLabel || o.bus}</span>` : textInput(`out.${o.id}.consoleOut`, o.consoleOut, { placeholder: 'e.g. Aux / Event Dependent' })}</td>
+                <td>${textInput(`out.${o.id}.name`, o.name, { label: `Output ${o.port}: name` })}</td>
+                <td>${textInput(`out.${o.id}.role`, o.role, { label: `Output ${o.port}: role` })}</td>
+                <td>${o.bus ? html`<span class="caption-strong">${d.busLabel || o.bus}</span>` : textInput(`out.${o.id}.consoleOut`, o.consoleOut, { placeholder: 'e.g. Aux / Event Dependent', label: `Output ${o.port}: source` })}</td>
                 <td>${removeBtn('out-remove', o.id, `output ${o.port}`)}</td>
               </tr>`;
             })}</tbody>
@@ -370,7 +371,7 @@ export function createRigEditor(host) {
         <div class="row-between-sm"><p class="caption text-sec">Roles new service plans start with. Each role keeps a fixed id that plan crew assignments use.</p>${btn('crew-add', 'Add role', 'btn-solid')}</div>
         <div class="table-frame"><table class="data-table re-table">
           <thead><tr><th>Role</th><th>Default person / note</th><th><span class="sr-only">Actions</span></th></tr></thead>
-          <tbody>${p.crewRoles.map(r => html`<tr><td>${textInput(`crew.${r.id}.role`, r.role)}</td><td>${textInput(`crew.${r.id}.person`, r.person)}</td><td>${removeBtn('crew-remove', r.id, r.role)}</td></tr>`)}</tbody>
+          <tbody>${p.crewRoles.map(r => html`<tr><td>${textInput(`crew.${r.id}.role`, r.role, { label: `Role name: ${r.role}` })}</td><td>${textInput(`crew.${r.id}.person`, r.person, { label: `${r.role}: default person or note` })}</td><td>${removeBtn('crew-remove', r.id, r.role)}</td></tr>`)}</tbody>
         </table></div>
       </div>`;
   }
@@ -407,13 +408,14 @@ export function createRigEditor(host) {
             <p class="caption text-sec">Changes save as you go and redraw the whole portal from the edited rig.</p>
           </div>
         </div>
-        <div class="cluster re-tabs" role="tablist" aria-label="Rig editor sections">${TABS.map(([id, label]) => html`<button type="button" role="tab" id="re-tab-${id}" aria-selected="${ui.tab === id ? 'true' : 'false'}" aria-controls="re-panel" class="seg-btn ${ui.tab === id ? 'is-on' : 'btn-subtle'}" data-re="tab" data-arg="${id}">${label}</button>`)}</div>
+        <div class="cluster re-tabs" role="tablist" aria-label="Rig editor sections">${TABS.map(([id, label]) => html`<button type="button" role="tab" id="re-tab-${id}" aria-selected="${ui.tab === id ? 'true' : 'false'}" tabindex="${ui.tab === id ? '0' : '-1'}" aria-controls="re-panel" class="seg-btn ${ui.tab === id ? 'is-on' : 'btn-subtle'}" data-re="tab" data-arg="${id}">${label}</button>`)}</div>
         <div id="re-panel" role="tabpanel" aria-labelledby="re-tab-${ui.tab}">${body}</div>
         ${rig.warnings.length ? html`<details class="re-notes"><summary class="caption-strong">Rig notes (${rig.warnings.length}) — saved, but worth checking</summary><ul class="caption text-sec">${rig.warnings.slice(0, 40).map(w => html`<li>${w}</li>`)}</ul></details>` : ''}
       </div>`;
   }
 
   // ── Render (keeps focus on the same control across redraws) ──
+  const OPENED_BY = { 'ch-remove-cancel': 'ch-remove', 'delete-cancel': 'delete', 'rename-cancel': 'rename' };
   function render() {
     if (!root) return;
     const rig = getRig();
@@ -421,19 +423,31 @@ export function createRigEditor(host) {
     if (!p) return;
     const focused = root.contains(document.activeElement) ? document.activeElement : null;
     const fk = focused && (focused.getAttribute('data-fk') || (focused.getAttribute('data-re') ? `re:${focused.getAttribute('data-re')}:${focused.getAttribute('data-arg') || ''}` : focused.id ? `#${focused.id}` : null));
+    // Where the control sat, in case the redraw removes it: its place among the same buttons, and its channel card.
+    const re = focused ? focused.getAttribute('data-re') : null;
+    const sameButtons = () => (re ? [...root.querySelectorAll(`[data-re="${CSS.escape(re)}"]`)] : []);
+    const at = sameButtons().indexOf(focused);
+    const cardAt = focused ? [...root.querySelectorAll('.re-ch')].indexOf(focused.closest('.re-ch')) : -1;
     root.innerHTML = String(html`${barHTML(rig)}${readOnly() ? '' : editorHTML(p, rig)}`);
     let el = null;
     if (fk) {
-      if (fk.startsWith('re:')) { const [, re, arg] = fk.split(':'); el = root.querySelector(`[data-re="${CSS.escape(re)}"][data-arg="${CSS.escape(arg)}"]`); }
+      if (fk.startsWith('re:')) { const arg = fk.split(':')[2]; el = root.querySelector(`[data-re="${CSS.escape(re)}"][data-arg="${CSS.escape(arg)}"]`); }
       else if (fk.startsWith('#')) el = document.getElementById(fk.slice(1));
       else el = root.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
     }
-    // The clicked control is gone (it opened a rename form or a confirmation): focus what replaced it.
-    if (!el && fk) {
+    // The clicked control is gone. It opened a form or confirmation: focus what replaced it. It closed one: back to
+    // the button that opened it. It removed a row: the next row (or channel). Otherwise the open tab, or the rig list.
+    if (!el && focused) {
       if (ui.renaming) { el = document.getElementById('rig-rename-input'); if (el) el.select(); }
       else if (ui.confirmDelete) el = root.querySelector('[data-re="delete-cancel"]');
       else if (ui.confirmRemove) el = root.querySelector(`[data-re="ch-remove-cancel"][data-arg="${CSS.escape(ui.confirmRemove)}"]`);
-      else el = document.getElementById('rig-select');
+      else {
+        const opener = OPENED_BY[re] || (focused.closest('[data-re-form="rename"]') ? 'rename' : null);
+        const next = sameButtons(), cards = root.querySelectorAll('.re-ch__sum');
+        if (opener) el = root.querySelector(`[data-re="${opener}"]${re === 'ch-remove-cancel' ? `[data-arg="${CSS.escape(focused.getAttribute('data-arg'))}"]` : ''}`);
+        el = el || next[Math.min(at, next.length - 1)] || (cardAt >= 0 && cards[Math.min(cardAt, cards.length - 1)])
+          || root.querySelector('.re-tabs [aria-selected="true"]') || document.getElementById('rig-select');
+      }
     }
     if (el) el.focus({ preventScroll: true });
   }
@@ -576,6 +590,19 @@ export function createRigEditor(host) {
       if (a && root.contains(a)) { onAction(a.getAttribute('data-re'), a.getAttribute('data-arg') || ''); return; }
       const c = e.target.closest('button[data-fk]');
       if (c && root.contains(c)) onChip(c.getAttribute('data-fk'));
+    });
+    /* Section tabs = WAI-ARIA tabs with automatic activation (like the Reference sub-tabs): Left / Right wrap
+       around, Home and End jump, and only the open tab is a Tab stop. */
+    root.addEventListener('keydown', e => {
+      const tab = e.target.closest('.re-tabs [role="tab"]');
+      if (!tab || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const i = TABS.findIndex(([id]) => id === tab.getAttribute('data-arg')), n = TABS.length;
+      const j = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (j === undefined) return;
+      e.preventDefault();
+      const id = TABS[j][0];
+      onAction('tab', id);
+      document.getElementById(`re-tab-${id}`)?.focus();
     });
     root.addEventListener('submit', e => {
       const f = e.target.closest('[data-re-form="rename"]');
