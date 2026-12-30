@@ -8,7 +8,8 @@
    data/hardware.js compatibility layer, and zero unresolved placeholders / zero hard-coded rig
    numbers in every content module, for the default rig and for an edited one; custom rigs that drop or
    rename default channels/buses (clean fallbacks, no warning floods); and the pure rig-editor operations
-   (js/rig/editor.js) keeping presets valid and cross-references consistent.
+   (js/rig/editor.js) keeping presets valid and cross-references consistent; and the downloaded patch
+   sheet naming the rig's own stagebox.
    ========================================================= */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,6 +19,7 @@ import { deriveRig, channelById, isPatchable } from '../js/rig/derive.js';
 import { resolveTokens, resolveDeep, resolveTemplate, reportTokenIssues, findUnresolved, formatRanges, TOKEN_FALLBACK } from '../js/rig/tokens.js';
 import * as Ed from '../js/rig/editor.js';
 import { savedPresetProblems } from '../js/rig/presets.js';
+import { createRigPatch } from '../js/portal/modules/rig-patch.js';
 import * as HW from '../data/hardware.js';
 import * as checklists from '../data/content/checklists.js';
 import * as strategies from '../data/content/strategies.js';
@@ -580,4 +582,36 @@ test('editor: ids and template keys are unique and never reused', () => {
   assert.equal(Ed.slugify('  Lead Vocal 2! '), 'lead-vocal-2');
   assert.equal(Ed.uniqueId('kick-in', new Set(['kick-in', 'kick-in-2'])), 'kick-in-3');
   assert.deepEqual(Ed.parseNumberList('1, 3-5, 3', 1, 32), [1, 3, 4, 5]);
+});
+
+// ───────────────────────── Downloaded patch sheet ─────────────────────────
+
+/* Run the real "Download Patch Sheet" action with a minimal page double and return the file's HTML. */
+async function patchSheetFor(rig, snakeBrand) {
+  let blob = null;
+  const real = { document: globalThis.document, create: URL.createObjectURL, revoke: URL.revokeObjectURL, setTimeout: globalThis.setTimeout };
+  globalThis.document = { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } };
+  URL.createObjectURL = b => { blob = b; return 'blob:test'; };
+  URL.revokeObjectURL = () => {};
+  globalThis.setTimeout = () => 0;
+  try {
+    const CFG = { departmentName: 'AGCM', snakeBrand, inputRange: '1–32', channelRange: '1–32', outputRange: 'A–H', busRange: 'MIX 1–8' };
+    const tool = createRigPatch({ rig, CFG, portalState: { get: () => undefined }, toast() {}, getActiveEvent: () => ({ name: 'Sunday', venue: 'Hall', time: '8am' }) });
+    tool.readState();
+    tool.actions['download-patch-html']();
+  } finally {
+    globalThis.document = real.document; URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke; globalThis.setTimeout = real.setTimeout;
+  }
+  return blob.text();
+}
+
+test('patch sheet download names the rig\'s own stagebox, escaped, with a fallback', async () => {
+  const custom = deriveRig(edit(p => { p.id = 'custom-rig'; p.builtIn = false; p.stagebox.brand = 'StageRack'; }));
+  const sheet = await patchSheetFor(custom, custom.stagebox.brand);
+  assert.match(sheet, /<th>StageRack Output<\/th>/);
+  assert.doesNotMatch(sheet, /AudioLink/);
+  assert.match(await patchSheetFor(R, R.stagebox.brand), /<th>AudioLink Output<\/th>/);
+  const hostile = await patchSheetFor(R, '<b>R&D</b>');
+  assert.match(hostile, /<th>&lt;b&gt;R&amp;D&lt;\/b&gt; Output<\/th>/);
+  assert.match(await patchSheetFor(R, ''), /<th>Stagebox Output<\/th>/);
 });

@@ -6,7 +6,7 @@
    • Mixing & Mastering (#rec-mastering): master-bus loudness simulator and presets (masteringState).
    ========================================================= */
 import { html, rawHTML } from '../../core.js';
-import { byId } from '../helpers.js';
+import { byId, confirmAction } from '../helpers.js';
 
 const MASTER_PRESETS = {
   streaming: { drive: 4.2, comp: 2.0, width: 112, ceil: -1.0 },
@@ -132,6 +132,17 @@ export function createRecordingMastering(ctx) {
     })}`;
   }
 
+  function askResetRecordingChecklist() {
+    const n = Object.values(recCheckedItems).filter(Boolean).length;
+    if (!n) { toast('Nothing to reset: no recording steps are ticked.'); return; }
+    confirmAction({
+      title: 'Reset the recording checklist?',
+      body: `${n} ticked step${n === 1 ? '' : 's'} will be cleared. This cannot be undone.`,
+      label: 'Reset Recording Checks',
+      onConfirm: () => { recCheckedItems = {}; portalState.set('recCheckedItems', recCheckedItems); renderRecordingChecklist(); toast('Recording & Editing checklist reset'); }
+    });
+  }
+
   // ── Mastering: master-bus loudness simulator ──
   const masterEls = () => ({ drive: byId('slider-mast-drive'), comp: byId('slider-mast-comp'), width: byId('slider-mast-width'), ceil: byId('slider-mast-ceiling') });
 
@@ -204,7 +215,7 @@ export function createRecordingMastering(ctx) {
     exportState: () => ({ recCheckedItems }),
     actions: {
       'audition-preset': renderAuditionRackPreset,
-      'reset-rec-checklist': () => { recCheckedItems = {}; portalState.set('recCheckedItems', recCheckedItems); renderRecordingChecklist(); toast('Recording & Editing checklist reset'); },
+      'reset-rec-checklist': askResetRecordingChecklist,
       'mastering-preset': applyMasteringPreset
     },
     inputActions: {

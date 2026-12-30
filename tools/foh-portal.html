@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- AGCM-KNUST v1.15.0 • 2026-12-11 -->
+<!-- AGCM-KNUST v1.16.1 • 2026-12-30 -->
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
@@ -190,7 +190,7 @@
           <div class="span-7 stack-4 dept-card">
             <div class="row-between">
               <h3 class="card-title text-main">Crew Roster &amp; Responsibilities</h3>
-              <span class="caption text-mut">Auto-saved per event</span>
+              <span id="planner-save-label" class="caption text-mut">Auto-saved per event</span>
             </div>
             <div id="crew-roster-grid" class="grid-sm-halves"></div>
           </div>
@@ -550,7 +550,7 @@
               <h3 class="blueprint-title text-main">Live Multitrack Stem Capture</h3>
             </div>
             <p class="blueprint-horiz-body">
-              Tap all active console channels <strong>Pre-EQ / Pre-Fader</strong> over USB 2.0 with <strong>-18 dBFS average RMS</strong> and at least <strong>6–12 dB peak headroom</strong> so drum transients never clip at 0.00 dBFS. Verify Ch 13 (LV) and Ch 17 (BV 4) show distinct waveforms during line check, engage <strong>Record Lock</strong>, and press <strong>M</strong> to drop live markers at Prayer, Worship, Choir, and Sermon start.
+              Tap all active console channels <strong>Pre-EQ / Pre-Fader</strong> over USB 2.0 with <strong>-18 dBFS average RMS</strong> and at least <strong>6–12 dB peak headroom</strong> so drum transients never clip at 0.00 dBFS. Verify <span data-cfg-tpl="Ch {ch:lead-vocal} (LV) and Ch {ch:bv4} (BV 4)">the lead and backing vocal channels</span> show distinct waveforms during line check, engage <strong>Record Lock</strong>, and press <strong>M</strong> to drop live markers at Prayer, Worship, Choir, and Sermon start.
             </p>
           </div>
 
@@ -1049,7 +1049,7 @@
             <div class="dept-subtle-box row-lg tabular">
               <div class="bpm-field">
                 <label class="field-label text-mut">Song BPM</label>
-                <input id="calc-bpm" type="number" min="40" max="220" data-input-action="update-bpm-calc" class="dept-input input-block emph" />
+                <input id="calc-bpm" type="number" min="40" max="220" data-input-action="update-bpm-calc" data-change-action="commit-bpm" class="dept-input input-block emph" />
               </div>
               <div class="grow">
                 <input id="slider-bpm" type="range" min="50" max="180" value="76" data-input-action="update-bpm-calc" />
@@ -1133,7 +1133,7 @@
               <div class="label-caps tone-blue">Console Soft-Swap (5 Seconds)</div>
               <h4 class="item-title text-main" data-cfg-tpl="Swap {consoleShort} Digital Input Sources">Swap Console Digital Input Sources</h4>
               <p class="body-sm text-sec">
-                <span data-cfg-html="true" data-cfg-tpl="Open <strong>HOME → Input → Digital Patching</strong> on the Console. Route <strong>Channel 17 (Lead Vocal)</strong> to read the swapped BV Port, and route that BV channel to <strong>Port 17</strong>.">Open HOME → Input → Digital Patching on the Console. Route Channel 17 (Lead Vocal) to read the swapped BV Port, and route that BV channel to Port 17.</span>
+                <span data-cfg-html="true" data-cfg-tpl="Open <strong>HOME → Input → Digital Patching</strong> on the Console. Route <strong>Channel {ch:lead-vocal} (Lead Vocal)</strong> to read the swapped BV Port, and route that BV channel to <strong>Port {port:lead-vocal}</strong>.">Open HOME → Input → Digital Patching on the Console. Route the Lead Vocal channel to read the swapped BV Port, and route that BV channel to the Lead Vocal port.</span>
               </p>
             </div>
             <div class="dept-subtle-box stack-2">
@@ -1196,6 +1196,12 @@
       </section>
 
     </div>
+  </div>
+
+  <!-- Shown on every tool while saving fails (showSaveStatus in js/portal/main.js); last in <main> so it sticks to the bottom of the screen -->
+  <div id="save-alert" class="save-alert tone-danger" role="alert" hidden>
+    <p class="save-alert__text"><strong>Not saved.</strong> <span class="text-main">Browser storage is full or blocked, so your edits last only until this tab closes. Copy a backup now.</span></p>
+    <button type="button" data-action="export-json" class="modal-btn btn-solid">Backup JSON</button>
   </div>
 </main>
 
@@ -1276,6 +1282,21 @@
       <div class="actions-end inset-top">
         <button type="button" data-action="close-delete-event-modal" class="modal-btn btn-subtle" autofocus>Cancel</button>
         <button type="button" data-action="confirm-delete-event" class="modal-btn btn-danger-solid">Delete Plan</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- One confirmation for every other removal: filled by confirmAction() in js/portal/helpers.js -->
+  <dialog id="modal-confirm" class="portal-modal" aria-labelledby="modal-confirm-title" aria-describedby="modal-confirm-text">
+    <div class="dept-card modal-panel">
+      <div class="row-between">
+        <h3 id="modal-confirm-title" class="card-title text-main">Are you sure?</h3>
+        <button type="button" data-action="cancel-confirm" class="modal-x text-mut portal-modal-close" aria-label="Close dialog"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-x"/></svg></button>
+      </div>
+      <p id="modal-confirm-text" class="caption-relaxed text-sec"></p>
+      <div class="actions-end inset-top">
+        <button type="button" id="modal-confirm-cancel" data-action="cancel-confirm" class="modal-btn btn-subtle" autofocus>Cancel</button>
+        <button type="button" id="modal-confirm-ok" data-action="accept-confirm" class="modal-btn btn-danger-solid">Remove</button>
       </div>
     </div>
   </dialog>

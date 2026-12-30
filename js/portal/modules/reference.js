@@ -10,7 +10,7 @@
    ========================================================= */
 import { html, applyStyleVars, openDialog, closeDialog } from '../../core.js';
 import { LIMITS, STRATEGY_CATS, clipText } from '../schema.js';
-import { byId, requireFields, resetFields } from '../helpers.js';
+import { byId, requireFields, resetFields, typedBpm, clampBpm } from '../helpers.js';
 
 const CALC_DEFAULTS = { dist: 3.2, temp: 28, bpm: 76 };
 
@@ -20,6 +20,7 @@ export function createReference(ctx) {
   let matrixFilter = portalState.getPref('matrixFilter', 'ALL');
   let activeBeforeAfterKey = portalState.getPref('beforeAfterKey', 'lv');
   let tapTimes = [];
+  let bpm = CALC_DEFAULTS.bpm; // the tempo in use: the field itself may be empty or half typed
 
   function readState() { customStrategies = portalState.get('customStrategies', []); }
   function readPrefs() {
@@ -122,7 +123,7 @@ export function createReference(ctx) {
       dist: calcNum('calc-dist', CALC_DEFAULTS.dist),
       temp: calcNum('calc-temp', CALC_DEFAULTS.temp),
       xover: calcNum('calc-xover', ctx.rig.pa.dsp.crossoverHz),
-      bpm: calcNum('calc-bpm', CALC_DEFAULTS.bpm)
+      bpm
     };
     portalState.set('calcState', JSON.parse(JSON.stringify(state))); // NaN → null, as in a backup
   }
@@ -144,9 +145,10 @@ export function createReference(ctx) {
     if (persist) saveCalcState();
   }
 
-  function updateBPMCalc(val, persist = true) {
-    const bpm = Math.max(40, Math.min(220, parseFloat(val) || CALC_DEFAULTS.bpm));
-    byId('calc-bpm').value = bpm;
+  /* Use a tempo (already in range). The number field is rewritten unless the crew is typing in it. */
+  function setBPM(val, { persist = true, typing = false } = {}) {
+    bpm = val;
+    if (!typing) byId('calc-bpm').value = bpm;
     byId('slider-bpm').value = bpm;
     const q = 60000 / bpm;
     byId('bpm-quarter').textContent = Math.round(q) + ' ms';
@@ -156,6 +158,13 @@ export function createReference(ctx) {
     byId('bpm-decay').textContent = ((q * 2) / 1000).toFixed(2) + ' s';
     if (persist) saveCalcState();
   }
+  function onBPMInput(el) {
+    if (el.id !== 'calc-bpm') { setBPM(clampBpm(el.value, bpm)); return; } // the slider
+    const typed = typedBpm(el.value);
+    if (typed !== null) setBPM(typed, { typing: true });
+  }
+  // Leaving the field (or Enter): clamp what was typed; an empty field goes back to the tempo in use.
+  const commitBPM = el => setBPM(clampBpm(el.value, bpm));
 
   function restoreCalcState() {
     const saved = portalState.get('calcState', null) || {};
@@ -164,7 +173,7 @@ export function createReference(ctx) {
     put('calc-temp', typeof saved.temp === 'number' ? saved.temp : CALC_DEFAULTS.temp);
     put('calc-xover', typeof saved.xover === 'number' ? saved.xover : ctx.rig.pa.dsp.crossoverHz);
     updateAcousticCalc(false);
-    updateBPMCalc(typeof saved.bpm === 'number' ? saved.bpm : CALC_DEFAULTS.bpm, false);
+    setBPM(clampBpm(saved.bpm, CALC_DEFAULTS.bpm), { persist: false });
   }
 
   // A pause longer than TAP_RESET_MS starts a new count, so a tempo change is never averaged with the old one.
@@ -177,8 +186,8 @@ export function createReference(ctx) {
     if (tapTimes.length < 2) return;
     let sum = 0;
     for (let i = 1; i < tapTimes.length; i++) sum += (tapTimes[i] - tapTimes[i - 1]);
-    const bpm = Math.round(60000 / (sum / (tapTimes.length - 1)));
-    if (bpm >= 45 && bpm <= 210) updateBPMCalc(bpm);
+    const tapped = Math.round(60000 / (sum / (tapTimes.length - 1)));
+    if (tapped >= 45 && tapped <= 210) setBPM(tapped);
   }
 
   // Quick distance buttons, from the active rig's venues.
@@ -244,9 +253,10 @@ export function createReference(ctx) {
     inputActions: {
       'render-forensic-table': renderForensicTable,
       'update-acoustic-calc': () => updateAcousticCalc(),
-      'update-bpm-calc': (arg, el) => updateBPMCalc(el.value)
+      'update-bpm-calc': (arg, el) => onBPMInput(el)
     },
     changeActions: {
+      'commit-bpm': (arg, el) => commitBPM(el),
       'render-forensic-table': renderForensicTable,
       'render-strategies': renderStrategies
     }
