@@ -2,6 +2,19 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
 
+## [Unreleased] — Home Page Polish & New Logo (PR 5) — v1.18.0
+
+- **New logo:** a simplified "patched ring" (broken ring, waveform, a plug at each end) replaces the crest image, whose lettering was about 2px tall in the header. It is inline SVG, transparent, and coloured for Light, Dark and Booth. It is now part of the Home link, so the click-to-enlarge dialog is gone from all three pages, with its script and styles.
+- **New icon files:** `favicon-v2.svg` / `.png` (heavier strokes for 16–32px tabs), `icon-192-v2`, `icon-512-v2`, `icon-maskable-512-v2` and the social card `og-image-v2.png`. The old logos, favicon and icons are deleted. `og-image.png` stays for one release, for links already shared.
+- **Hero:** the signal-path card (stagebox, console and output details) is replaced by "How we serve": in the room, beyond the hall, across campus. It has no hardware names or counts, and works without JavaScript. The level meter stays as decoration. "Venues we serve" still comes from the department rig.
+- **Leadership & Contact:** shows the Technical Head and Vice Technical Head, as two cards.
+- **Scroll reveal:** items fade in once as they enter the window, replacing the scroll-scrubbed effect. Nothing is hidden without JavaScript, if a script fails, under reduced motion, or on a link straight to a section.
+- **Header:** slightly more solid after scrolling, with a 2px reading-progress line under it (browsers with scroll timelines, not under reduced motion).
+- **Polish:** a larger Dunamis Pod card, slightly tighter sections with more room around Leadership, and colour hover states on the brand and footer links. In-page links on phones now clear the taller header.
+- **Crew Portal:** the sidebar heading reads "Workspace Tools", without the count.
+- **Tests:** the home page is also scanned in Booth. New tests cover the hero and leadership content, the logo link, the reveal with motion on (scrolling, jumping to the end, deep links), a blocked `home.js`, and the sidebar heading.
+- **Release:** `APP_VERSION` `1.18.0`, service worker `agcm-v1.18.0`. `PRECACHE` drops the five logo files and lists the new favicon and icons. No module was added or removed, so the `modulepreload` lists are unchanged.
+
 ## [Unreleased] — CI Guardrails (PR 3) — no version change
 
 - **Browser tests in CI:** a new `browser` job runs 33 Playwright tests in Chromium beside the existing checks. They cover the home page and the fixes from PR 1A, 1B and 2: recording-guide channels, the full-storage alert and its backup, tempo typing, the confirm dialog, two open tabs, soundcheck ticks per plan, Rig Editor tab keys, slider focus and focus after a redraw. Any console error, page error, CSP violation, failed request or third-party request on load fails the test.

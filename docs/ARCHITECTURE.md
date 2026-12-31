@@ -58,7 +58,7 @@ The **AGCM - KNUST Technical Department Portal** is designed as an offline-first
 ## 4. Offline Shell, Themes & Print (Phase 2 Batch A)
 
 ### Service worker (`/sw.js`, scope `/`)
-- **Precache on install** (`PRECACHE` list, fetched with `cache: 'reload'`): every active page including `/` and `/index.html`, both stylesheets, every ES module each active page imports (checked by `scripts/check-release.mjs`), `js/theme-init.js`, the manifest, the Inter font, logos and icons. If any entry fails, the new worker does not install and the previous one keeps working.
+- **Precache on install** (`PRECACHE` list, fetched with `cache: 'reload'`): every active page including `/` and `/index.html`, both stylesheets, every ES module each active page imports (checked by `scripts/check-release.mjs`), `js/theme-init.js`, the manifest, the Inter font, the favicon and icons. If any entry fails, the new worker does not install and the previous one keeps working.
 - **Network first** for pages, CSS, JS and data (navigation timeout 3.5 s, others 3 s). Successful responses refresh the cache; a timeout, network error or 5xx falls back to the saved copy. `/` and `/index.html` satisfy each other offline. Unknown pages offline get a small "You're offline" page linking to the portal.
 - **Slow-network ("lie-fi") guard:** after a timeout or network error, the worker answers from the saved copy at once for 30 s (`DEGRADED_WINDOW_MS`) instead of making every file wait for its own timeout behind stalled connections. The network request still runs in the background and refreshes the cache. A fast success ends the window.
 - **Cache first** for `/assets/*` (served `immutable` by `vercel.json`).
@@ -97,6 +97,16 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 - `/assets/*` is `immutable`: a changed sprite must ship under a new filename (`ui-v2.svg`), with `ICON_SPRITE` in `js/core.js`, the HTML pages and `PRECACHE` updated and `VERSION` bumped.
 - `icon(name)` (in `js/core.js`) returns trusted markup through `rawHTML()` and only accepts `[a-z0-9-]` names. It is never used in the downloaded standalone patch sheet, which has to work without the site.
 
+### Department mark (v1.18.0)
+- The header and footer mark is inline SVG (`LOGO_MARK` in `js/layout.js`), coloured by `--logo-ink` and `--logo-gold` in `css/styles.css` for Light, Dark and Booth. It is `aria-hidden` and sits inside the Home link, so a screen reader hears only the department name. There is no preview dialog.
+- `assets/favicon-v2.svg` is a separate, heavier cut for 16–32px browser tabs, on an indigo tile; `favicon-v2.png` is its fallback. The install icons (`icon-192-v2`, `icon-512-v2`, `icon-maskable-512-v2`) are the mark on a solid tile, because iOS fills transparency with black. The maskable one stays inside the 80% safe circle.
+- `assets/og-image-v2.png` is the social card. The previous `og-image.png` is kept for one release because links already shared may still point at it.
+
+### Home page motion (v1.18.0)
+- **Reveal:** items marked `data-reveal` fade in once. The markup is visible; `attachReveal()` in `js/core.js` runs after `load` and hides only items below the window (or, on a deep link, below where the jump lands). The observer has threshold 0 and treats everything above the window as seen, so nothing can stay hidden. No JavaScript, a failed module or reduced motion: nothing is ever hidden. Add new reveals with `data-reveal`; never write `.rv` in markup.
+- **Header:** `.topnav--progress` draws the 2px reading progress as a pseudo-element just below the header, driven by `animation-timeline: scroll()`. It sits in the header's own layer (z-index 100): below the skip link, the toast and every `<dialog>`, and clear of the focus rings inside the header. When the header hides, it stays at the top edge of the window. `.is-scrolled` firms up the header background after 8px.
+- The browser tests run with reduced motion by default; `tests/e2e/home.spec.mjs` turns motion on for the reveal tests.
+
 ### Portal module tabs
 - The desktop rail is a WAI-ARIA tablist (`aria-orientation="vertical"`), with automatic activation: ↑/↓ and ←/→ move and switch, Home/End jump to the ends, and roving `tabindex` makes Tab enter on the selected module. The 7 `<section>`s are `role="tabpanel"` labelled by their tab (since v1.15.0; there were 10 before).
 - The merged tools (Recording & Mastering, Reference) have a "Jump to" bar rendered from the module's `sections` in `data/modules.js`; a jump scrolls to the section and writes its id to the hash (`#ref-masking`), so the link can be shared.
@@ -116,9 +126,9 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 js/theme-init.js        classic, synchronous, in <head>: theme before first paint (only classic script)
 js/version.js           APP_VERSION (sw.js VERSION must be 'agcm-v' + APP_VERSION)
 js/core.js              $, store, html/rawHTML/escapeHTML, icon, downloadBlob, toast, attachReveal
-js/layout.js            header + footer template, NAV_LINKS, active link
-js/site.js              renderLayout() first, then theme switch, logo lightbox, nav auto-hide, SW registration
-js/pages/home.js        home page entry (imports site.js): showcase figures, setup request, leadership
+js/layout.js            header + footer template, LOGO_MARK, NAV_LINKS, active link
+js/site.js              renderLayout() first, then theme switch, nav auto-hide, hero meter, SW registration
+js/pages/home.js        home page entry (imports site.js): venues, pillar tabs, setup request, leadership, scroll reveal
 js/portal/main.js       portal entry + shared state / render coordinator (imports site.js first)
 js/portal/helpers.js    helpers shared by main.js and the tool modules (pad2, fault text, page templates, confirmAction…)
 js/portal/modules/*.js  one controller per tool: planner, rig-patch, channels, soundcheck,

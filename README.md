@@ -7,7 +7,7 @@ Zero build, zero framework: native ES modules, a rig-driven data model, strict C
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Caleb-Aheto/agcm-knust-technical/ci.yml?branch=main&style=flat-square&labelColor=0d1117&label=CI&logo=githubactions&logoColor=white)](https://github.com/Caleb-Aheto/agcm-knust-technical/actions/workflows/ci.yml)
 [![Site](https://img.shields.io/website?url=https%3A%2F%2Fagcm-knust-technical.vercel.app&style=flat-square&labelColor=0d1117&label=site&up_message=online&logo=vercel&logoColor=white)](https://agcm-knust-technical.vercel.app)
-![Version](https://img.shields.io/badge/version-1.17.1-6366f1?style=flat-square&labelColor=0d1117)
+![Version](https://img.shields.io/badge/version-1.18.0-6366f1?style=flat-square&labelColor=0d1117)
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-F7DF1E?style=flat-square&labelColor=0d1117&logo=javascript&logoColor=F7DF1E)
 ![HTML5](https://img.shields.io/badge/HTML5-validated-E34F26?style=flat-square&labelColor=0d1117&logo=html5&logoColor=white)
@@ -128,7 +128,7 @@ Browser smoke and accessibility tests (Playwright + axe, a separate CI job). The
 cd tests/e2e
 npm ci --ignore-scripts
 npx playwright install --only-shell chromium
-npx playwright test              # home page, PR regressions, axe WCAG A/AA in Light, Dark and Booth at 1280 and 375 px
+npx playwright test              # home page, scroll motion, PR regressions, axe WCAG A/AA in Light, Dark and Booth at 1280 and 375 px
 ```
 
 The test server applies the `vercel.json` headers, so a CSP violation fails a test. A failed run leaves a report (`npx playwright show-report`); in CI it is the `playwright-failure` artifact.
@@ -153,7 +153,7 @@ Replacing an image under `/assets/` (served `immutable`) requires a **new filena
 
 ```text
 agcm-knust-technical/
-├── index.html                  public site: showcase, setup request, leadership
+├── index.html                  public site: how we serve, pillars, setup request, leadership
 ├── 404.html
 ├── tools/foh-portal.html       Crew Portal (noindex)
 ├── css/                        styles.css · portal.css (themes, print sheets)
@@ -170,7 +170,7 @@ agcm-knust-technical/
 │   ├── rigs/agcm-default.js    built-in rig preset (agcm-rig v1)
 │   ├── hardware.js · site.js · modules.js
 │   └── content/                sops · strategies · checklists · eq-guides · defaults · roles · leadership
-├── assets/                     logos, install icons, Lucide sprite, self-hosted Inter
+├── assets/                     favicon, install icons, social card, Lucide sprite, self-hosted Inter
 ├── scripts/                    Node checks and tests (not deployed)
 ├── tests/e2e/                  Playwright + axe browser tests, own package.json (not deployed)
 ├── docs/                       ARCHITECTURE.md · database-schema-blueprint.sql (not deployed)

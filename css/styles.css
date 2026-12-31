@@ -34,7 +34,7 @@
 
   /* Elevation is shadowless: depth comes from the page -> surface -> subtle -> elevated value steps and
      hairlines. The tokens stay (css/portal.css reads them) but resolve to none in every theme.
-     --shadow-float is reserved for things that float over content (toast, lightbox). */
+     --shadow-float is reserved for things that float over content (the toast). */
   --shadow-card:  none;
   --shadow-hover: none;
   --shadow-float: 0 10px 30px rgba(15, 23, 42, .18);
@@ -63,6 +63,9 @@
   --gold:      #92400e; /* Ministry Gold text (7.1:1 on white) */
   --gold-bg:   rgba(245, 158, 11, 0.13);
   --gold-bdr:  rgba(180, 83, 9, 0.28);
+  /* Department mark (LOGO_MARK in js/layout.js). On the page: ink 9.4:1, gold 4.8:1. */
+  --logo-ink:  var(--blue-ink);
+  --logo-gold: #b45309;
 
   /* Easings (no overshoot anywhere) */
   --ease:          cubic-bezier(.25, .46, .45, .94);
@@ -102,6 +105,7 @@ html[data-theme=dark] {
   --gold:      #fbbf24;
   --gold-bg:   rgba(245, 158, 11, 0.15);
   --gold-bdr:  rgba(251, 191, 36, 0.30);
+  --logo-gold: #fbbf24; /* 11.9:1 on the page; ink 10.0:1 */
 }
 
 /* ── FOH Booth mode: dim, low-glare dark variant for a dark mixing desk ──
@@ -136,13 +140,14 @@ html[data-tone=booth] {
   --gold:      #e0a54a;
   --gold-bg:   rgba(217, 119, 6, .12);
   --gold-bdr:  rgba(217, 119, 6, .28);
+  --logo-ink:  var(--text-main); /* 14.1:1 on #000 */
+  --logo-gold: #d97706;          /* 6.6:1 on #000 */
   color-scheme: dark;
 }
 html[data-theme=dark] { color-scheme: dark; }
 /* Component overrides carry [data-theme] too so they outrank the equal-specificity html[data-theme=dark] rules below. */
 html[data-theme][data-tone=booth] img,
 html[data-theme][data-tone=booth] .meter i { filter: brightness(.68) saturate(.8); }
-html[data-theme][data-tone=booth] .logo-btn { background: #a8a29e; }
 html[data-theme][data-tone=booth] .pill { background: rgba(217, 119, 6, .10); border-color: rgba(217, 119, 6, .28); }
 
 /* ---------- Self-hosted Inter (variable 100-900, Latin subset; SIL OFL 1.1, see /assets/fonts/OFL.txt) ----------
@@ -180,7 +185,6 @@ p { text-wrap: pretty; }
 .sched td,
 .pillar-desc strong,
 .dept-subtle-box,
-.leader-group,
 .dept-input[type=number], .dept-input[type=date], .dept-input[type=time] { font-variant-numeric: tabular-nums; }
 
 :focus-visible {
@@ -253,16 +257,40 @@ main {
   -webkit-backdrop-filter: saturate(180%) blur(22px);
   border-bottom: 1px solid var(--sidebar-border);
   view-transition-name: topnav;
-  transition: transform .32s var(--ease), background-color .25s;
+  transition: transform .32s var(--ease), background-color .25s, border-color .25s;
 }
 .topnav.hide { transform: translateY(-100%); }
+/* Home page, once it has scrolled (js/pages/home.js): nearly solid, with a firmer edge. */
+.topnav.is-scrolled { background: color-mix(in srgb, var(--bg-page) 95%, transparent); border-bottom-color: var(--border-strong); }
+/* Reading progress (home page): 2px hung just BELOW the bar's edge, so it can never cross a focus ring inside the
+   header, and when the bar slides away it is left at the very top of the window. It lives in the header's own
+   layer: under the skip link and toast, and always under a dialog. CSS only, scrubbed by the scroll position;
+   without scroll timelines, or under reduced motion, it does not exist. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .topnav--progress::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 -3px;
+      height: 2px;
+      background: var(--blue-ink);
+      transform-origin: left;
+      pointer-events: none;
+      animation: page-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+@keyframes page-progress { from { transform: scaleX(0); } }
 /* The header is a shell that js/layout.js fills (one template for every page). min-height — never a
    fixed height, so pills or the brand can still wrap — reserves the space the filled bar takes, so filling
    it shifts nothing below: 56px on one row (≥900px, above), 107px on two rows (360–899px) and 149px on
    three rows (<360px), set in the media queries below. Without JavaScript the <noscript> links show.
    Only then: with scripting on, Chrome keeps <noscript> content as raw text, which "display" would reveal. */
 @media (scripting: none) { .topnav > noscript { display: contents; } }
-.tn-home-link { text-decoration: none; }
+.tn-home-link { text-decoration: none; border-radius: var(--r-control); }
+.tn-home-link .brand-title { transition: color .15s var(--ease-standard); }
+.tn-home-link:hover .brand-title { color: var(--blue-ink); }
 .topnav:focus-within { transform: translateY(0) !important; }
 
 .tn-brand {
@@ -275,23 +303,19 @@ main {
 .brand-title { display: block; font-size: .88rem; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; color: var(--text-main); }
 .brand-sub   { display: block; font-size: .72rem; color: var(--text-muted); font-weight: 600; }
 
-.logo-btn {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
+/* The department mark, coloured per theme. Transparent: it sits straight on the header and footer. */
+.logo-mark {
   flex: none;
-  width: 46px; height: 40px; background: #ffffff; padding: 2px 3px; border: 1px solid var(--hairline-strong);
-  border-radius: var(--r-control);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color .15s var(--ease-standard), transform .1s var(--ease-standard);
+  width: 42px;
+  height: 36px;
+  fill: none;
+  stroke: var(--logo-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.logo-btn:hover  { border-color: var(--blue-ink); }
-.logo-btn:active { transform: scale(.98); }
-.logo-btn:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 2px; }
-.logo-btn img { width: 100%; height: 100%; object-fit: contain; }
-html[data-theme=dark] .logo-btn { background: rgba(255,255,255,.94); padding: 4px; }
+.logo-mark__gold { stroke: var(--logo-gold); }
+.logo-mark__plug { fill: var(--logo-ink); stroke: none; }
 
 .tn-tabs {
   display: flex;
@@ -396,17 +420,16 @@ html[data-theme=dark] .pill {
 
 /* Level meter (hero). js/site.js renders the bars and sets --h (0.06-1) on each from a fixed resting
    profile. The bar is always full height and scaled from the bottom (compositor-only, no layout).
-   background-size: 72px / --h keeps the green/amber/red bands at fixed heights after the scale,
+   background-size: --meter-h / --h keeps the green/amber/red bands at fixed heights after the scale,
    so a low bar shows only green, as on a real meter. */
 .meter {
+  --meter-h: 52px;
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 72px;
-  margin-top: 12px;
+  height: var(--meter-h);
   touch-action: pan-y;
   cursor: crosshair;
-  border-radius: var(--r-control);
   overflow: hidden;
   padding: 0 2px;
 }
@@ -415,7 +438,7 @@ html[data-theme=dark] .pill {
   height: 100%;
   border-radius: 2px 2px 0 0;
   background: linear-gradient(to top, #10b981 0 55%, #f59e0b 55% 82%, #ef4444 82%);
-  background-size: 100% calc(72px / var(--h, .2));
+  background-size: 100% calc(var(--meter-h) / var(--h, .2));
   background-position: bottom;
   transform: scaleY(var(--h, .2));
   transform-origin: bottom;
@@ -462,7 +485,7 @@ a.dept-subtle-box:hover { border-color: var(--blue-ink); }
    HOME — 12-column bands (index.html <main class="main--home">)
    Each band takes a different split so the page has a rhythm: hero 7/5, What We Do 4/8 with a sticky
    heading, When & Where full width on a raised strip, Dunamis Pod 5/7 reversed, Request 5/7 raised,
-   Leadership full width. Sections never animate; only items carry .reveal.
+   Leadership full width. Sections never animate; only items carry data-reveal.
    ========================================================= */
 main.main--home { gap: 0; max-width: 1240px; }
 .main--home > * { min-width: 0; }
@@ -476,7 +499,7 @@ body:has(> main.main--home) { overflow-x: clip; }
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 40px 32px;
   align-items: center;
-  padding-block: clamp(20px, 4vw, 56px) clamp(64px, 8vw, 112px);
+  padding-block: clamp(20px, 4vw, 56px) clamp(56px, 7vw, 96px);
 }
 .hero__copy { grid-column: span 7; display: grid; gap: 22px; align-content: center; }
 .hero h1 {
@@ -489,108 +512,44 @@ body:has(> main.main--home) { overflow-x: clip; }
 .hero .lead { max-width: 50ch; }
 .hero-actions { margin-top: 6px; }
 
-/* Signal path card: stagebox → console → outputs, all values from the rig (js/pages/home.js). */
-.sigpath {
+/* "How we serve" card: what the crew does, in plain words. */
+.serve {
   grid-column: span 5;
   display: grid;
-  gap: 16px;
+  gap: 18px;
   padding: 22px;
   background: var(--bg-surface);
   border: 1px solid var(--hairline);
   border-radius: var(--r-card);
 }
-.sigpath__head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.sigpath__title { font-size: .74rem; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--blue-ink); }
-.sigpath__venue { font-size: .78rem; color: var(--text-muted); }
-.sigpath__flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
-.sp-node {
-  position: relative;
+/* The meter's face is an instrument: dark in every theme, so it reads like real hardware. */
+.serve__face { padding: 14px 14px 0; border-radius: var(--r-group); overflow: hidden; background: #0c1020; border: 1px solid rgba(129, 140, 248, .28); }
+html[data-tone=booth] .serve__face { background: #050505; border-color: rgba(217, 119, 6, .28); }
+@media (scripting: none) { .serve__face { display: none; } }
+.serve__title { font-size: .74rem; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--blue-ink); }
+.serve__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.serve__item { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; align-items: start; padding: 16px 0; border-top: 1px solid var(--hairline); }
+.serve__item:last-child { padding-bottom: 4px; }
+.serve__ico {
+  width: 40px; height: 40px;
   display: grid;
-  gap: 3px;
-  padding: 14px 16px;
-  border-radius: var(--r-group);
-  background: var(--bg-subtle);
-  border: 1px solid var(--hairline);
-  min-width: 0;
-}
-/* Connector between nodes: a dashed hairline ending in a chevron. */
-.sp-node + .sp-node::before {
-  content: '';
-  position: absolute;
-  left: 27px;
-  top: -23px;
-  height: 21px;
-  border-left: 1px dashed var(--hairline-strong);
-}
-.sp-node + .sp-node::after {
-  content: '';
-  position: absolute;
-  left: 24px;
-  top: -9px;
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid var(--blue-ink);
-  border-bottom: 1.5px solid var(--blue-ink);
-  transform: rotate(45deg);
-}
-.sp-step { font-size: .68rem; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
-.sp-value { font-size: 1.05rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; color: var(--text-main); }
-.sp-meta { font-size: .8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-/* The console node is an instrument face: dark in every theme, so the meter reads like real hardware.
-   Text on #0c1020: #e2e8f0 15.1:1, #94a3b8 7.0:1. Booth #050505: #d6d3d1 13.6:1, #8f8984 5.9:1. */
-.sp-node--console { background: #0c1020; border-color: rgba(129, 140, 248, .28); }
-.sp-node--console .sp-step,
-.sp-node--console .sp-meta { color: #94a3b8; }
-.sp-node--console .sp-value { color: #e2e8f0; }
-html[data-tone=booth] .sp-node--console { background: #050505; border-color: rgba(217, 119, 6, .28); }
-html[data-tone=booth] .sp-node--console .sp-value { color: #d6d3d1; }
-html[data-tone=booth] .sp-node--console .sp-step,
-html[data-tone=booth] .sp-node--console .sp-meta { color: #8f8984; }
-.sp-outs {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px 14px;
-  font-size: .8rem;
-  line-height: 1.35;
-  color: var(--text-secondary);
-}
-.sp-outs li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-.sp-outs li > span:last-child { overflow-wrap: anywhere; }
-.sp-port {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  display: inline-grid;
   place-items: center;
-  border-radius: 6px;
-  border: 1px solid var(--hairline-strong);
-  font-size: .68rem;
-  font-weight: 700;
+  border-radius: var(--r-control);
   color: var(--blue-ink);
-}
-.sigpath__specs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  background: var(--hairline);
+  background: var(--fill-1);
   border: 1px solid var(--hairline);
-  border-radius: var(--r-group);
-  overflow: hidden;
 }
-.sigpath__specs div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: 10px 14px; background: var(--bg-surface); }
-.sigpath__specs dd { margin: 0; font-size: 1.1rem; font-weight: 650; letter-spacing: -.02em; color: var(--text-main); }
-.sigpath__specs dt { font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+.serve__ico .ico { width: 20px; height: 20px; }
+.serve__body { display: grid; gap: 2px; min-width: 0; }
+.serve__name { font-size: 1.05rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; color: var(--text-main); }
+.serve__text { font-size: .92rem; line-height: 1.5; color: var(--text-secondary); }
 
 /* ── Bands ── */
 .band {
   display: grid;
   gap: 32px;
   align-content: start;
-  padding-block: clamp(64px, 8vw, 112px);
+  padding-block: clamp(56px, 7vw, 96px);
   border-top: 1px solid var(--hairline);
 }
 .band-head { display: grid; gap: 14px; align-content: start; max-width: 56rem; }
@@ -705,29 +664,29 @@ html[data-tone=booth] .sp-node--console .sp-meta { color: #8f8984; }
 .band--pod > .band-head { grid-column: 7 / -1; grid-row: 1; }
 .pod-card {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   padding: 16px;
   background: var(--bg-surface);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--gold-bdr);
   border-radius: var(--r-card);
 }
 .pod-stage {
-  min-height: 152px;
+  min-height: 200px;
   display: grid;
   align-content: space-between;
-  gap: 12px;
-  padding: 16px 18px;
+  gap: 16px;
+  padding: 20px 22px;
   border-radius: var(--r-group);
   border: 1px solid var(--gold-bdr);
   background: var(--gold-bg);
   color: var(--gold);
 }
 .pod-stage.is-loaded { display: block; padding: 0; border: 0; background: none; }
-.pod-wave { width: 100%; height: 56px; }
+.pod-wave { width: 100%; height: 84px; }
 .pod-wave path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .pod-meta { display: grid; gap: 2px; }
-.pod-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; color: var(--text-main); }
-.pod-sub { font-size: .82rem; color: var(--text-secondary); }
+.pod-title { font-size: 1.2rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; color: var(--text-main); }
+.pod-sub { font-size: .88rem; color: var(--text-secondary); }
 .pod-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* ── Request: numbered steps beside the form ── */
@@ -746,7 +705,7 @@ html[data-tone=booth] .sp-node--console .sp-meta { color: #8f8984; }
 .steps__n { padding-top: 2px; font-size: .82rem; font-weight: 700; color: var(--blue-ink); }
 
 @media (max-width: 959.98px) {
-  .hero__copy, .sigpath,
+  .hero__copy, .serve,
   .band--split > .band-aside, .band--split > :not(.band-aside),
   #request.band--split > .band-aside, #request.band--split > .request-form,
   .band--pod > .pod-card, .band--pod > .band-head { grid-column: 1 / -1; grid-row: auto; }
@@ -763,8 +722,7 @@ html[data-tone=booth] .sp-node--console .sp-meta { color: #8f8984; }
 }
 @media (max-width: 480px) {
   .hero { gap: 28px; }
-  .sigpath { padding: 16px; }
-  .sp-node { padding: 12px 14px; }
+  .serve { padding: 16px; }
   .pillar-tab { padding: 0 10px; font-size: .82rem; }
   .pillar-tab__n { display: none; }
   .band { gap: 24px; }
@@ -796,6 +754,9 @@ html[data-tone=booth] .sp-node--console .sp-meta { color: #8f8984; }
    ========================================================= */
 /* In-page targets (#request, #leadership, #podcast) clear the sticky header. */
 main > [id] { scroll-margin-top: 84px; }
+/* On phones the header takes two or three rows (its reserved heights are in the media queries below). */
+@media (max-width: 899px)    { .main--home > [id] { scroll-margin-top: 118px; } }
+@media (max-width: 359.98px) { .main--home > [id] { scroll-margin-top: 170px; } }
 
 .section-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px 24px; }
 
@@ -971,27 +932,29 @@ html[data-theme=dark] .social-pill.sp svg { color: #4ade80; }
 html[data-theme=dark] .social-pill.ig svg { color: #f472b6; }
 
 /* =========================================================
-   LEADERSHIP & CREW (index.html #leadership) — divider list with initials monograms
+   LEADERSHIP & CREW (index.html #leadership) — one card each, with initials monograms
    ========================================================= */
+#leadership { gap: 40px; padding-bottom: clamp(64px, 8vw, 112px); }
 .leader-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 40px;
-  border-top: 1px solid var(--hairline-strong);
-}
-.leader-row {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
   gap: 16px;
+}
+.leader-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 18px;
   align-items: center;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--hairline);
+  padding: 24px;
+  background: var(--bg-surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
 }
 .leader-av {
-  width: 48px; height: 48px;
+  width: 64px; height: 64px;
   border-radius: var(--r-full);
   overflow: hidden;
   display: grid;
@@ -999,20 +962,18 @@ html[data-theme=dark] .social-pill.ig svg { color: #f472b6; }
   background: var(--fill-1);
   border: 1px solid var(--hairline-strong);
   color: var(--blue-ink);
-  font-size: .85rem;
+  font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: .03em;
 }
 .leader-av img { width: 100%; height: 100%; object-fit: cover; }
 .leader-info { display: grid; gap: 2px; min-width: 0; }
-.leader-name { font-size: 1rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; color: var(--text-main); }
-.leader-role { font-size: .86rem; color: var(--text-secondary); }
-.leader-group { font-size: .76rem; color: var(--text-muted); text-align: right; }
+.leader-name { font-size: 1.12rem; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; color: var(--text-main); }
+.leader-role { font-size: .92rem; color: var(--text-secondary); }
 @media (max-width: 760px) {
-  .leader-list { grid-template-columns: minmax(0, 1fr); }
-  .leader-row { grid-template-columns: 44px minmax(0, 1fr); gap: 4px 14px; }
-  .leader-av { width: 44px; height: 44px; grid-row: span 2; }
-  .leader-group { grid-column: 2; text-align: left; }
+  .leader-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .leader-card { grid-template-columns: 56px minmax(0, 1fr); gap: 14px; padding: 18px; }
+  .leader-av { width: 56px; height: 56px; font-size: 1rem; }
 }
 
 .crew-row {
@@ -1044,13 +1005,15 @@ html[data-theme=dark] .social-pill.ig svg { color: #f472b6; }
 .crew-row__title { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; color: var(--text-main); }
 .crew-row__text { font-size: .86rem; color: var(--text-secondary); }
 .crew-row__go { display: inline-flex; align-items: center; gap: 4px; font-size: .875rem; font-weight: 650; color: var(--blue-ink); }
+.crew-row__go .ico { transition: transform .15s var(--ease-standard); }
+.crew-row:is(:hover, :focus-visible) .crew-row__go .ico { transform: translateX(3px); }
 @media (max-width: 480px) {
   .crew-row { grid-template-columns: 44px minmax(0, 1fr); padding: 16px; }
   .crew-row__go { grid-column: 2; }
 }
 
 /* =========================================================
-   TOAST & ACCESSIBLE DIALOG MODAL
+   TOAST
    ========================================================= */
 #toast {
   position: fixed;
@@ -1069,26 +1032,6 @@ html[data-theme=dark] .social-pill.ig svg { color: #f472b6; }
 }
 #toast.on { transform: translate(-50%, 0); }
 
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 150;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 20px;
-  background: rgba(7, 9, 19, .72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  animation: vin .22s var(--ease-spring);
-}
-.modal[hidden] { display: none; }
-.modal img { background: #fff; padding: 20px 24px; border-radius: 24px; width: min(90vw, 520px); height: auto; max-height: 78vh; object-fit: contain; box-shadow: var(--shadow-float); }
-.modal-close { background: #fff; color: #111827; border: none; border-radius: var(--r-control); min-height: 44px; padding: 0 20px; font-size: .84rem; font-weight: 600; cursor: pointer; transition: transform .1s var(--ease-standard); }
-.modal-close:active { transform: scale(.98); }
-
 /* =========================================================
    FOOTER & SCROLL REVEAL
    ========================================================= */
@@ -1103,34 +1046,19 @@ html[data-theme=dark] .social-pill.ig svg { color: #f472b6; }
   font-size: .8rem;
   color: var(--text-muted);
 }
-.foot a { color: var(--blue-ink); font-weight: 600; text-decoration: none; }
+.foot a { color: var(--blue-ink); font-weight: 600; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .15s var(--ease-standard); }
+.foot a:hover { text-decoration-color: currentColor; }
 .foot-r { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .foot-ver { font-variant-numeric: tabular-nums; }
-/* The crest stays in the footer as well as the header, so the ministry mark closes every page. */
+/* The mark stays in the footer as well as the header, so it closes every page. */
 .foot-brand { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; }
-.foot-brand > picture { display: contents; }
-.foot-crest { flex: none; width: 37px; height: 32px; object-fit: contain; padding: 2px 3px; border-radius: 8px; background: #fff; border: 1px solid var(--hairline-strong); }
+.foot-brand .logo-mark { width: 37px; height: 32px; }
 
-/* JS-driven reveal (js/core.js attachReveal), still used by the Crew Portal. The home page uses the
-   CSS scroll-linked .reveal below instead. */
-.js .rv    { opacity: 0; transform: translateY(14px); }
-.js .rv.in { opacity: 1; transform: none; transition: opacity .5s var(--ease-spring) var(--d, 0s), transform .5s var(--ease-spring) var(--d, 0s); }
-
-/* Item-level scroll reveal (home page only; never sections, never the hero). Scrubbed by scroll on the
-   compositor, no overshoot or blur. The range ends 120px after the item's top edge enters the viewport,
-   so anything visible above the fold on load, and every item at the bottom of the page once scrolled
-   to the end, sits at full opacity. Without view() support it simply shows. Reduced motion: reset at
-   the end of this file. */
-@supports (animation-timeline: view()) {
-  .reveal {
-    animation-name: reveal-rise;
-    animation-fill-mode: both;
-    animation-timing-function: linear;
-    animation-timeline: view();
-    animation-range: entry 0% entry 120px;
-  }
-}
-@keyframes reveal-rise { from { opacity: 0; transform: translateY(20px); } }
+/* One-time scroll reveal. attachReveal() in js/core.js is the only thing that adds .rv, and only to items still
+   below the window, so everything shows by default. Keyboard focus inside an item always shows it. */
+.rv    { opacity: 0; transform: translateY(14px); }
+.rv.in { transition: opacity .5s var(--ease-spring) var(--d, 0s), transform .5s var(--ease-spring) var(--d, 0s); }
+.rv.in, .rv:focus-within { opacity: 1; transform: none; }
 
 @media (max-width: 899px) {
   /* Two header rows: brand + theme switch (44px), then the nav pills (44px): 10 + 44 + 8 + 44 + 10 + 1px border. */
@@ -1160,12 +1088,11 @@ html[data-theme=dark] .social-pill.ig svg { color: #f472b6; }
    portal's own workspace controls keep their sizes in css/portal.css. ── */
 .tn-brand > a {
   display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  gap: 10px;
   min-height: 44px;
   padding: 2px 4px;
 }
-.logo-btn { width: 50px; height: 44px; }
 .nav-pill { min-height: 38px; }
 .topnav .nav-pill { min-height: 44px; }
 .btn, .btn-subtle { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
@@ -1303,10 +1230,10 @@ html[data-tone=booth] .theme-seg-booth {
   html { scroll-behavior: auto; }
   body { background: #fff !important; color: #000; font-size: 10pt; line-height: 1.4; transition: none; }
   *, *::before, *::after { box-shadow: none !important; text-shadow: none !important; animation: none !important; transition: none !important; }
-  .topnav, .skip-link, .foot, #toast, .theme-switch, .modal, .no-print { display: none !important; }
+  .topnav, .skip-link, .foot, #toast, .theme-switch, .no-print { display: none !important; }
   main { display: block; max-width: none; margin: 0; padding: 0; animation: none; }
   main > * + * { margin-top: 10pt; }
-  .js .rv { opacity: 1 !important; transform: none !important; }
+  .rv { opacity: 1 !important; transform: none !important; }
   img { filter: none !important; }
   .print-only { display: block !important; }
 }
@@ -1330,8 +1257,7 @@ html[data-tone=booth] .theme-seg-booth {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }
-  .js .rv { opacity: 1; transform: none; }
-  .reveal { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .rv { opacity: 1 !important; transform: none !important; }
   .meter i { animation: none !important; transition: none !important; }
   .state-live { animation: none !important; }
 }

@@ -142,20 +142,36 @@ export function trackDialog(dlg) {
   });
 }
 
-/* ── Scroll reveal (shared helper) ── */
+/* ── Scroll reveal: each item fades in once, the first time it enters the window ──
+   Safe by default: the markup is visible, and .rv (hidden) is only ever added here, so no JavaScript, a failed
+   module, reduced motion or a missing IntersectionObserver all leave everything showing.
+   The page is measured after 'load', when the first scroll position is settled. Only items entirely below the
+   window are hidden, so nothing on screen flashes. On a deep link (/#leadership) "the window" reaches down to
+   where that jump lands, so the target and everything above it stay visible too.
+   The observer uses threshold 0 (one pixel is enough, however tall the item) and counts everything above the
+   window as already seen, so jumping past an item (End key, in-page link) reveals it as well. */
 export function attachReveal(els) {
-  if (!els.length || !window.IntersectionObserver || prefersReducedMotion()) {
-    els.forEach(c => c.classList.remove('rv'));
-    return;
-  }
-  const io = new IntersectionObserver(entries => {
-    entries.forEach(e => {
-      if (e.isIntersecting) {
-        e.target.classList.add('in');
-        io.unobserve(e.target);
-        setTimeout(() => e.target.classList.remove('rv', 'in'), 1100);
-      }
+  if (!els.length || !window.IntersectionObserver || prefersReducedMotion()) return;
+  const start = () => {
+    let target = null;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* malformed hash */ }
+    const fold = innerHeight + Math.max(0, target ? target.getBoundingClientRect().top : 0);
+    const below = els.filter(el => el.getBoundingClientRect().top >= fold);
+    const io = new IntersectionObserver(entries => {
+      entries.filter(e => e.isIntersecting).forEach(({ target: el }) => {
+        io.unobserve(el);
+        el.classList.add('in');
+        setTimeout(() => el.classList.remove('rv', 'in'), 1100);
+      });
+    }, { threshold: 0, rootMargin: '1000000px 0px 0px 0px' });
+    below.forEach(el => {
+      // Cards side by side follow one another by 60ms.
+      const step = [...el.parentElement.children].filter(s => below.includes(s)).indexOf(el);
+      el.style.setProperty('--d', Math.min(step, 3) * .06 + 's');
+      el.classList.add('rv');
+      io.observe(el);
     });
-  }, { threshold: .1 });
-  els.forEach((c, i) => { c.style.setProperty('--d', (i % 4) * .06 + 's'); io.observe(c); });
+  };
+  if (document.readyState === 'complete') start();
+  else addEventListener('load', start, { once: true });
 }

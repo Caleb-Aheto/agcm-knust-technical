@@ -14,20 +14,21 @@
   <meta property="og:description" content="Official website of the Assemblies of God Campus Ministry (AGCM KNUST) Technical Department — live Front-of-House sound reinforcement, multitrack recording, mastering, and campus event production.">
   <meta property="og:url" content="https://agcm-knust-technical.vercel.app/">
   <meta property="og:site_name" content="AGCM - KNUST Technical Department">
-  <meta property="og:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
+  <meta property="og:image" content="https://agcm-knust-technical.vercel.app/assets/og-image-v2.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AGCM - KNUST Technical Department crest on a Royal Indigo card">
+  <meta property="og:image:alt" content="AGCM - KNUST Technical Department logo on a Royal Indigo card">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="AGCM - KNUST Technical Department | Sound Excellence in His Service">
   <meta name="twitter:description" content="Official website of the Assemblies of God Campus Ministry (AGCM KNUST) Technical Department — live Front-of-House sound reinforcement, multitrack recording, mastering, and campus event production.">
-  <meta name="twitter:image" content="https://agcm-knust-technical.vercel.app/assets/og-image.png">
+  <meta name="twitter:image" content="https://agcm-knust-technical.vercel.app/assets/og-image-v2.png">
 
-  <link rel="icon" href="/assets/favicon.png">
-  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <link rel="icon" href="/assets/favicon-v2.png" sizes="64x64" type="image/png">
+  <link rel="icon" href="/assets/favicon-v2.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192-v2.png">
 
-  <!-- Prevent theme flicker & .rv scroll-reveal flash before first paint (external for CSP script-src 'self') -->
+  <!-- Prevent theme flicker before first paint (external for CSP script-src 'self') -->
   <script src="/js/theme-init.js"></script>
 
   <!-- Self-hosted Inter (works offline). crossorigin is required on font preloads or the font is fetched twice. -->
@@ -52,16 +53,16 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<header class="topnav" data-layout="header">
+<header class="topnav topnav--progress" data-layout="header">
   <noscript>
-    <div class="tn-brand"><a href="/" class="tn-home-link"><span class="brand-title">AGCM - KNUST</span><span class="brand-sub">Technical Department</span></a></div>
+    <div class="tn-brand"><a href="/" class="tn-home-link"><span class="brand-text"><span class="brand-title">AGCM - KNUST</span><span class="brand-sub">Technical Department</span></span></a></div>
     <nav class="tn-tabs" aria-label="Primary Navigation"><a class="nav-pill" href="/"><span>Home</span></a><a class="nav-pill" href="/tools/foh-portal.html"><span>Crew Portal</span></a></nav>
   </noscript>
 </header>
 
 <main id="main" class="main--home">
 
-  <!-- ===================== HERO (7/5): headline + live signal path built from the rig ===================== -->
+  <!-- ===================== HERO (7/5): headline + how the crew serves ===================== -->
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero__copy">
       <p class="kicker">AGCM - KNUST Technical Department</p>
@@ -73,31 +74,25 @@
       </div>
     </div>
 
-    <!-- Signal path: every figure is filled by js/pages/home.js from the department rig (data/hardware.js →
-         data/rigs/agcm-default.js). Hardware faults are deliberately never shown on the public site. -->
-    <aside class="sigpath" aria-labelledby="sigpath-title">
-      <div class="sigpath__head">
-        <h2 id="sigpath-title" class="sigpath__title">Signal path</h2>
-        <span class="sigpath__venue" data-rig="venue">Department rig</span>
-      </div>
-      <ol class="sigpath__flow">
-        <li class="sp-node">
-          <span class="sp-step">Stage</span>
-          <span class="sp-value" data-rig="stagebox">Stagebox</span>
-          <span class="sp-meta" data-rig="stagebox-meta">Stage inputs and returns</span>
+    <!-- Static on purpose: what the crew does, with no hardware names, counts or patch numbers to go out of date.
+         The meter is decoration; js/site.js draws its bars. -->
+    <aside class="serve" aria-labelledby="serve-title">
+      <div class="serve__face" aria-hidden="true"><div class="meter"></div></div>
+      <h2 id="serve-title" class="serve__title">How we serve</h2>
+      <ul class="serve__list">
+        <li class="serve__item">
+          <span class="serve__ico" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mic-vocal"/></svg></span>
+          <div class="serve__body"><h3 class="serve__name">In the room</h3><p class="serve__text">Clear, balanced sound for worship, preaching and choir.</p></div>
         </li>
-        <li class="sp-node sp-node--console">
-          <span class="sp-step">Front of house</span>
-          <span class="sp-value" data-rig="console">FOH console</span>
-          <span class="sp-meta" data-rig="console-meta">Input channels and mixes</span>
-          <div class="meter" aria-hidden="true"></div>
+        <li class="serve__item">
+          <span class="serve__ico" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-headphones"/></svg></span>
+          <div class="serve__body"><h3 class="serve__name">Beyond the hall</h3><p class="serve__text">Services recorded and mastered for Dunamis Pod and Telegram.</p></div>
         </li>
-        <li class="sp-node">
-          <span class="sp-step">Outputs</span>
-          <ul class="sp-outs" data-rig="outputs"></ul>
+        <li class="serve__item">
+          <span class="serve__ico" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-calendar"/></svg></span>
+          <div class="serve__body"><h3 class="serve__name">Across campus</h3><p class="serve__text">Sound setup and crew for ministry and campus events.</p></div>
         </li>
-      </ol>
-      <dl class="sigpath__specs" data-rig="specs"></dl>
+      </ul>
     </aside>
   </section>
 
@@ -110,7 +105,7 @@
         <p class="lead text-sec">The same crew that mixes the room records every service, so the sound you hear in the hall is the sound that reaches Spotify and Telegram.</p>
       </div>
     </div>
-    <div class="pillars reveal">
+    <div class="pillars" data-reveal>
       <!-- Shown as tabs by js/pages/home.js; without JavaScript all four panels read as a list. -->
       <div class="pillar-tabs" role="tablist" aria-label="Audio pillars" hidden>
         <button type="button" role="tab" class="pillar-tab" id="pt-mix" aria-controls="pp-mix" aria-selected="true"><span class="pillar-tab__n">01</span><span>Mixing</span></button>
@@ -185,7 +180,7 @@
       <p class="lead text-sec"><strong>AGCM KNUST</strong> (<em>“Our Mission is Missions”</em>) gathers weekly for worship and discipleship.</p>
     </div>
     <div class="where-grid">
-      <table class="sched">
+      <table class="sched" data-reveal>
         <caption class="visually-hidden">Weekly service times and venues</caption>
         <thead><tr><th scope="col">Day</th><th scope="col">Time</th><th scope="col">Service</th><th scope="col">Venue</th></tr></thead>
         <tbody>
@@ -194,7 +189,7 @@
           <tr><th scope="row">Thursday</th><td class="num">6:30 PM</td><td>Midweek Evening Fellowship</td><td>Independence (Indece) Dining Hall</td></tr>
         </tbody>
       </table>
-      <div class="where-side">
+      <div class="where-side" data-reveal>
         <div class="stack-tight">
           <h3 class="micro-kicker">Flagship productions</h3>
           <p class="where-prod">Feast of Talents <span aria-hidden="true">·</span> Anointed Theatre Ministry</p>
@@ -238,7 +233,7 @@
     </div>
     <!-- The Spotify player loads only when asked (js/pages/home.js), so a visit never pulls Spotify's
          scripts by default. The direct link always works, with or without JavaScript. -->
-    <div class="pod-card">
+    <div class="pod-card" data-reveal>
       <div class="pod-stage" data-render="pod-stage">
         <svg class="pod-wave" viewBox="0 0 320 72" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <path d="M0 36 L4 37 L8 35 L12 38 L16 34 L20 40 L24 31 L28 41 L32 29 L36 41 L40 31 L44 41 L48 28 L52 42 L56 25 L60 44 L64 26 L68 44 L72 28 L76 47 L80 25 L84 50 L88 26 L92 49 L96 27 L100 47 L104 26 L108 52 L112 23 L116 51 L120 23 L124 47 L128 25 L132 48 L136 19 L140 48 L144 18 L148 46 L152 24 L156 47 L160 21 L164 51 L168 19 L172 52 L176 23 L180 47 L184 25 L188 51 L192 26 L196 54 L200 25 L204 50 L208 26 L212 47 L216 24 L220 50 L224 21 L228 47 L232 24 L236 44 L240 26 L244 43 L248 23 L252 45 L256 25 L260 44 L264 29 L268 43 L272 29 L276 45 L280 30 L284 43 L288 32 L292 40 L296 33 L300 40 L304 33 L308 39 L312 34 L316 37 L320 36"/>
@@ -271,7 +266,7 @@
     </div>
     <!-- No action: js/pages/home.js turns the fields into an email (or copies them). The fieldset stays disabled
          without JavaScript, so the form can never submit personal details into a URL. -->
-    <form id="setup-request" class="request-form" novalidate>
+    <form id="setup-request" class="request-form" data-reveal novalidate>
       <fieldset id="setup-request-fields" class="request-grid" disabled>
         <legend class="visually-hidden">Event setup details</legend>
         <p class="form-group-title">The event</p>
@@ -345,14 +340,14 @@
         <p class="kicker">Department Leadership</p>
         <h2 id="leadership-heading" class="page-title page-title--section">Leadership &amp; Contact</h2>
         <p class="lead text-sec">
-          The Technical and Console Heads coordinate live sound, recording and crew deployment for every service. <span class="text-mut" data-render="leadership-year">2025 / 2026 Academic Year</span>
+          The Technical Head and Vice Technical Head coordinate live sound, recording and crew for every service. <span class="text-mut" data-render="leadership-year">2025 / 2026 Academic Year</span>
         </p>
       </div>
       <a class="btn" id="contact-leadership" href="#request"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-mail"/></svg><span>Email Leadership</span></a>
     </div>
     <!-- Rendered from data/content/leadership.js by js/pages/home.js. -->
     <ul class="leader-list" data-render="leaders"></ul>
-    <a class="crew-row" href="/tools/foh-portal.html">
+    <a class="crew-row" href="/tools/foh-portal.html" data-reveal>
       <span class="crew-row__ico" aria-hidden="true"><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-audio-lines"/></svg></span>
       <span class="crew-row__body"><span class="crew-row__title">Crew Portal</span><span class="crew-row__text">Service planning, patch sheets, soundcheck and channel tools for the technical crew. Works offline at the desk.</span></span>
       <span class="crew-row__go"><span>Open</span><svg class="ico" aria-hidden="true" focusable="false"><use href="/assets/icons/ui-v1.svg#i-chevron-right"/></svg></span>
@@ -364,10 +359,6 @@
 <footer class="foot" data-layout="footer">
   <noscript><span>AGCM - KNUST Technical Department</span> <a href="mailto:agcmtechnicaldepartment2021@gmail.com">agcmtechnicaldepartment2021@gmail.com</a></noscript>
 </footer>
-<div class="modal" id="lm" role="dialog" aria-modal="true" aria-label="Department Logo Preview" hidden>
-  <img id="lm-img" src="/assets/logo-952.webp" width="476" height="408" alt="AGCM-KNUST Technical Department crest">
-  <button type="button" class="modal-close" id="lm-close">Close (Esc)</button>
-</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/js/pages/home.js"></script>
 </body>

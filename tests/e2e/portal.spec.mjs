@@ -3,6 +3,11 @@ import { test, expect, openPortal, goToTool, openRigEditor, storedState, PORTAL,
 
 const planIn = (doc, id) => doc.eventsList.find(e => e.id === id);
 
+test('the sidebar heading reads "Workspace Tools", without a count', async ({ page }) => {
+  await openPortal(page);
+  await expect(page.locator('.portal-rail-head .kicker')).toHaveText('Workspace Tools');
+});
+
 test.describe('privacy screen', () => {
   test.use({ unlocked: false });
   test('hides the workspace, and neither Esc nor a wrong code lifts it', async ({ page }) => {

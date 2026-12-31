@@ -1,6 +1,7 @@
 /* Shared fixtures and helpers.
    Every test fails if any page in it logs a console error, throws, or makes a failed or third-party request.
-   Options: test.use({ theme: 'light' | 'dark' | 'booth' | null, unlocked: boolean }). */
+   Options: test.use({ theme: 'light' | 'dark' | 'booth' | null, unlocked: boolean, expectedProblem: RegExp | null }).
+   expectedProblem is for a test that breaks something on purpose: matching problems do not fail it. */
 import fs from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -19,14 +20,15 @@ if (!gateHash) throw new Error('data/site.js: passcodeHash not found');
 export const test = base.extend({
   theme: ['light', { option: true }],
   unlocked: [true, { option: true }],
-  context: async ({ context, baseURL, theme, unlocked }, use) => {
+  expectedProblem: [null, { option: true }],
+  context: async ({ context, baseURL, theme, unlocked, expectedProblem }, use) => {
     const problems = [];
     const origin = new URL(baseURL).origin;
     await context.route(url => /^https?:$/.test(url.protocol) && url.origin !== origin, route => {
       problems.push(`third-party request: ${route.request().url()}`);
       return route.abort();
     });
-    context.on('console', msg => { if (msg.type() === 'error') problems.push(`console error: ${msg.text()}`); });
+    context.on('console', msg => { if (msg.type() === 'error') problems.push(`console error: ${msg.text()} (${msg.location().url})`); });
     context.on('weberror', e => problems.push(`page error: ${e.error().stack || e.error()}`));
     context.on('response', r => { if (r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`); });
     await context.addInitScript(({ theme, gate }) => {
@@ -35,7 +37,8 @@ export const test = base.extend({
       if (gate) localStorage.setItem('agcm_portal_auth_v1', gate);
     }, { theme, gate: unlocked ? JSON.stringify({ hash: gateHash, exp: Date.now() + 3_600_000 }) : null });
     await use(context);
-    expect(problems, 'console errors, page errors and bad requests').toEqual([]);
+    const unexpected = problems.filter(p => !expectedProblem || !expectedProblem.test(p));
+    expect(unexpected, 'console errors, page errors and bad requests').toEqual([]);
   }
 });
 

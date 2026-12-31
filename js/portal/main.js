@@ -239,8 +239,6 @@ function renderModuleNav() {
   if (grid) {
     grid.innerHTML = String(html`${PORTAL_MODULES.map((m, i) => html`<button type="button" data-mob-tab="${m.id}" data-action="switch-view-mob" data-arg="${m.id}" class="nav-pill${i === 0 ? ' active' : ''}">${icon(m.icon)}<span>${m.label}</span></button>`)}`);
   }
-  const railKicker = document.querySelector('[data-render="portal-module-count"]');
-  if (railKicker) railKicker.textContent = `${PORTAL_MODULES.length} Workspace Tools`;
   // In-page section navigation of the merged modules. A container with role="tablist" (Reference) gets
   // WAI-ARIA sub-tabs that show one section at a time; any other (Recording & Mastering) a jump bar.
   document.querySelectorAll('[data-render="section-jump"]').forEach(bar => {

@@ -28,6 +28,11 @@ const THEME_SEGMENTS = [
 
 export const CONTACT_EMAIL = SITE.contactEmail;
 
+/* The department mark: a patched ring, i.e. a cable plugged in at both ends whose signal is the waveform.
+   Inline so css/styles.css colours it per theme (--logo-ink / --logo-gold) with no white tile. Always decorative:
+   the department name stands beside it. assets/favicon-v2.svg is the heavier cut for browser tabs. */
+const LOGO_MARK = html`<svg class="logo-mark" viewBox="0 0 56 48" aria-hidden="true" focusable="false"><path d="M12 16.5A18 18 0 0 1 44 16.5M12 31.5A18 18 0 0 0 44 31.5M9 24h7l3 5 4.5-15 4.5 21"/><path class="logo-mark__gold" d="M28 35l4.5-24 4 18 2.5-5h8"/><path class="logo-mark__plug" d="M3.5 20h4a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5h-4a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5zM48.5 20h4a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5h-4a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5z"/></svg>`;
+
 /* Which primary link is current? Supports .html and clean URLs. A 404 at any other path matches none
    (so a 404 under /tools/ does not light up "Crew Portal"). */
 export function activeSlug(pathname) {
@@ -41,12 +46,10 @@ export function headerHTML(pathname) {
   const current = activeSlug(pathname);
   return html`
   <div class="tn-brand">
-    <button type="button" class="logo-btn" id="logo" aria-label="View AGCM-KNUST Technical Department logo larger">
-      <picture><source srcset="/assets/logo-88.webp" type="image/webp"><img src="/assets/logo-88.png" width="44" height="38" alt="AGCM-KNUST Technical Department logo"></picture>
-    </button>
     <a href="/" class="tn-home-link">
-      <span class="brand-title">AGCM - KNUST</span>
-      <span class="brand-sub">Technical Department</span>
+      ${LOGO_MARK}
+      <span class="brand-text"><span class="brand-title">AGCM - KNUST</span>
+      <span class="brand-sub">Technical Department</span></span>
     </a>
   </div>
   <nav class="tn-tabs" aria-label="Primary Navigation">
@@ -62,7 +65,7 @@ export function headerHTML(pathname) {
 
 export function footerHTML() {
   return html`
-  <span class="foot-brand"><picture><source srcset="/assets/logo-88.webp" type="image/webp"><img class="foot-crest" src="/assets/logo-88.png" width="44" height="38" alt="" loading="lazy" decoding="async"></picture><span>AGCM - KNUST Technical Department • Live Sound, Multitrack Recording, Mastering &amp; Venue Operations</span></span>
+  <span class="foot-brand">${LOGO_MARK}<span>AGCM - KNUST Technical Department • Live Sound, Multitrack Recording, Mastering &amp; Venue Operations</span></span>
   <span class="foot-r"><a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a><span class="foot-ver" title="Site version">v${APP_VERSION}</span></span>`;
 }
 

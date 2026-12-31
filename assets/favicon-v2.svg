@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Browser-tab cut of the department mark: heavier strokes and a simpler wave than LOGO_MARK (js/layout.js),
+       on its own tile so it reads on light and dark tab strips. Changed artwork needs a new filename. -->
+  <rect width="64" height="64" rx="14" fill="#3730a3"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#c7d2fe" stroke-width="5" d="M13.5 18.5A23 23 0 0 1 50.5 18.5M13.5 45.5A23 23 0 0 0 50.5 45.5"/>
+    <path stroke="#fff" stroke-width="6.5" d="M5 32h11l6.5-12L32 47"/>
+    <path stroke="#fbbf24" stroke-width="6.5" d="M32 47l8.5-28L47 32h12"/>
+  </g>
+</svg>
