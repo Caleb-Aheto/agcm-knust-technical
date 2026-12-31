@@ -11,10 +11,22 @@ docs/
 .vscode/
 .idea/
 .claude/
+.agents/
+skills-lock.json
 .gitignore
 .gitattributes
 .vercelignore
 
 # Developer-only release checks, tests and linter config (Node / CI), never served
 scripts/
+tests/
 .htmlvalidate.json
+
+# Dependencies, test output and local design-review artifacts. A CLI deploy uploads the working folder, and
+# .git/info/exclude does not apply to it, so these are listed here as well as in .gitignore.
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+*-shots/
+.playwright-mcp/

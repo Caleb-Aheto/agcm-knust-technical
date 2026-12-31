@@ -1,0 +1,15 @@
+{
+  "name": "agcm-knust-technical-e2e",
+  "private": true,
+  "description": "Browser smoke tests for the zero-build site. Developer-only: never deployed (see /.vercelignore).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "engines": {
+    "node": ">=22.22"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

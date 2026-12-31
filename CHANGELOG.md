@@ -2,6 +2,14 @@
 
 All updates preserve the existing structure, Royal Indigo & Ministry Gold palette, WCAG AA contrast, zero-build/zero-framework setup, and exact data in `data/content/leadership.js` and `data/content/roles.js` (`data/content/executives.js` and `data/content/gallery.js` until v1.11.0; `data/executives.js`, `data/gallery.js` and `data/roles.js` before v1.9.0).
 
+## [Unreleased] — CI Guardrails (PR 3) — no version change
+
+- **Browser tests in CI:** a new `browser` job runs 33 Playwright tests in Chromium beside the existing checks. They cover the home page and the fixes from PR 1A, 1B and 2: recording-guide channels, the full-storage alert and its backup, tempo typing, the confirm dialog, two open tabs, soundcheck ticks per plan, Rig Editor tab keys, slider focus and focus after a redraw. Any console error, page error, CSP violation, failed request or third-party request on load fails the test.
+- **Accessibility scan:** axe checks WCAG A and AA on every portal tool, the Reference sub-tabs, every Rig Editor tab, the confirm dialog and the privacy screen. The portal is scanned in Light, Dark and Booth, at 1280 and 375 px. Nothing was found, so no app code changed.
+- **Isolated packages:** `tests/e2e/` has its own `package.json` and lockfile with exact versions. The site stays zero-build and there is still no root `package.json`. The tests start with the privacy screen already lifted, using the public hash in `data/site.js`; no passcode is stored.
+- **Ignore files:** new `.gitignore` (dependencies, test output, design screenshots, agent and editor files; `.claude/skills/` can be tracked). `.vercelignore` now also lists `tests/`, `node_modules/`, test output, screenshots and agent files, which a CLI deploy from a working folder would have uploaded.
+- **Release:** `APP_VERSION` stays `1.17.1` and the service worker `agcm-v1.17.1`: no served file changed.
+
 ## [Unreleased] — Accessibility, Contrast & Mobile (PR 2) — v1.17.1
 
 - **Keyboard focus shows on sliders:** the EQ, mastering and tempo sliders hid their focus ring in every theme. They now show the site's 2px ring around the whole slider, and the groove is dark enough to see (3:1 or more, was about 1.1:1).

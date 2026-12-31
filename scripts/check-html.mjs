@@ -35,7 +35,7 @@ const notes = [];
 const read = rel => fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
 const exists = rel => { try { return fs.statSync(path.join(ROOT_DIR, rel)).isFile(); } catch { return false; } };
 const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.github', '.claude', '.vscode', '.idea', 'scripts', 'docs']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.github', '.claude', '.vscode', '.idea', 'scripts', 'tests', 'docs']);
 function walk(dir = '', out = []) {
   for (const e of fs.readdirSync(path.join(ROOT_DIR, dir), { withFileTypes: true })) {
     const rel = dir ? `${dir}/${e.name}` : e.name;
