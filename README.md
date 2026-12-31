@@ -89,7 +89,7 @@ Design notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) covers the tool con
 
 ## Local quickstart
 
-**Requires:** any static file server (Python 3 shown), plus Node 22.22+ for the checks (CI uses Node 24). There is nothing to install.
+**Requires:** any static file server (Python 3 shown), plus Node 22.22+ for the checks (CI uses Node 24). The site has nothing to install; only the optional browser tests do.
 
 ```bash
 git clone https://github.com/Caleb-Aheto/agcm-knust-technical.git
@@ -121,6 +121,17 @@ node scripts/check-data.mjs      # hardware faults agree across rig, ARCHITECTUR
 node scripts/check-html.mjs      # links, icons, ids/ARIA refs, CSP lint (no inline styles/scripts)
 npx --yes html-validate@11.25.0 "*.html" "tools/*.html"
 ```
+
+Browser smoke and accessibility tests (Playwright + axe, a separate CI job). Their packages stay in `tests/e2e/`; the site itself has no dependencies:
+
+```bash
+cd tests/e2e
+npm ci --ignore-scripts
+npx playwright install --only-shell chromium
+npx playwright test              # home page, PR regressions, axe WCAG A/AA in Light, Dark and Booth at 1280 and 375 px
+```
+
+The test server applies the `vercel.json` headers, so a CSP violation fails a test. A failed run leaves a report (`npx playwright show-report`); in CI it is the `playwright-failure` artifact.
 
 CI also syntax-checks every browser module as an ES module (`node --input-type=module --check`), which catches module-only errors that a plain `node --check` misses.
 
@@ -161,6 +172,7 @@ agcm-knust-technical/
 │   └── content/                sops · strategies · checklists · eq-guides · defaults · roles · leadership
 ├── assets/                     logos, install icons, Lucide sprite, self-hosted Inter
 ├── scripts/                    Node checks and tests (not deployed)
+├── tests/e2e/                  Playwright + axe browser tests, own package.json (not deployed)
 ├── docs/                       ARCHITECTURE.md · database-schema-blueprint.sql (not deployed)
 ├── sw.js · manifest.webmanifest
 ├── vercel.json                 CSP, security headers, cache policy, redirects

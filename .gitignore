@@ -1,0 +1,27 @@
+# The site itself has no build step and no dependencies. Everything below is local tooling or test output.
+
+# Dependencies and test output (unanchored: they live under tests/e2e/)
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+
+# Local design-review artifacts
+*-shots/
+*-teardown.md
+.playwright-mcp/
+
+# Agent tooling: only shared project skills may be tracked, never local settings or caches
+.claude/*
+!.claude/skills/
+.agents/
+skills-lock.json
+
+# Hosting, editor, secrets, logs and OS files
+.vercel/
+.vscode/
+.idea/
+.env*
+*.log
+.DS_Store
+Thumbs.db

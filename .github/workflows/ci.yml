@@ -1,5 +1,6 @@
-# Guardrails for the zero-build site. Runs in well under a minute: no install step, the only download is
-# the pinned html-validate (cached between runs). Not deployed: .github/ is in .vercelignore.
+# Guardrails for the zero-build site. "checks" runs in well under a minute: no install step, the only download
+# is the pinned html-validate (cached between runs). "browser" runs beside it and drives the real pages in
+# Chromium (tests/e2e/, the only folder with dependencies). Not deployed: .github/ and tests/ are in .vercelignore.
 name: CI
 
 on:
@@ -77,3 +78,41 @@ jobs:
 
       - name: HTML validity (html-validate, pinned)
         run: npx --yes "html-validate@${HTML_VALIDATE_VERSION}" "*.html" "tools/*.html"
+
+  browser:
+    name: Browser smoke (Playwright + axe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+
+      - name: Install the locked test packages
+        run: npm ci --ignore-scripts
+
+      - name: Install Chromium (headless shell only)
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Smoke and accessibility tests
+        run: npx playwright test
+
+      - name: Keep the report, screenshots and traces of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-failure
+          path: |
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
