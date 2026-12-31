@@ -1,8 +1,8 @@
 /* =========================================================
    AGCM – KNUST Technical Department  |  js/pages/home.js  (index.html)
-   • Hero signal path: stagebox → FOH console → outputs, with every figure read from the department rig
-     (data/hardware.js → data/rigs/agcm-default.js), so the public page always matches the rig the crew
-     uses. Hardware faults are deliberately never shown on the public site.
+   • Hero: static text in index.html (no rig facts); js/site.js draws the decorative meter.
+   • Venues we serve and the form's venue list: from the department rig (data/hardware.js →
+     data/rigs/agcm-default.js). Hardware faults are deliberately never shown on the public site.
    • What We Do: the four pillars become a WAI-ARIA tab set (arrows / Home / End). Without JavaScript the
      tab strip stays hidden and all four panels read as a list.
    • Dunamis Pod: the Spotify player is created only when the visitor asks for it, so a visit never
@@ -10,13 +10,14 @@
    • Event setup request: turns the form into a pre-filled email (mailto:) or copies it as text, with an
      inline message and aria-invalid on each missing required field. CSP form-action 'self' would block a
      form posting to mailto:, so the form never submits; the email address comes from data/site.js.
-   • Leadership & Contact: core heads from data/content/leadership.js as a divider list. Rows use the
-     CSS scroll-linked .reveal (css/styles.css), not the JS reveal.
+   • Leadership & Contact: the two Technical Heads from data/content/leadership.js as cards.
+   • Scroll: a stronger header once the page moves, and a one-time reveal of [data-reveal] items
+     (attachReveal in js/core.js). Everything is visible unless this script decides otherwise.
    ========================================================= */
 import '../site.js';
-import { $, $$, html, escapeHTML, assetURL, toast, copyText } from '../core.js';
+import { $, $$, html, escapeHTML, assetURL, toast, copyText, attachReveal } from '../core.js';
 import { SITE } from '../../data/site.js';
-import { DEFAULT_RIG, RIG } from '../../data/hardware.js';
+import { RIG } from '../../data/hardware.js';
 import { LEADERSHIP_YEAR, LEADERS } from '../../data/content/leadership.js';
 
 const mailtoHref = (subject, body = '') =>
@@ -24,37 +25,8 @@ const mailtoHref = (subject, body = '') =>
 
 const SPOTIFY_EMBED = 'https://open.spotify.com/embed/show/7yP4q9iGgVjvg5EUyvI6Ou?utm_source=generator';
 
-/* ── Hero signal path + venues (rig data only, never faults) ── */
-function renderSignalPath() {
-  const R = DEFAULT_RIG;
-  const set = (key, text) => { const el = $(`[data-rig="${key}"]`); if (el && text) el.textContent = text; };
-  const n = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
-  set('venue', R.venues.primary ? `Home venue · ${R.venues.primary}` : '');
-  set('stagebox', `${R.stagebox.brand} ${R.stagebox.spec}`);
-  set('stagebox-meta', `${n(R.stagebox.inputCount, 'stage input')} · ${n(R.stagebox.outputPorts.length, 'return')}`);
-  set('console', R.console.full);
-  set('console-meta', `${n(R.console.channelCount, 'channel')} · ${n(R.buses.length, 'mix')} · ${n(R.dcas.length, 'DCA')}`);
-
-  const outs = $('[data-rig="outputs"]');
-  if (outs) {
-    // "Front Fills / IEMs (Depending on event/service)" → "Front Fills / IEMs": the card has room for names only.
-    outs.innerHTML = String(html`${R.outputs.map(o => html`<li><span class="sp-port">${o.port}</span><span>${String(o.name).replace(/\s*\(.*\)\s*$/, '')}</span></li>`)}`);
-  }
-
-  const specs = $('[data-rig="specs"]');
-  if (specs) {
-    const rec = R.recording || {};
-    const rate = rec.sampleRateHz ? `${rec.bitDepth ? rec.bitDepth + '-bit / ' : ''}${rec.sampleRateHz / 1000} kHz` : '';
-    const rows = [
-      { label: 'Inputs', value: String(R.console.channelCount) },
-      { label: 'Output mixes', value: String(R.buses.length) },
-      { label: 'Capture', value: rate },
-      { label: 'Venues', value: String(R.venues.list.length) }
-    ].filter(r => r.value);
-    specs.innerHTML = String(html`${rows.map(r => html`<div><dt>${r.label}</dt><dd class="num">${r.value}</dd></div>`)}`);
-  }
-
+/* ── Venues we serve (rig data only, never faults) ── */
+function renderVenues() {
   const venues = $('[data-render="venues"]');
   if (venues && Array.isArray(RIG.venues) && RIG.venues.length) {
     venues.innerHTML = String(html`${RIG.venues.map(v => html`<li class="chip">${v}</li>`)}`);
@@ -243,6 +215,15 @@ function initSetupRequest() {
   });
 }
 
+/* ── Header: slightly stronger once the page has moved (the auto-hide itself is in js/site.js) ── */
+function initHeaderState() {
+  const bar = $('.topnav');
+  if (!bar) return;
+  const sync = () => bar.classList.toggle('is-scrolled', scrollY > 8);
+  addEventListener('scroll', sync, { passive: true });
+  sync();
+}
+
 /* ── Leadership & Contact ── */
 const initials = fullName => {
   const parts = String(fullName || '').trim().split(/\s+/);
@@ -263,16 +244,15 @@ function renderLeadership() {
   list.innerHTML = String(html`${LEADERS.map(p => {
     const ini = initials(p.name);
     const avatar = p.photo
-      ? html`<img src="${assetURL(p.photo)}" width="48" height="48" loading="lazy" decoding="async" alt="" data-initials="${ini}">`
+      ? html`<img src="${assetURL(p.photo)}" width="64" height="64" loading="lazy" decoding="async" alt="" data-initials="${ini}">`
       : html`<span class="leader-av__initials">${ini}</span>`;
     return html`
-      <li class="leader-row reveal">
+      <li class="leader-card" data-reveal>
         <span class="leader-av" aria-hidden="true">${avatar}</span>
         <span class="leader-info">
           <span class="leader-name">${p.name}</span>
           <span class="leader-role">${p.portfolio}</span>
         </span>
-        <span class="leader-group">${p.group}</span>
       </li>`;
   })}`);
   $$('.leader-av img', list).forEach(img => {
@@ -282,8 +262,10 @@ function renderLeadership() {
   });
 }
 
-renderSignalPath();
+renderVenues();
 initPillarTabs();
 initPodPlayer();
 initSetupRequest();
 renderLeadership();
+initHeaderState();
+attachReveal($$('[data-reveal]'));

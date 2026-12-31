@@ -1,11 +1,11 @@
 /* =========================================================
    AGCM – KNUST Technical Department  |  js/site.js
-   Entry module for every page: shared header/footer, theme control, lightbox, nav auto-hide,
-   hero meter, scroll reveal, offline indicator and service-worker registration.
+   Entry module for every page: shared header/footer, theme control, nav auto-hide,
+   hero meter, offline indicator and service-worker registration.
    Page-specific code lives in js/pages/*.js and js/portal/*.js, which import this module first.
    js/theme-init.js (classic, synchronous, in <head>) has already applied the theme before first paint.
    ========================================================= */
-import { $, $$, store, ROOT, toast, attachReveal, prefersReducedMotion } from './core.js';
+import { $, $$, store, toast, prefersReducedMotion } from './core.js';
 import { renderLayout } from './layout.js';
 
 renderLayout();
@@ -105,40 +105,6 @@ try {
   });
 })();
 
-/* ── Logo lightbox: the header crest opens a larger copy. Esc, the close button or a backdrop click closes it,
-   and focus returns to the control that opened it. (The multi-image gallery carousel was removed with the
-   gallery page in v1.11; this is all that remains.) ── */
-const lm = $('#lm');
-const lmImg = $('#lm-img');
-const lmClose = $('#lm-close');
-let lastFocusedEl = null;
-
-export function openModalImage(src, altText) {
-  if (!lm || !lmImg) return;
-  lastFocusedEl = document.activeElement;
-  lmImg.src = src;
-  lmImg.alt = altText || 'AGCM-KNUST Technical Department preview';
-  lm.hidden = false;
-  if (lmClose) lmClose.focus();
-}
-export function closeModalImage() {
-  if (!lm || lm.hidden) return;
-  lm.hidden = true;
-  if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') lastFocusedEl.focus();
-}
-
-if ($('#logo')) {
-  $('#logo').onclick = () => openModalImage(ROOT + 'assets/logo-952.webp', 'AGCM-KNUST Technical Department crest');
-}
-if (lm) {
-  lm.onclick = e => { if (e.target === lm || e.target === lmClose) closeModalImage(); };
-  addEventListener('keydown', e => {
-    if (lm.hidden) return;
-    if (e.key === 'Escape') closeModalImage();
-    else if (e.key === 'Tab' && lmClose) { e.preventDefault(); lmClose.focus(); } // the close button is the only control
-  });
-}
-
 /* ── Auto-hide top bar on scroll down, restore on scroll up ──
    Not on pages marked <body data-steady-nav> (the Audio Portal): at the console the bar stays put. */
 let ly = 0;
@@ -187,9 +153,6 @@ if (meter) {
     meter.addEventListener('pointerleave', () => { px = -1; queueDraw(); });
   }
 }
-
-/* Static .rv elements in the page markup. Page modules attach reveal to the cards they render. */
-attachReveal($$('.rv'));
 
 /* ── Offline support: service worker + "showing saved copy" indicator ──
    The indicator cannot miss its signal:

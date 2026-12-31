@@ -16,7 +16,7 @@
    Kill switch: see docs/ARCHITECTURE.md ("Service worker").
    ========================================================= */
 // Must equal 'agcm-v' + APP_VERSION in js/version.js (a classic worker cannot import it); scripts/check-release.mjs enforces this.
-const VERSION = 'agcm-v1.17.1';
+const VERSION = 'agcm-v1.18.0';
 const CACHE = VERSION + '-shell';
 const NAV_TIMEOUT_MS = 3500;
 const ASSET_TIMEOUT_MS = 3000;
@@ -66,14 +66,10 @@ const PRECACHE = [
   '/data/content/leadership.js',
   '/manifest.webmanifest',
   '/assets/fonts/inter-var-latin-v4.woff2',
-  '/assets/favicon.png',
-  '/assets/logo-88.webp',
-  '/assets/logo-88.png',
-  '/assets/logo-224.webp',
-  '/assets/logo-224.png',
-  '/assets/logo-952.webp',
-  '/assets/icons/icon-192.png',
-  '/assets/icons/icon-512.png',
+  '/assets/favicon-v2.svg',
+  '/assets/favicon-v2.png',
+  '/assets/icons/icon-192-v2.png',
+  '/assets/icons/icon-512-v2.png',
   '/assets/icons/ui-v1.svg'
 ];
 const MATCH = { ignoreSearch: true, ignoreVary: true };
